@@ -107,6 +107,31 @@ describe('预排算法', () => {
     expect(out.warnings.join('')).toMatch(/没人能休息|排满了/);
   });
 
+  it('定稿占住上午后只补下午，不会同一天派出三个人', () => {
+    const out = planMonth(
+      input(['u1', 'u2', 'u3'], {
+        dates: ['2026-12-07'],
+        fixed: [{ userId: 'u1', date: '2026-12-07', startMin: 600, endMin: 1080 }]
+      })
+    );
+    expect(out.assignments).toEqual([{ userId: 'u2', date: '2026-12-07', startMin: 780, endMin: 1260 }]);
+    expect(out.gaps).toEqual([]);
+  });
+
+  it('两段都被定稿占住时，一个人都不再派', () => {
+    const out = planMonth(
+      input(['u1', 'u2', 'u3'], {
+        dates: ['2026-12-07'],
+        fixed: [
+          { userId: 'u1', date: '2026-12-07', startMin: 600, endMin: 1080 },
+          { userId: 'u2', date: '2026-12-07', startMin: 780, endMin: 1260 }
+        ]
+      })
+    );
+    expect(out.assignments).toEqual([]);
+    expect(out.gaps).toEqual([]);
+  });
+
   it('1 人店：一天两段只派得出一段，缺口逐日列出，绝不让一人一天两段', () => {
     const plan = input(['u1']);
     const out = planMonth(plan);

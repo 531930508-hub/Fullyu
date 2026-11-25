@@ -255,12 +255,25 @@ export function planMonth(input: PlanInput): PlanOutput {
         return a < b ? -1 : a > b ? 1 : 0;
       });
 
+  // 定稿那一班顶掉「它开始的那一段」：否则定稿了上午，重排还会派人去上午，一天冒出三个人。
+  // 只按开始时间认段（容差 60 分钟）而不是按重叠——早晚两段本来就重叠 5 小时，
+  // 按重叠判会把另一段也算成已覆盖，反而一个人都不派。开始时间对不上任何段的定稿视为额外人力，不占段。
+  const fixedStarts = new Map<string, number[]>();
+  for (const row of input.fixed) {
+    const list = fixedStarts.get(row.date) ?? [];
+    list.push(row.startMin);
+    fixedStarts.set(row.date, list);
+  }
+  const coveredByFixed = (date: string, segment: Segment): boolean =>
+    (fixedStarts.get(date) ?? []).some((start) => Math.abs(start - segment.startMin) <= 60);
+
   const pending: Array<{ date: string; segment: Segment }> = [];
   for (const date of input.dates) {
     const hours = input.hours(date);
     if (hours.closed) continue;
     const weekStart = weekStartOf(date);
     for (const segment of deriveSegments(hours.openMin, hours.closeMin)) {
+      if (coveredByFixed(date, segment)) continue;
       const pick = strictCandidates(date, weekStart)[0];
       if (pick) take(pick, date, segment);
       else pending.push({ date, segment });
