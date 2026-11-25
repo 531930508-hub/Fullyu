@@ -2346,7 +2346,8 @@ function requestH5Location() {
         }
       },
       (error) => finish(error && error.code === 1 ? 'denied' : 'failed'),
-      { enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 }
+      // 高精度定位：手机浏览器切到 GPS/融合定位；桌面只能靠 WiFi/IP，精度仍以 accuracy 为准
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
     );
   });
   return locationPending;
