@@ -1419,7 +1419,7 @@ import { isSameVisitDay } from '@/lib/visitDay';
 import { bucketOrders, orderBucket, orderBucketCounts } from '@/lib/orderBuckets';
 import { lastSpecFor, needsSpecChoice, productQtyInCart } from '@/lib/cartLines';
 import { isPickupOrder, isReadyPickup, pickupOrders, pickupTarget, readyFirst } from '@/lib/pickupOrders';
-import { distanceKm, formatDistance } from '@/lib/geo';
+import { distanceKm, formatDistance, wgs84ToGcj02 } from '@/lib/geo';
 import { POSTER_HEIGHT, POSTER_WIDTH, drawSharePoster, logoSrcCandidates } from '@/lib/sharePoster';
 import {
   claimGiftCode,
@@ -2337,7 +2337,9 @@ function requestH5Location() {
         const latitude = Number(pos && pos.coords && pos.coords.latitude);
         const longitude = Number(pos && pos.coords && pos.coords.longitude);
         if (Number.isFinite(latitude) && Number.isFinite(longitude)) {
-          userPos.value = { lat: latitude, lng: longitude };
+          // 浏览器只给 WGS-84，门店坐标是 GCJ-02；不转换会恒定偏约 500m
+          const raw = { lat: latitude, lng: longitude };
+          userPos.value = wgs84ToGcj02(raw) || raw;
           finish('granted');
         } else {
           finish('failed');

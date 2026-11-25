@@ -41,8 +41,9 @@ const STORES = [
     short: '西岸店',
     address: '上海市 · 徐汇区龙华机场路 8 号商业街区 1F',
     addressEn: 'Shanghai · 8 Longhua Airport Rd, Xuhui',
-    lat: 31.176,
-    lng: 121.459,
+    // 现场高德取点（GCJ-02）：龙兰路上、云绣路与龙腾大道之间
+    lat: 31.16678,
+    lng: 121.461834,
     open: true,
     retailPickup: true,
     hours: '10:00–21:00',

@@ -29,6 +29,47 @@ export function distanceKm(from, to) {
   return 2 * EARTH_RADIUS_KM * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
+/* ---- 坐标系 ----
+ * 门店坐标是 GCJ-02（后台按高德取点维护），小程序端 uni.getLocation({type:'gcj02'}) 也是 GCJ-02；
+ * 但 H5 只能走 navigator.geolocation，拿回来的是 WGS-84。两者在上海相差约 500m，
+ * 不转换就会出现「人站在门口，界面显示 480m」。
+ */
+const GCJ_A = 6378245.0;
+const GCJ_EE = 0.00669342162296594323;
+
+const outOfChina = (lng, lat) => lng < 73.66 || lng > 135.05 || lat < 3.86 || lat > 53.55;
+
+const transformLat = (x, y) => {
+  let ret = -100 + 2 * x + 3 * y + 0.2 * y * y + 0.1 * x * y + 0.2 * Math.sqrt(Math.abs(x));
+  ret += ((20 * Math.sin(6 * x * Math.PI) + 20 * Math.sin(2 * x * Math.PI)) * 2) / 3;
+  ret += ((20 * Math.sin(y * Math.PI) + 40 * Math.sin((y / 3) * Math.PI)) * 2) / 3;
+  ret += ((160 * Math.sin((y / 12) * Math.PI) + 320 * Math.sin((y * Math.PI) / 30)) * 2) / 3;
+  return ret;
+};
+
+const transformLng = (x, y) => {
+  let ret = 300 + x + 2 * y + 0.1 * x * x + 0.1 * x * y + 0.1 * Math.sqrt(Math.abs(x));
+  ret += ((20 * Math.sin(6 * x * Math.PI) + 20 * Math.sin(2 * x * Math.PI)) * 2) / 3;
+  ret += ((20 * Math.sin(x * Math.PI) + 40 * Math.sin((x / 3) * Math.PI)) * 2) / 3;
+  ret += ((150 * Math.sin((x / 12) * Math.PI) + 300 * Math.sin((x / 30) * Math.PI)) * 2) / 3;
+  return ret;
+};
+
+/** WGS-84 → GCJ-02；坐标非法返回 null，境外原样返回。 */
+export function wgs84ToGcj02(point) {
+  const p = coordOf(point);
+  if (!p) return null;
+  if (outOfChina(p.lng, p.lat)) return p;
+  const dLat0 = transformLat(p.lng - 105, p.lat - 35);
+  const dLng0 = transformLng(p.lng - 105, p.lat - 35);
+  const radLat = toRad(p.lat);
+  const magic = 1 - GCJ_EE * Math.sin(radLat) ** 2;
+  const sqrtMagic = Math.sqrt(magic);
+  const dLat = (dLat0 * 180) / (((GCJ_A * (1 - GCJ_EE)) / (magic * sqrtMagic)) * Math.PI);
+  const dLng = (dLng0 * 180) / ((GCJ_A / sqrtMagic) * Math.cos(radLat) * Math.PI);
+  return { lat: p.lat + dLat, lng: p.lng + dLng };
+}
+
 /** 展示文案：1km 内用米并取整到 10m，超过 1km 保留一位小数；无有效距离返回空串。 */
 export function formatDistance(km) {
   if (km == null || !Number.isFinite(km) || km < 0) return '';
