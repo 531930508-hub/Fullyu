@@ -140,6 +140,14 @@ export function weekdayText(date: string): string {
   return WEEKDAY_TEXT[new Date(Date.UTC(year, month - 1, day)).getUTCDay()] || '';
 }
 
+/** 班表时间下拉：每 30 分钟一档，已有班次的分钟值补进去并保序。 */
+export function timeOptions(from: number, to: number, extra: number[] = []): number[] {
+  const values = new Set<number>();
+  for (let minute = from; minute <= to; minute += 30) values.add(minute);
+  for (const minute of extra) if (minute >= from && minute <= to) values.add(minute);
+  return [...values].sort((a, b) => a - b);
+}
+
 /** 「09:00」→ 540。24:00 合法（班表按「到 24:00」结束）；格式不对返回 null。 */
 export function clockToMinutes(value: string): number | null {
   const match = /^(\d{1,2}):(\d{2})$/.exec(value.trim());
@@ -157,6 +165,36 @@ export const SHIFT_STATE_LABEL: Record<string, string> = {
   short: '短时',
   absent: '没来'
 };
+
+/** 班次的来源：预排可以被规则重排覆盖，定稿不会。 */
+export const SHIFT_SOURCE_LABEL: Record<string, string> = {
+  auto: '预排',
+  manual: '定稿'
+};
+
+/**
+ * 月历网格：'YYYY-MM' → 整周对齐的日期矩阵，周一开头。
+ * 补位日期也一并给出（相邻月的日子），由调用方决定是否灰显。
+ */
+export function monthGrid(month: string): string[][] {
+  const [year, mon] = month.slice(0, 7).split('-').map(Number);
+  const head = `${year}-${String(mon).padStart(2, '0')}`;
+  const lastDay = new Date(Date.UTC(year, mon, 0)).getUTCDate();
+  const last = `${head}-${String(lastDay).padStart(2, '0')}`;
+  const weeks: string[][] = [];
+  let cursor = weekStartText(`${head}-01`);
+  while (cursor <= last) {
+    weeks.push(Array.from({ length: 7 }, (_, index) => addDaysText(cursor, index)));
+    cursor = addDaysText(cursor, 7);
+  }
+  return weeks;
+}
+
+/** 'YYYY-MM' → 「2026 年 12 月」。 */
+export function monthText(month: string): string {
+  const [year, mon] = month.slice(0, 7).split('-').map(Number);
+  return `${year} 年 ${mon} 月`;
+}
 
 export function shiftStateTone(state: string): 'ok' | 'warn' | 'danger' | 'neutral' {
   if (state === 'done') return 'ok';

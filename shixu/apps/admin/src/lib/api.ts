@@ -499,13 +499,39 @@ export const api = {
     startMin: number;
     endMin: number;
     note?: string;
-  }) => request<{ shift: { id: string; startMin: number; endMin: number; note: string }; plannedMinutes: number }>(
+  }) => request<{ shift: { id: string; startMin: number; endMin: number; note: string; source: string }; plannedMinutes: number }>(
     '/attendance/shifts',
     { method: 'PUT', body }
   ),
   /** 按 (门店, 员工, 日期) 清空，前端不必先拿 id。 */
   attendanceClearShift: (query: { storeId: string; userId: string; businessDate: string }) =>
     request<{ ok: boolean }>('/attendance/shifts', { method: 'DELETE', query }),
+  /** 排班规则：营业时间 7 行 + 每人每周休息天数 + 供需评估。 */
+  attendanceScheduleSettings: (storeId?: string) =>
+    request<import('./types').ScheduleSettings>('/attendance/schedule-settings', { query: { storeId } }),
+  attendanceSaveBusinessHours: (body: {
+    storeId: string;
+    hours: Array<import('./types').BusinessHourRow>;
+  }) =>
+    request<{
+      businessHours: Array<import('./types').BusinessHourRow>;
+      hoursMismatch: boolean;
+      feasibility: import('./types').ShiftFeasibility;
+    }>('/attendance/business-hours', { method: 'PUT', body }),
+  attendanceSaveRestRules: (body: {
+    storeId: string;
+    rules: Array<{ userId: string; restDaysPerWeek: number; maxConsecutiveDays: number }>;
+  }) =>
+    request<{
+      restRules: Array<import('./types').RestRuleRow>;
+      feasibility: import('./types').ShiftFeasibility;
+    }>('/attendance/rest-rules', { method: 'PUT', body }),
+  /** 按规则预排整月；dryRun=true 只出预览。 */
+  attendanceGenerateShifts: (body: { storeId: string; month: string; dryRun: boolean }) =>
+    request<import('./types').GeneratePreview>('/attendance/shifts/generate', { method: 'POST', body }),
+  /** 把区间内的预排一次性定为最终版。 */
+  attendanceFinalizeShifts: (body: { storeId: string; from: string; to: string }) =>
+    request<{ updated: number }>('/attendance/shifts/finalize', { method: 'POST', body }),
   /** 月度核对：一人一行 + 人×天明细，不含金额（金额在劳务结算）。 */
   attendanceReport: (query: { storeId?: string; month?: string }) =>
     request<import('./types').AttendanceReport>('/attendance/report', { query }),

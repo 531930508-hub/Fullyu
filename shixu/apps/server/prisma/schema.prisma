@@ -76,6 +76,8 @@ model Store {
   stock           Stock[]
   losses          Loss[]
   userStores      UserStore[]
+  businessHours   StoreBusinessHour[]
+  restRules       StaffRestRule[]
 
   @@map("stores")
 }
@@ -184,6 +186,7 @@ model User {
 
   roles      UserRole[]
   userStores UserStore[]
+  restRules  StaffRestRule[]
 
   @@map("users")
 }
@@ -788,6 +791,9 @@ model PlannedShift {
   startMin     Int      @map("start_min")
   endMin       Int      @map("end_min")
   note         String   @default("")
+  /// auto = 系统预排，重排可覆盖；manual = 人工定稿，重排永不触碰。
+  /// 默认 manual 是刻意的：存量班表都是人工排的，上线后第一次重排不会动它们。
+  source       String   @default("manual")
   createdBy    String?  @map("created_by")
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
@@ -795,6 +801,40 @@ model PlannedShift {
   @@unique([storeId, userId, businessDate])
   @@index([storeId, businessDate])
   @@map("planned_shifts")
+}
+
+/// 门店营业时间：排班的唯一事实源。
+///
+/// Store.hours 是门店页/小程序的展示文案（现有数据里有「暂未营业」「12 月底开业」这类
+/// 非时间表述），不能被自动覆盖，也不参与排班计算。两者不一致时只提示，不自动改写。
+model StoreBusinessHour {
+  id       String  @id
+  storeId  String  @map("store_id")
+  /// 周一=1 … 周日=7，与 weekStartOf 的周一起算口径一致（不采用 JS getDay 的 0=周日）
+  weekday  Int
+  openMin  Int     @map("open_min")
+  closeMin Int     @map("close_min")
+  closed   Boolean @default(false)
+
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@unique([storeId, weekday])
+  @@map("store_business_hours")
+}
+
+/// 每人每周休息天数：不定时休息制，只配「休几天」，具体休哪天由预排决定。
+model StaffRestRule {
+  id                 String @id
+  userId             String @map("user_id")
+  storeId            String @map("store_id")
+  restDaysPerWeek    Int    @default(1) @map("rest_days_per_week")
+  maxConsecutiveDays Int    @default(6) @map("max_consecutive_days")
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, storeId])
+  @@map("staff_rest_rules")
 }
 
 /// 劳务结算单：金额的唯一事实源，Expense 只是它的投影。

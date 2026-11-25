@@ -4,9 +4,23 @@ import { SettlementsService } from './settlement.service';
 import { ShiftService } from './shift.service';
 import { AttendanceReportService } from './report.service';
 import { AttendanceSweeper } from './attendance.sweeper';
+import { ScheduleSettingsService } from './schedule-settings.service';
 
 @Module({
-  providers: [AttendanceService, AttendanceSweeper, SettlementsService, ShiftService, AttendanceReportService],
-  exports: [AttendanceService, SettlementsService, ShiftService, AttendanceReportService]
+  providers: [
+    AttendanceService,
+    AttendanceSweeper,
+    SettlementsService,
+    ShiftService,
+    AttendanceReportService,
+    ScheduleSettingsService
+  ],
+  exports: [
+    AttendanceService,
+    SettlementsService,
+    ShiftService,
+    AttendanceReportService,
+    ScheduleSettingsService
+  ]
 })
 export class AttendanceModule {}

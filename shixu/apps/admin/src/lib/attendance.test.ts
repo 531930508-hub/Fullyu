@@ -5,6 +5,8 @@ import {
   currentPosition,
   elapsedText,
   minutesText,
+  monthGrid,
+  monthText,
   shanghaiWallClock,
   wallClockToMs,
   weekdayText,
@@ -127,5 +129,32 @@ describe('班次时间换算', () => {
     expect(clockToMinutes('24:30')).toBeNull();
     expect(clockToMinutes('25:00')).toBeNull();
     expect(clockToMinutes('09:60')).toBeNull();
+  });
+
+  it('monthGrid：按整周对齐，周一起头，含相邻月补位', () => {
+    const weeks = monthGrid('2026-12');
+    expect(weeks.length).toBe(5);
+    // 2026-12-01 是周二，所以第一周从 11-30（周一）起
+    expect(weeks[0][0]).toBe('2026-11-30');
+    for (const week of weeks) expect(week.length).toBe(7);
+    const flat = weeks.flat();
+    expect(flat).toContain('2026-12-01');
+    expect(flat).toContain('2026-12-31');
+    // 最后一周补齐到 2027-01-03（周日）
+    expect(flat[flat.length - 1]).toBe('2027-01-03');
+  });
+
+  it('monthGrid：2 月 1 日正好周一、28 天时不出第 5 周', () => {
+    expect(monthGrid('2027-02')).toEqual([
+      ['2027-02-01', '2027-02-02', '2027-02-03', '2027-02-04', '2027-02-05', '2027-02-06', '2027-02-07'],
+      ['2027-02-08', '2027-02-09', '2027-02-10', '2027-02-11', '2027-02-12', '2027-02-13', '2027-02-14'],
+      ['2027-02-15', '2027-02-16', '2027-02-17', '2027-02-18', '2027-02-19', '2027-02-20', '2027-02-21'],
+      ['2027-02-22', '2027-02-23', '2027-02-24', '2027-02-25', '2027-02-26', '2027-02-27', '2027-02-28']
+    ]);
+  });
+
+  it('monthText：中文年月', () => {
+    expect(monthText('2026-12')).toBe('2026 年 12 月');
+    expect(monthText('2026-01')).toBe('2026 年 1 月');
   });
 });

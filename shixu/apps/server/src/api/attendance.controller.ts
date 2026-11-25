@@ -9,6 +9,7 @@ import { AttendanceService } from '../attendance/attendance.service';
 import { ShiftService } from '../attendance/shift.service';
 import { AttendanceReportService } from '../attendance/report.service';
 import { MAX_LABOR_RATE_CENTS, SettlementsService } from '../attendance/settlement.service';
+import { ScheduleSettingsService } from '../attendance/schedule-settings.service';
 
 const pointSchema = {
   lat: z.number().min(-90).max(90),
@@ -34,7 +35,8 @@ export class AttendanceController {
     private readonly attendance: AttendanceService,
     private readonly shifts: ShiftService,
     private readonly reports: AttendanceReportService,
-    private readonly settlements: SettlementsService
+    private readonly settlements: SettlementsService,
+    private readonly settings: ScheduleSettingsService
   ) {}
 
   @Get('mine')
@@ -133,6 +135,74 @@ export class AttendanceController {
   }
 
   // ---------- 排班（轻量：只管计划时段，不校验打卡） ----------
+
+  /** 排班规则：营业时间 7 行 + 每人每周休息天数 + 供需评估。 */
+  @Get('schedule-settings')
+  @RequirePerm('attendance:view')
+  async scheduleSettings(@Query() query: unknown, @Staff() staff: StaffContext) {
+    const input = parseInput(z.object({ storeId: z.string().min(1).optional() }), query ?? {});
+    return this.settings.read(staff, input.storeId);
+  }
+
+  /** 营业时间整体替换：一次给 7 行，闭店日用 closed 表示。 */
+  @Put('business-hours')
+  @RequirePerm('attendance:manage')
+  async saveBusinessHours(@Body() body: unknown, @Staff() staff: StaffContext) {
+    const hourSchema = z.object({
+      weekday: z.number().int().min(1).max(7),
+      openMin: z.number().int().min(0).max(1440),
+      closeMin: z.number().int().min(0).max(1440),
+      closed: z.boolean()
+    });
+    const input = parseInput(
+      z.object({ storeId: z.string().min(1, '请选择门店'), hours: z.array(hourSchema).length(7, '营业时间要一次给 7 天') }),
+      body
+    );
+    return this.settings.saveHours(staff, input);
+  }
+
+  /** 每人每周休息天数：只配「休几天」，具体休哪天由预排决定。 */
+  @Put('rest-rules')
+  @RequirePerm('attendance:manage')
+  async saveRestRules(@Body() body: unknown, @Staff() staff: StaffContext) {
+    const ruleSchema = z.object({
+      userId: z.string().min(1),
+      restDaysPerWeek: z.number().int().min(1, '每周至少休 1 天').max(2, '每周最多休 2 天'),
+      maxConsecutiveDays: z.number().int().min(1).max(14)
+    });
+    const input = parseInput(z.object({ storeId: z.string().min(1, '请选择门店'), rules: z.array(ruleSchema) }), body);
+    return this.settings.saveRestRules(staff, input);
+  }
+
+  /** 按规则预排整月。dryRun=true 只出预览，不写库。 */
+  @Post('shifts/generate')
+  @RequirePerm('attendance:manage')
+  async shiftGenerate(@Body() body: unknown, @Staff() staff: StaffContext) {
+    const input = parseInput(
+      z.object({
+        storeId: z.string().min(1, '请选择门店'),
+        month: z.string().regex(/^\d{4}-\d{2}$/, '月份格式应为 YYYY-MM'),
+        dryRun: z.boolean()
+      }),
+      body
+    );
+    return this.shifts.generate(staff, input);
+  }
+
+  /** 把区间内的预排一次性定为最终版：之后重排不再覆盖。 */
+  @Post('shifts/finalize')
+  @RequirePerm('attendance:manage')
+  async shiftFinalize(@Body() body: unknown, @Staff() staff: StaffContext) {
+    const input = parseInput(
+      z.object({
+        storeId: z.string().min(1, '请选择门店'),
+        from: z.string().min(1, '请选择开始日期'),
+        to: z.string().min(1, '请选择结束日期')
+      }),
+      body
+    );
+    return this.shifts.finalize(staff, input);
+  }
 
   /** 矩阵口径：人 × 天。不传日期默认本周（周一起算）。 */
   @Get('shifts')

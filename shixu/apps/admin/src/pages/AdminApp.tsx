@@ -40,19 +40,27 @@ import {
 } from '../lib/format';
 import {
   SESSION_LABEL,
+  SHIFT_SOURCE_LABEL,
   SHIFT_STATE_LABEL,
   addDaysText,
   clockToMinutes,
   elapsedText,
   minutesText as durationText,
+  monthGrid,
+  monthText,
   sessionTone,
   shiftClock,
   shiftStateTone,
   shiftText,
+  timeOptions,
   weekdayText,
   weekStartText
 } from '../lib/attendance';
 import { HOME_IMAGE_HEIGHT, HOME_IMAGE_WIDTH, MAX_UPLOAD_BYTES, prepareHomeImage, prepareProductImage } from '../lib/image';
+import { MonthGrid } from './schedule/MonthGrid';
+import { GenerateDrawer } from './schedule/GenerateDrawer';
+import { SettingsDrawer } from './schedule/SettingsDrawer';
+import { CellTimeline } from './schedule/CellTimeline';
 import type {
   Approval,
   Banner,
@@ -1721,13 +1729,6 @@ function RefundRulePanel() {
 /* ------------------------------- 排班表 ------------------------------- */
 
 /** 30 分钟一档的选择项；已有班次不在整点半上时补进去，避免打开就丢值。 */
-function timeOptions(from: number, to: number, extra: number[] = []) {
-  const values = new Set<number>();
-  for (let minute = from; minute <= to; minute += 30) values.add(minute);
-  for (const minute of extra) if (minute >= from && minute <= to) values.add(minute);
-  return [...values].sort((a, b) => a - b);
-}
-
 /**
  * 排班表：人 × 天的一格一段，点格子改。
  *
@@ -1742,12 +1743,19 @@ function SchedulePage() {
 
   const [storeId, setStoreId] = useState('');
   const [anchor, setAnchor] = useState(() => weekStartText(todayText()));
+  const [view, setView] = useState<'week' | 'month'>('month');
+  const [month, setMonth] = useState(() => todayText().slice(0, 7));
+  const [generating, setGenerating] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [finalizing, setFinalizing] = useState(false);
   const [editing, setEditing] = useState<{ userId: string; name: string; cell: ShiftCell } | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
-  const from = anchor;
-  const to = addDaysText(anchor, 6);
+  // 月视图按整周对齐取数：42 天是上限，所以最长的月份也不会超
+  const grid = useMemo(() => monthGrid(month), [month]);
+  const from = view === 'month' ? grid[0][0] : anchor;
+  const to = view === 'month' ? grid[grid.length - 1][6] : addDaysText(anchor, 6);
   const query = useApi(() => api.attendanceShifts({ storeId: storeId || undefined, from, to }), [storeId, from, to]);
 
   if (query.loading && !query.data) return <Spinner label="正在读取班表" />;
@@ -1759,13 +1767,72 @@ function SchedulePage() {
   const earliest = addDaysText(data.today, -data.limits.pastEditDays);
   const latest = addDaysText(data.today, data.limits.futureEditDays);
   const canEditDay = (day: string) => canManage && day >= earliest && day <= latest;
-  const weekTag =
-    from === currentWeek ? '本周' : from === addDaysText(currentWeek, 7) ? '下周' : from === addDaysText(currentWeek, -7) ? '上周' : '';
+  const weekTag = view === 'week'
+    ? from === currentWeek
+      ? '本周'
+      : from === addDaysText(currentWeek, 7)
+        ? '下周'
+        : from === addDaysText(currentWeek, -7)
+          ? '上周'
+          : ''
+    : '';
+  const gapDays = data.dayStats.filter((stat) => !stat.closed && stat.segmentsFilled < stat.segmentsNeeded).length;
+  const autoCells = data.rows.reduce(
+    (sum, row) => sum + row.cells.filter((cell) => cell.shift?.source === 'auto').length,
+    0
+  );
   // 短时只在「往天」成立，直接数格子，不额外让服务端算一个只用于文案的数字。
   const shortDays = data.rows.reduce(
     (sum, row) => sum + row.cells.filter((cell) => cell.state === 'short').length,
     0
   );
+
+  const shiftMonth = (delta: number) => {
+    const [year, mon] = month.split('-').map(Number);
+    const next = new Date(Date.UTC(year, mon - 1 + delta, 1));
+    setMonth(`${next.getUTCFullYear()}-${String(next.getUTCMonth() + 1).padStart(2, '0')}`);
+  };
+
+  /** 把当前看到的区间一次性定稿：之后重排不再覆盖这些格子。 */
+  const finalizeRange = async () => {
+    const ok = await confirm({
+      title: '把这一段的预排定为最终版？',
+      message: `从 ${from} 到 ${to} 的「预排」格子都会变成「定稿」，以后按规则重排不会再改它们。`,
+      confirmText: '定稿'
+    });
+    if (!ok) return;
+    setFinalizing(true);
+    try {
+      const result = await api.attendanceFinalizeShifts({ storeId: data.storeId, from, to });
+      notify(result.updated ? `${result.updated} 段预排已定稿` : '这一段没有需要定稿的预排');
+      await query.reload({ silent: true });
+    } catch (err) {
+      notify(err instanceof ApiError ? err.message : '定稿失败，请稍后重试', 'danger');
+    } finally {
+      setFinalizing(false);
+    }
+  };
+
+  /** 单格抽屉里的「当天全店」视图：只看事情长什么样，不做对错判断。 */
+  const renderTimeline = (date: string) => {
+    const stat = data.dayStats.find((item) => item.date === date);
+    const people = data.rows.map((row) => {
+      const cell = row.cells.find((item) => item.businessDate === date);
+      const shift = cell?.shift ?? null;
+      return {
+        userId: row.userId,
+        name: row.name,
+        shift: shift ? { startMin: shift.startMin, endMin: shift.endMin } : null
+      };
+    });
+    return (
+      <CellTimeline
+        people={people}
+        date={date}
+        hours={stat && !stat.closed ? { openMin: stat.openMin, closeMin: stat.closeMin } : null}
+      />
+    );
+  };
 
   const openEditor = (userId: string, name: string, cell: ShiftCell) => {
     setSaveError(null);
@@ -1882,7 +1949,7 @@ function SchedulePage() {
       <PageHead
         eyebrow="品牌总部 · 门店"
         title="排班表"
-        description="按门店排「几点该来」。周一起算，一次改一格；班表只作计划 vs 实际的对照，不拦打卡、不参与工资计算。"
+        description="按门店排「几点该来」。周一起算；可以让系统按营业时间和休息规则整月预排，再手改个别格子。班表只作计划 vs 实际的对照，不拦打卡、不参与工资计算。"
         actions={
           <div className="row-gap">
             <select
@@ -1896,14 +1963,57 @@ function SchedulePage() {
                 </option>
               ))}
             </select>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAnchor(addDaysText(from, -7))}>
-              上一周
+            <Segmented
+              value={view}
+              onChange={(next) => setView(next)}
+              ariaLabel="视图"
+              options={[
+                { value: 'week', label: '周' },
+                { value: 'month', label: '月' }
+              ]}
+            />
+            {view === 'week' ? (
+              <>
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAnchor(addDaysText(from, -7))}>
+                  上一周
+                </button>
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAnchor(currentWeek)}>
+                  本周
+                </button>
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAnchor(addDaysText(from, 7))}>
+                  下一周
+                </button>
+              </>
+            ) : (
+              <>
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => shiftMonth(-1)}>
+                  上月
+                </button>
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setMonth(data.today.slice(0, 7))}>
+                  本月
+                </button>
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => shiftMonth(1)}>
+                  下月
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => setSettingsOpen(true)}
+              disabled={!canManage}
+              title={canManage ? '配置营业时间与每人休息天数' : '修改规则需要「维护计划班次」权限'}
+            >
+              规则设置
             </button>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAnchor(currentWeek)}>
-              本周
-            </button>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAnchor(addDaysText(from, 7))}>
-              下一周
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={() => setGenerating(true)}
+              disabled={!canManage}
+              title={canManage ? '按营业时间与休息规则预排整月' : '预排需要「维护计划班次」权限'}
+            >
+              按规则排整月
             </button>
           </div>
         }
@@ -1955,9 +2065,24 @@ function SchedulePage() {
       </div>
 
       <Panel
-        title="一周班表"
-        description={canManage ? '点任意格子填时间，再点一次就是改。同一个人同一天只排一段。' : '当前账号可查看班表。'}
+        title={view === 'month' ? `${monthText(month)} 班表` : '一周班表'}
+        description={
+          canManage
+            ? '点任意格子填时间，再点一次就是改。手改过的格子即定稿，按规则重排不会再动它。'
+            : '当前账号可查看班表。'
+        }
         flush
+        actions={
+          <div className="row-gap">
+            {gapDays ? <Badge tone="danger">{gapDays} 天有缺口</Badge> : null}
+            {autoCells ? <Badge tone="accent">{autoCells} 格是预排</Badge> : null}
+            {canManage && autoCells ? (
+              <button type="button" className="btn btn-ghost btn-sm" onClick={finalizeRange} disabled={finalizing}>
+                {finalizing ? '定稿中…' : '把这一段定稿'}
+              </button>
+            ) : null}
+          </div>
+        }
       >
         {query.error ? <InlineError message={`${query.error}（展示的是最近一次成功读取的班表）`} /> : null}
         {!data.rows.length ? (
@@ -1965,6 +2090,13 @@ function SchedulePage() {
             icon="users"
             title="这家店还没有可排班的员工"
             description="先到「账号管理」把员工挂到这家店，再回来排班。"
+          />
+        ) : view === 'month' ? (
+          <MonthGrid
+            data={data}
+            month={month}
+            canEditDay={canEditDay}
+            onPick={({ userId, name, cell }) => openEditor(userId, name, cell)}
           />
         ) : (
           <div className="table-wrap">
@@ -2011,9 +2143,30 @@ function SchedulePage() {
         <Icon name="info" size={15} />
         <span>
           班表是「计划」，只用来对照：迟到、早走、临时来帮忙都不会被拦，缺勤/短时也只在看板上提示。
-          工资按实际计时结算，月底出工时结算单时不会用到这一页。
+          系统按规则排出的是「预排」（虚框），下次重排会重算；你手改过的格子立刻变成「定稿」（实框），
+          重排永远不动它。工资按实际计时结算，月底出工时结算单时不会用到这一页。
         </span>
       </div>
+
+      <SettingsDrawer
+        open={settingsOpen}
+        storeId={data.storeId}
+        onClose={() => setSettingsOpen(false)}
+        onSaved={async () => {
+          await query.reload({ silent: true });
+        }}
+      />
+
+      <GenerateDrawer
+        open={generating}
+        storeId={data.storeId}
+        storeName={data.storeName}
+        month={view === 'month' ? month : from.slice(0, 7)}
+        onClose={() => setGenerating(false)}
+        onAdopted={async () => {
+          await query.reload({ silent: true });
+        }}
+      />
 
       <ShiftEditor
         open={Boolean(editing)}
@@ -2024,6 +2177,7 @@ function SchedulePage() {
         onClose={() => setEditing(null)}
         onSave={saveShift}
         onClear={clearShift}
+        timeline={editing ? renderTimeline(editing.cell.businessDate) : null}
       />
     </>
   );
@@ -2038,7 +2192,8 @@ function ShiftEditor({
   error,
   onClose,
   onSave,
-  onClear
+  onClear,
+  timeline
 }: {
   open: boolean;
   storeName: string;
@@ -2048,6 +2203,8 @@ function ShiftEditor({
   onClose: () => void;
   onSave: (start: string, end: string, note: string) => void;
   onClear: () => void;
+  /** 当天全店时间轴，由调用方按已加载的班表拼好传进来 */
+  timeline?: React.ReactNode;
 }) {
   const [start, setStart] = useState('09:00');
   const [end, setEnd] = useState('18:00');
@@ -2079,7 +2236,9 @@ function ShiftEditor({
     <Modal
       open={open}
       title={`排班 · ${editing.name}`}
-      description={`${cell.businessDate} ${weekdayText(cell.businessDate)} · ${storeName}｜同一个人同一天只排一段`}
+      description={`${cell.businessDate} ${weekdayText(cell.businessDate)} · ${storeName}｜${
+        cell.shift ? `${SHIFT_SOURCE_LABEL[cell.shift.source] || ''}｜` : ''
+      }同一个人同一天只排一段`}
       onClose={onClose}
       footer={
         <>
@@ -2153,6 +2312,7 @@ function ShiftEditor({
       </div>
 
       {error ? <InlineError message={error} /> : null}
+      {timeline}
     </Modal>
   );
 }

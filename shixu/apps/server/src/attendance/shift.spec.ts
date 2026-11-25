@@ -1,6 +1,6 @@
 import { ACCOUNTS, createHarness, type Harness } from '../testing/harness';
 import { shanghaiDate } from './attendance.time';
-import { addDays, dayCount, planState, weekStartOf } from './shift.service';
+import { addDays, dayCount, monthEnd, planState, weekStartOf } from './shift.service';
 
 type ShiftCell = {
   businessDate: string;
@@ -133,9 +133,10 @@ describe('排班（轻班表）', () => {
     expect((await saveShift(managerToken, { ...base, userId: 'u-xu' })).status).toBe(400);
   });
 
-  it('一次最多看 31 天', async () => {
+  it('一次最多看 42 天（月视图按整周对齐最多 6 周）', async () => {
     const from = addDays(today, -2);
-    expect((await listShifts(managerToken, `?from=${from}&to=${addDays(from, 32)}`)).status).toBe(400);
+    expect((await listShifts(managerToken, `?from=${from}&to=${addDays(from, 42)}`)).status).toBe(400);
+    expect((await listShifts(managerToken, `?from=${from}&to=${addDays(from, 41)}`)).status).toBe(200);
     expect((await listShifts(managerToken, `?from=${from}&to=${from}`)).status).toBe(200);
   });
 
@@ -187,5 +188,166 @@ describe('排班（轻班表）', () => {
     const mine = await h.api('get', `/attendance/mine?storeId=${store}`, staffToken);
     expect(mine.status).toBe(200);
     expect(mine.body.shift).toMatchObject({ storeId: store, startMin: 600, endMin: 1140 });
+  });
+
+  // ---------- 营业时间、休息规则、预排 ----------
+
+  const month = today.slice(0, 7);
+  const monthLast = monthEnd(month);
+  const daysFromToday = dayCount(today, monthLast);
+
+  const readSettings = (token: string) => h.api('get', `/attendance/schedule-settings?storeId=${store}`, token);
+  const saveHours = (token: string, hours: Array<Record<string, unknown>>) =>
+    h.api('put', '/attendance/business-hours', token, { storeId: store, hours });
+  const openWeek = (openMin: number, closeMin: number) =>
+    [1, 2, 3, 4, 5, 6, 7].map((weekday) => ({ weekday, openMin, closeMin, closed: false }));
+
+  it('营业时间读得出 7 行：没配过时沿用门店页文案 10:00–21:00', async () => {
+    const res = await readSettings(managerToken);
+    expect(res.status).toBe(200);
+    expect(res.body.businessHours.length).toBe(7);
+    expect(res.body.businessHours[0]).toMatchObject({ weekday: 1, openMin: 600, closeMin: 1260, closed: false });
+    // 门店页文案就是 10:00–21:00，两边算一致，不提示
+    expect(res.body.hoursMismatch).toBe(false);
+  });
+
+  it('营业时间保存：周三闭店，读回来还在', async () => {
+    const hours = openWeek(660, 1380).map((row) => (row.weekday === 3 ? { ...row, closed: true } : row));
+    expect((await saveHours(managerToken, hours)).status).toBe(200);
+    const res = await readSettings(managerToken);
+    expect(res.body.businessHours.find((row: { weekday: number }) => row.weekday === 3)).toMatchObject({
+      closed: true
+    });
+    expect(res.body.businessHours.find((row: { weekday: number }) => row.weekday === 1)).toMatchObject({
+      openMin: 660,
+      closeMin: 1380
+    });
+    // 门店页还是 10:00–21:00，和排班营业时间对不上：只提示，不回写
+    expect(res.body.hoursMismatch).toBe(true);
+  });
+
+  it('营业时间超过 16 小时被拒，7 行不齐也拒', async () => {
+    expect((await saveHours(managerToken, openWeek(600, 1620))).status).toBe(400);
+    expect((await saveHours(managerToken, openWeek(600, 1260).slice(0, 6))).status).toBe(400);
+    // 复原成 10:00–21:00，后面的预排用例按两段算
+    expect((await saveHours(managerToken, openWeek(600, 1260))).status).toBe(200);
+  });
+
+  it('休息规则：每周只允许 1–2 天，非本店员工写不进去', async () => {
+    const res = await h.api('put', '/attendance/rest-rules', managerToken, {
+      storeId: store,
+      rules: [{ userId: 'u-gu', restDaysPerWeek: 3, maxConsecutiveDays: 6 }]
+    });
+    expect(res.status).toBe(400);
+    const outsider = await h.api('put', '/attendance/rest-rules', managerToken, {
+      storeId: store,
+      rules: [{ userId: 'u-xu', restDaysPerWeek: 1, maxConsecutiveDays: 6 }]
+    });
+    expect(outsider.status).toBe(400);
+  });
+
+  it('预排：dryRun 不写库，采用后写库且都是 auto', async () => {
+    // 前面的用例留下的班次会干扰「排了多少段」的断言，先清干净
+    await h.prisma.plannedShift.deleteMany({ where: { storeId: store } });
+
+    const preview = await h.api('post', '/attendance/shifts/generate', managerToken, {
+      storeId: store,
+      month,
+      dryRun: true
+    });
+    expect(preview.status).toBe(200);
+    expect(preview.body.stats.businessDays).toBe(daysFromToday);
+    // 两个人、每天早晚两段：排得满，缺口为 0
+    expect(preview.body.stats.filledSegments).toBe(daysFromToday * 2);
+    expect(preview.body.gaps.length).toBe(0);
+    expect(await h.prisma.plannedShift.count({ where: { storeId: store } })).toBe(0);
+
+    const applied = await h.api('post', '/attendance/shifts/generate', managerToken, {
+      storeId: store,
+      month,
+      dryRun: false
+    });
+    expect(applied.status).toBe(200);
+    const rows = await h.prisma.plannedShift.findMany({ where: { storeId: store } });
+    expect(rows.length).toBe(daysFromToday * 2);
+    expect(rows.every((row) => row.source === 'auto')).toBe(true);
+  });
+
+  it('预排不覆盖人工定稿：手改一格后再排，那一格时间与 source 都不变', async () => {
+    const before = await h.prisma.plannedShift.findUnique({
+      where: { storeId_userId_businessDate: { storeId: store, userId: 'u-gu', businessDate: today } }
+    });
+    expect(before?.source).toBe('auto');
+
+    expect(
+      (
+        await saveShift(managerToken, {
+          storeId: store,
+          userId: 'u-gu',
+          businessDate: today,
+          startMin: 660,
+          endMin: 1080,
+          note: '本人要求早到'
+        })
+      ).status
+    ).toBe(200);
+
+    await h.api('post', '/attendance/shifts/generate', managerToken, { storeId: store, month, dryRun: false });
+
+    const after = await h.prisma.plannedShift.findUnique({
+      where: { storeId_userId_businessDate: { storeId: store, userId: 'u-gu', businessDate: today } }
+    });
+    expect(after).toMatchObject({ startMin: 660, endMin: 1080, source: 'manual', note: '本人要求早到' });
+
+    // 同一天另一段仍由预排派人，不能让定稿的人一天两段
+    const dayRows = await h.prisma.plannedShift.findMany({ where: { storeId: store, businessDate: today } });
+    expect(dayRows.length).toBe(2);
+    expect(new Set(dayRows.map((row) => row.userId)).size).toBe(2);
+  });
+
+  it('批量定稿：finalize 之后重排不再动这些格子', async () => {
+    const res = await h.api('post', '/attendance/shifts/finalize', managerToken, {
+      storeId: store,
+      from: today,
+      to: today
+    });
+    expect(res.status).toBe(200);
+    expect(res.body.updated).toBeGreaterThanOrEqual(1);
+
+    const manual = await h.prisma.plannedShift.findMany({
+      where: { storeId: store, businessDate: today, source: 'manual' }
+    });
+    const beforeIds = new Set(manual.map((row) => row.id));
+
+    await h.api('post', '/attendance/shifts/generate', managerToken, { storeId: store, month, dryRun: false });
+
+    const stillThere = await h.prisma.plannedShift.findMany({
+      where: { storeId: store, businessDate: today, id: { in: [...beforeIds] } }
+    });
+    expect(stillThere.length).toBe(beforeIds.size);
+    expect(stillThere.every((row) => row.source === 'manual')).toBe(true);
+  });
+
+  it('规则与预排只有 attendance:manage 能改，店员连读都不行', async () => {
+    expect((await readSettings(staffToken)).status).toBe(403);
+    expect((await saveHours(staffToken, openWeek(600, 1260))).status).toBe(403);
+    expect(
+      (
+        await h.api('post', '/attendance/shifts/generate', staffToken, {
+          storeId: store,
+          month,
+          dryRun: true
+        })
+      ).status
+    ).toBe(403);
+    expect(
+      (
+        await h.api('post', '/attendance/shifts/finalize', staffToken, {
+          storeId: store,
+          from: today,
+          to: today
+        })
+      ).status
+    ).toBe(403);
   });
 });

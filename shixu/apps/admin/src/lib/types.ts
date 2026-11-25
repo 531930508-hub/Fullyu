@@ -689,14 +689,29 @@ export type AttendanceBoard = {
 
 export type ShiftState = 'none' | 'planned' | 'done' | 'short' | 'absent';
 
+/** auto = 系统预排，重排会覆盖；manual = 人工定稿，重排永不触碰。 */
+export type ShiftSource = 'auto' | 'manual';
+
 export type ShiftCell = {
   businessDate: string;
-  shift: { id: string; startMin: number; endMin: number; note: string } | null;
+  shift: { id: string; startMin: number; endMin: number; note: string; source: ShiftSource } | null;
   plannedMinutes: number;
   /** 当天已计入的实际工时（已闭合时段） */
   actualMinutes: number;
   /** 服务端算好的对照结论：今天一律不算缺勤 */
   state: ShiftState;
+};
+
+/** 一天的覆盖情况：营业日需要几段、已排几段、缺哪几段。全部由服务端算，前端不重算。 */
+export type DayStat = {
+  date: string;
+  closed: boolean;
+  /** 当天营业时段；闭店时为 0/0，用于画时间轴 */
+  openMin: number;
+  closeMin: number;
+  segmentsNeeded: number;
+  segmentsFilled: number;
+  gapSegments: Array<{ startMin: number; endMin: number }>;
 };
 
 export type ShiftRow = {
@@ -715,9 +730,56 @@ export type ShiftMatrix = {
   to: string;
   today: string;
   days: string[];
+  dayStats: DayStat[];
   rows: ShiftRow[];
   summary: { people: number; plannedMinutes: number; actualMinutes: number; absentDays: number };
   limits: { maxRangeDays: number; pastEditDays: number; futureEditDays: number };
+};
+
+/* ------------------------------ 排班规则与预排 ------------------------------ */
+
+export type BusinessHourRow = { weekday: number; openMin: number; closeMin: number; closed: boolean };
+
+export type RestRuleRow = { userId: string; name: string; restDaysPerWeek: number; maxConsecutiveDays: number };
+
+export type ShiftFeasibility = {
+  need: number;
+  capacity: number;
+  surplus: number;
+  /** 覆盖与休息相互冲突的人话说明 */
+  restConflicts: string[];
+};
+
+export type ScheduleSettings = {
+  storeId: string;
+  storeName: string;
+  /** 门店页正在展示的那句营业时间文案 */
+  hoursDisplay: string;
+  /** 文案能解析出时间、但和排班营业时间对不上 */
+  hoursMismatch: boolean;
+  businessHours: BusinessHourRow[];
+  restRules: RestRuleRow[];
+  feasibility: ShiftFeasibility;
+};
+
+export type GeneratePreview = {
+  storeId: string;
+  storeName: string;
+  month: string;
+  from: string;
+  to: string;
+  dryRun: boolean;
+  assignments: Array<{ userId: string; date: string; startMin: number; endMin: number }>;
+  gaps: Array<{ date: string; startMin: number; endMin: number; reason: string }>;
+  rests: Array<{ userId: string; weekStart: string; restDays: number; target: number }>;
+  warnings: string[];
+  stats: {
+    businessDays: number;
+    neededSegments: number;
+    filledSegments: number;
+    gapDays: number;
+    surplusSegments: number;
+  };
 };
 
 /* ------------------------------ 考勤月报 ------------------------------ */

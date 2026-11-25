@@ -15,9 +15,24 @@ import { badRequest, notFound } from '../common/errors';
 import { logAction } from '../common/logs';
 import { newId } from '../common/ids';
 import { minutesBetween, shanghaiDate } from './attendance.time';
+// 日期工具与预排算法都放在无框架依赖的独立文件里，这里直接复用，避免两处各写一份。
+import { addDays, dayCount, monthEnd, weekStartOf } from './shift.dates';
+import {
+  DEFAULT_QUOTA,
+  deriveSegments,
+  fillBusinessHours,
+  hoursLookup,
+  minuteText,
+  planMonth,
+  segmentFilled
+} from './shift.plan';
+import { ScheduleSettingsService } from './schedule-settings.service';
 
-/** 一次最多看 31 天（一个月），周视图 7 天是常态，月视图给月底核对用。 */
-export const MAX_RANGE_DAYS = 31;
+export { addDays, dayCount, isDateText, monthEnd, weekStartOf, weekdayOf } from './shift.dates';
+export { minuteText } from './shift.plan';
+
+/** 一次最多看 42 天：周视图 7 天是常态，月视图按整周对齐最多 6 周。 */
+export const MAX_RANGE_DAYS = 42;
 /** 往前可改 31 天：补记「昨天谁请假」有用，再往前翻没有意义。 */
 export const PAST_EDIT_DAYS = 31;
 /** 往后可排 92 天：一个季度够用，防止手抖排到明年的某一天。 */
@@ -28,11 +43,23 @@ export type PlanState = 'none' | 'planned' | 'done' | 'short' | 'absent';
 export type ShiftCell = {
   businessDate: string;
   /** 这一天没有任何计划时为 null */
-  shift: { id: string; startMin: number; endMin: number; note: string } | null;
+  shift: { id: string; startMin: number; endMin: number; note: string; source: string } | null;
   plannedMinutes: number;
   /** 当天已计入的实际工时（只算已闭合的时段） */
   actualMinutes: number;
   state: PlanState;
+};
+
+/** 一天的覆盖情况：营业日需要几段、已排几段、还缺哪几段。 */
+export type DayStat = {
+  date: string;
+  closed: boolean;
+  /** 当天营业时段；闭店时为 0/0，供前端画时间轴 */
+  openMin: number;
+  closeMin: number;
+  segmentsNeeded: number;
+  segmentsFilled: number;
+  gapSegments: Array<{ startMin: number; endMin: number }>;
 };
 
 export type ShiftRow = {
@@ -45,29 +72,6 @@ export type ShiftRow = {
 };
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-
-const pad = (value: number): string => String(value).padStart(2, '0');
-
-/** 日期字符串按 UTC 运算：班表的日期是「哪一天」，不涉及时刻，不受服务器时区影响。 */
-export function addDays(date: string, days: number): string {
-  const [y, m, d] = date.split('-').map((part) => Number(part));
-  const next = new Date(Date.UTC(y, m - 1, d) + days * 86_400_000);
-  return `${next.getUTCFullYear()}-${pad(next.getUTCMonth() + 1)}-${pad(next.getUTCDate())}`;
-}
-
-/** 周一为一周的第一天：门店按周排班，周日单独一天不算「下周」。 */
-export function weekStartOf(date: string): string {
-  const [y, m, d] = date.split('-').map((part) => Number(part));
-  const dow = new Date(Date.UTC(y, m - 1, d)).getUTCDay(); // 0 = 周日
-  return addDays(date, -((dow + 6) % 7));
-}
-
-/** 含首尾的天数。 */
-export function dayCount(from: string, to: string): number {
-  const [fy, fm, fd] = from.split('-').map((part) => Number(part));
-  const [ty, tm, td] = to.split('-').map((part) => Number(part));
-  return Math.round((Date.UTC(ty, tm - 1, td) - Date.UTC(fy, fm - 1, fd)) / 86_400_000) + 1;
-}
 
 /**
  * 计划与实际的对照结论。
@@ -89,17 +93,14 @@ export function planState(input: {
   return input.actualMinutes + 30 < input.plannedMinutes ? 'short' : 'done';
 }
 
-/** 分钟的「09:30」；1440 视作次日 00:00，班表按「到 24:00 结束」展示。 */
-export function minuteText(minutes: number): string {
-  const value = Math.max(0, Math.min(1440, Math.round(minutes)));
-  return `${pad(Math.floor(value / 60))}:${pad(value % 60)}`;
-}
-
 const isClosed = (row: WorkSession): boolean => row.status === 'closed' && row.clockOutAt != null;
 
 @Injectable()
 export class ShiftService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly settings: ScheduleSettingsService
+  ) {}
 
   /** 可见门店；allStores 只取营业中的店，与在店看板口径一致。 */
   private async scopeStores(staff: StaffContext) {
@@ -135,7 +136,7 @@ export class ShiftService {
     }
     if (!store) throw badRequest('没有可排班的门店');
 
-    const [people, shifts, sessions] = await Promise.all([
+    const [people, shifts, sessions, hourRows] = await Promise.all([
       this.prisma.user.findMany({
         where: { active: true, userStores: { some: { storeId: store.id } } },
         orderBy: { name: 'asc' }
@@ -149,7 +150,8 @@ export class ShiftService {
           businessDate: { gte: from, lte: to },
           status: { not: 'voided' }
         }
-      })
+      }),
+      this.prisma.storeBusinessHour.findMany({ where: { storeId: store.id } })
     ]);
 
     const shiftOf = new Map(shifts.map((row) => [`${row.userId}|${row.businessDate}`, row]));
@@ -160,7 +162,35 @@ export class ShiftService {
       actualOf.set(key, (actualOf.get(key) ?? 0) + minutesBetween(row.clockInAt, row.clockOutAt!));
     }
 
+    // 覆盖情况：营业日需要几段、现有班次覆盖了几段。前端口径统一取自这里，不自己算。
+    const hoursOf = hoursLookup(fillBusinessHours(hourRows, store.hours));
+    const shiftsOfDay = new Map<string, Array<{ startMin: number; endMin: number }>>();
+    for (const row of shifts) {
+      const list = shiftsOfDay.get(row.businessDate) ?? [];
+      list.push({ startMin: row.startMin, endMin: row.endMin });
+      shiftsOfDay.set(row.businessDate, list);
+    }
+
     const days = Array.from({ length: count }, (_, index) => addDays(from, index));
+    const dayStats: DayStat[] = days.map((date) => {
+      const hours = hoursOf(date);
+      // 没配营业时间（或配成 0 宽）按「不排班」处理：不猜营业时间，也不让 deriveSegments 抛错
+      if (hours.closed || hours.closeMin <= hours.openMin) {
+        return { date, closed: true, openMin: 0, closeMin: 0, segmentsNeeded: 0, segmentsFilled: 0, gapSegments: [] };
+      }
+      const segments = deriveSegments(hours.openMin, hours.closeMin);
+      const dayShifts = shiftsOfDay.get(date) ?? [];
+      const gapSegments = segments.filter((segment) => !segmentFilled(segment, dayShifts));
+      return {
+        date,
+        closed: false,
+        openMin: hours.openMin,
+        closeMin: hours.closeMin,
+        segmentsNeeded: segments.length,
+        segmentsFilled: segments.length - gapSegments.length,
+        gapSegments
+      };
+    });
     const buildRow = (userId: string, name: string): ShiftRow => {
       const cells = days.map((businessDate) => {
         const shift = shiftOf.get(`${userId}|${businessDate}`) || null;
@@ -203,6 +233,7 @@ export class ShiftService {
       to,
       today,
       days,
+      dayStats,
       rows,
       summary: {
         people: rows.filter((row) => row.plannedMinutes > 0).length,
@@ -265,9 +296,11 @@ export class ShiftService {
         startMin,
         endMin,
         note,
+        // 人工排的一律是定稿：之后按规则重排不会动它
+        source: 'manual',
         createdBy: staff.id
       },
-      update: { startMin, endMin, note, createdBy: staff.id }
+      update: { startMin, endMin, note, source: 'manual', createdBy: staff.id }
     });
 
     await logAction(this.prisma, {
@@ -276,7 +309,7 @@ export class ShiftService {
       action: previous ? '修改班表' : '新增班表',
       detail: `${store.name}｜${businessDate}｜${person.name}：${
         previous ? `${minuteText(previous.startMin)}–${minuteText(previous.endMin)} → ` : ''
-      }${image}${note ? `｜${note}` : ''}`,
+      }${image}${note ? `｜${note}` : ''}${previous?.source === 'auto' ? '（预排已定为最终版）' : ''}`,
       type: 'attendance',
       storeId
     });
@@ -316,7 +349,190 @@ export class ShiftService {
     return { ok: true };
   }
 
+  // ---------- 按规则预排 ----------
+
+  /**
+   * 按营业时间与休息规则预排整月。
+   *
+   * 只有 auto 行会被重算，manual 行既不参与候选也不会被覆盖——「手改即定稿」这条规则
+   * 靠 source 一个字段兜住，不靠「再问一次要不要覆盖」这种交互。
+   * dryRun 只决定写不写库，预览和落库走的是同一份算法结果。
+   */
+  async generate(staff: StaffContext, input: { storeId: string; month: string; dryRun: boolean }) {
+    const storeId = String(input.storeId || '').trim();
+    if (!storeId) throw badRequest('请选择门店');
+    if (!/^\d{4}-\d{2}$/.test(String(input.month || ''))) throw badRequest('月份格式应为 YYYY-MM');
+    assertStoreAccess(staff, storeId);
+    const store = await this.prisma.store.findUnique({ where: { id: storeId } });
+    if (!store) throw notFound('门店不存在');
+
+    const today = shanghaiDate();
+    const monthStart = `${input.month}-01`;
+    const from = monthStart > today ? monthStart : today;
+    const latest = addDays(today, FUTURE_EDIT_DAYS);
+    const monthLast = monthEnd(input.month);
+    const to = monthLast < latest ? monthLast : latest;
+    if (from > to) throw badRequest('这个月已经过去了，没有可排的日期');
+
+    const config = await this.settings.planConfig(storeId);
+    if (!config.people.length) {
+      throw badRequest(`${store.name} 还没有在岗员工，先到「账号管理」把人挂到这家店`);
+    }
+    const hoursOf = hoursLookup(config.hoursRows);
+
+    const dates: string[] = [];
+    for (let cursor = from; cursor <= to; cursor = addDays(cursor, 1)) {
+      const hours = hoursOf(cursor);
+      if (hours.closed || hours.closeMin <= hours.openMin) continue;
+      dates.push(cursor);
+    }
+    if (!dates.length) throw badRequest('这家店还没配置营业时间，先到「规则设置」填上营业时间');
+
+    const [manualRows, recentRows] = await Promise.all([
+      this.prisma.plannedShift.findMany({
+        where: { storeId, businessDate: { gte: from, lte: to }, source: 'manual' }
+      }),
+      this.prisma.plannedShift.findMany({
+        where: { storeId, businessDate: { gte: addDays(from, -14), lt: from } },
+        select: { userId: true, businessDate: true }
+      })
+    ]);
+
+    let plan;
+    try {
+      plan = planMonth({
+        dates,
+        hours: hoursOf,
+        people: config.people,
+        quotas: config.quotas,
+        fixed: manualRows.map((row) => ({
+          userId: row.userId,
+          date: row.businessDate,
+          startMin: row.startMin,
+          endMin: row.endMin
+        })),
+        recent: recentRows.map((row) => ({ userId: row.userId, date: row.businessDate }))
+      });
+    } catch (error) {
+      throw badRequest((error as Error).message);
+    }
+
+    // 余量按周算：本周人手能上的段数减去实际需要的段数，为正是「还有闲人」
+    let surplusSegments = 0;
+    const byWeek = new Map<string, string[]>();
+    for (const date of dates) {
+      const key = weekStartOf(date);
+      const list = byWeek.get(key);
+      if (list) list.push(date);
+      else byWeek.set(key, [date]);
+    }
+    for (const [, days] of byWeek) {
+      let capacity = 0;
+      for (const userId of config.people) {
+        const quota = config.quotas.get(userId) ?? DEFAULT_QUOTA;
+        capacity += Math.max(0, days.length - quota.restDaysPerWeek);
+      }
+      const need = days.reduce((sum, date) => {
+        const hours = hoursOf(date);
+        return sum + deriveSegments(hours.openMin, hours.closeMin).length;
+      }, 0);
+      surplusSegments += Math.max(0, capacity - need);
+    }
+
+    const stats = {
+      businessDays: dates.length,
+      neededSegments: plan.assignments.length + plan.gaps.length,
+      filledSegments: plan.assignments.length,
+      gapDays: new Set(plan.gaps.map((row) => row.date)).size,
+      surplusSegments
+    };
+
+    if (!input.dryRun) {
+      await this.prisma.$transaction(async (tx) => {
+        // 只清预排：manual 行一条都不碰
+        await tx.plannedShift.deleteMany({
+          where: { storeId, businessDate: { gte: from, lte: to }, source: 'auto' }
+        });
+        if (plan.assignments.length) {
+          await tx.plannedShift.createMany({
+            data: plan.assignments.map((row) => ({
+              id: newId('PS'),
+              storeId,
+              userId: row.userId,
+              businessDate: row.date,
+              startMin: row.startMin,
+              endMin: row.endMin,
+              note: '',
+              source: 'auto',
+              createdBy: staff.id
+            }))
+          });
+        }
+        await logAction(tx, {
+          actorId: staff.id,
+          actorName: staff.name,
+          action: '按规则预排班表',
+          detail: `${store.name}｜${input.month}：${stats.filledSegments} 段，缺口 ${stats.gapDays} 天，定稿 ${
+            manualRows.length
+          } 格未动`,
+          type: 'attendance',
+          storeId
+        });
+      });
+    }
+
+    return {
+      storeId,
+      storeName: store.name,
+      month: input.month,
+      from,
+      to,
+      dryRun: input.dryRun,
+      assignments: plan.assignments,
+      gaps: plan.gaps,
+      rests: plan.rests,
+      warnings: plan.warnings,
+      stats
+    };
+  }
+
+  /** 把区间内的预排一次性定为最终版：之后重排不会再动它们。 */
+  async finalize(staff: StaffContext, input: { storeId: string; from: string; to: string }) {
+    const storeId = String(input.storeId || '').trim();
+    const from = String(input.from || '').trim();
+    const to = String(input.to || '').trim();
+    if (!storeId) throw badRequest('请选择门店');
+    if (!DATE_RE.test(from) || !DATE_RE.test(to)) throw badRequest('日期格式应为 YYYY-MM-DD');
+    if (to < from) throw badRequest('结束日期不能早于开始日期');
+    if (dayCount(from, to) > MAX_RANGE_DAYS) throw badRequest(`一次最多处理 ${MAX_RANGE_DAYS} 天`);
+    assertStoreAccess(staff, storeId);
+    const store = await this.prisma.store.findUnique({ where: { id: storeId } });
+    if (!store) throw notFound('门店不存在');
+
+    const result = await this.prisma.plannedShift.updateMany({
+      where: { storeId, businessDate: { gte: from, lte: to }, source: 'auto' },
+      data: { source: 'manual' }
+    });
+    if (result.count) {
+      await logAction(this.prisma, {
+        actorId: staff.id,
+        actorName: staff.name,
+        action: '班表定稿',
+        detail: `${store.name}｜${from} — ${to}：${result.count} 段预排转为定稿`,
+        type: 'attendance',
+        storeId
+      });
+    }
+    return { updated: result.count };
+  }
+
   private mapShift(row: PlannedShift) {
-    return { id: row.id, startMin: row.startMin, endMin: row.endMin, note: row.note };
+    return {
+      id: row.id,
+      startMin: row.startMin,
+      endMin: row.endMin,
+      note: row.note,
+      source: row.source
+    };
   }
 }
