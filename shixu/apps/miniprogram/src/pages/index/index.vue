@@ -925,7 +925,7 @@
         <button hover-class="none" v-for="city in cities" :key="city" :class="{ active: city === storeCity }" @click="storeCity = city">{{ city }}</button>
       </view>
       <!-- 定位状态：首次打开门店列表时由用户主动触发系统授权，拒绝后仍可正常选店。 -->
-      <view v-if="locationState !== 'granted'" class="store-locate">
+      <view v-if="locationState !== 'granted' || coarseLocation" class="store-locate">
         <text class="tiny muted store-locate-hint">{{ locationHint }}</text>
         <button v-if="locationAction" hover-class="none" class="text-btn store-locate-btn" @click="onLocationAction">
           {{ locationAction }}
@@ -1522,6 +1522,8 @@ const userPos = ref(null);
 const userPosAlt = ref(null);
 // idle 未询问 / requesting 请求中 / granted 已授权 / denied 用户拒绝 / system 手机定位关闭 / failed 获取失败。
 const locationState = ref('idle');
+// 浏览器定位的 accuracy（米）：>150m 基本是 WiFi/IP 定位，距离只能当参考，界面要说清楚
+const geoAccuracy = ref(null);
 let locationPending = null;
 // 购物袋弹层：点开袋详情后可直接增减数量；扫码不再需要中间弹层。
 const bagOpen = ref(false);
@@ -2205,9 +2207,18 @@ watch(storeOpen, (open) => {
   storeCity.value = current ? (locale.value === 'en' ? current.cityEn : current.city) : cities.value[0] || '';
 });
 
+/** 定位偏粗（WiFi/IP）时仍要告诉顾客：距离只是参考值，别当成精确距离。 */
+const coarseLocation = computed(
+  () => locationState.value === 'granted' && geoAccuracy.value != null && geoAccuracy.value > 150
+);
+
 /** 门店列表里的定位提示；不把「没定位」说成错误，也不影响选店。 */
 const locationHint = computed(() => {
   if (locationState.value === 'requesting') return tt('正在获取定位…', 'Getting your location…');
+  if (coarseLocation.value) {
+    const meters = Math.round((geoAccuracy.value || 0) / 50) * 50;
+    return tt(`定位精度约 ±${meters}m，距离仅供参考`, `Location accurate to about ±${meters}m — distances are approximate`);
+  }
   if (locationState.value === 'denied') return tt('未开启定位，门店按默认顺序显示', 'Location is off — stores stay in their default order');
   if (locationState.value === 'system') return tt('手机定位服务未开启，门店按默认顺序显示', 'Phone location is off — stores stay in their default order');
   if (locationState.value === 'failed') return tt('暂时取不到你的位置，门店按默认顺序显示', 'Could not get your location — stores stay in their default order');
@@ -2290,6 +2301,7 @@ function requestWxLocation(prompt) {
             if (Number.isFinite(latitude) && Number.isFinite(longitude)) {
               userPos.value = { lat: latitude, lng: longitude };
               userPosAlt.value = null; // 原生定位已是 GCJ-02，无需候选
+              geoAccuracy.value = null;
               finish('granted');
             } else {
               finish('failed');
@@ -2324,38 +2336,56 @@ function requestWxLocation(prompt) {
 // #endif
 
 // #ifndef MP-WEIXIN
+/** 单次浏览器定位；highAccuracy 决定是否要求 GPS/融合定位。 */
+function readH5Position(highAccuracy) {
+  return new Promise((resolve, reject) => {
+    navigator.geolocation.getCurrentPosition(resolve, reject, {
+      enableHighAccuracy: highAccuracy,
+      timeout: highAccuracy ? 8000 : 20000,
+      maximumAge: highAccuracy ? 0 : 60000
+    });
+  });
+}
+
 /** H5 预览用浏览器定位；被拒时提示浏览器授权，不影响选店与下单。 */
-function requestH5Location() {
+async function requestH5Location() {
   locationState.value = 'requesting';
   if (typeof navigator === 'undefined' || !navigator.geolocation) {
     locationState.value = 'failed';
-    return Promise.resolve();
+    return;
   }
-  locationPending = new Promise((resolve) => {
-    const finish = (state) => {
-      locationState.value = state;
-      locationPending = null;
-      resolve();
-    };
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const latitude = Number(pos && pos.coords && pos.coords.latitude);
-        const longitude = Number(pos && pos.coords && pos.coords.longitude);
-        if (Number.isFinite(latitude) && Number.isFinite(longitude)) {
-          // 浏览器返回的坐标系不确定：原样留作候选 A，按 WGS-84 转换后的点留作候选 B
-          const raw = { lat: latitude, lng: longitude };
-          userPos.value = raw;
-          userPosAlt.value = wgs84ToGcj02(raw);
-          finish('granted');
-        } else {
-          finish('failed');
-        }
-      },
-      (error) => finish(error && error.code === 1 ? 'denied' : 'failed'),
-      // 高精度定位：手机浏览器切到 GPS/融合定位；桌面只能靠 WiFi/IP，精度仍以 accuracy 为准
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
-    );
-  });
+  locationPending = (async () => {
+    let pos = null;
+    let error = null;
+    try {
+      pos = await readH5Position(true);
+    } catch (e) {
+      error = e;
+    }
+    // 室内/桌面常拿不到高精度结果（code 3 超时）：退回 WiFi/IP 粗定位，
+    // 位置差但能给出参考距离；权限被拒（code 1）不重试，避免反复骚扰。
+    if (!pos && (!error || error.code !== 1)) {
+      try {
+        pos = await readH5Position(false);
+      } catch (e) {
+        error = e;
+      }
+    }
+    const latitude = Number(pos && pos.coords && pos.coords.latitude);
+    const longitude = Number(pos && pos.coords && pos.coords.longitude);
+    if (Number.isFinite(latitude) && Number.isFinite(longitude)) {
+      // 浏览器返回的坐标系不确定：原样留作候选 A，按 WGS-84 转换后的点留作候选 B
+      const raw = { lat: latitude, lng: longitude };
+      userPos.value = raw;
+      userPosAlt.value = wgs84ToGcj02(raw);
+      const accuracy = Number(pos.coords && pos.coords.accuracy);
+      geoAccuracy.value = Number.isFinite(accuracy) && accuracy > 0 ? accuracy : null;
+      locationState.value = 'granted';
+    } else {
+      locationState.value = error && error.code === 1 ? 'denied' : 'failed';
+    }
+    locationPending = null;
+  })();
   return locationPending;
 }
 // #endif
