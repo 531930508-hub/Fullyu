@@ -1516,6 +1516,10 @@ const storeOpen = ref(false);
 const storeCity = ref('');
 // 顾客定位只用于「距离」展示与选店排序；未授权时保持门店原有顺序，不显示假距离。
 const userPos = ref(null);
+// H5 的 navigator.geolocation 坐标系不统一：iOS Safari / 微信 iOS 给 WGS-84，
+// 部分安卓浏览器与微信安卓 WebView 直接给 GCJ-02。单候选取值会有一半场景恒定偏约 500m，
+// 因此把「按 WGS 转换后」的点另存一份，算距离时取两者中更近的。小程序端原生 gcj02 只有一个候选。
+const userPosAlt = ref(null);
 // idle 未询问 / requesting 请求中 / granted 已授权 / denied 用户拒绝 / system 手机定位关闭 / failed 获取失败。
 const locationState = ref('idle');
 let locationPending = null;
@@ -2153,8 +2157,8 @@ const cityStores = computed(() => {
       if (a.id === chosenId) return -1;
       if (b.id === chosenId) return 1;
     }
-    const da = userPos.value ? distanceKm(userPos.value, a) : null;
-    const db = userPos.value ? distanceKm(userPos.value, b) : null;
+    const da = storeDistance(a);
+    const db = storeDistance(b);
     if (da != null && db != null) return da - db;
     if (da != null) return -1;
     if (db != null) return 1;
@@ -2285,6 +2289,7 @@ function requestWxLocation(prompt) {
             const longitude = Number(res && res.longitude);
             if (Number.isFinite(latitude) && Number.isFinite(longitude)) {
               userPos.value = { lat: latitude, lng: longitude };
+              userPosAlt.value = null; // 原生定位已是 GCJ-02，无需候选
               finish('granted');
             } else {
               finish('failed');
@@ -2337,9 +2342,10 @@ function requestH5Location() {
         const latitude = Number(pos && pos.coords && pos.coords.latitude);
         const longitude = Number(pos && pos.coords && pos.coords.longitude);
         if (Number.isFinite(latitude) && Number.isFinite(longitude)) {
-          // 浏览器只给 WGS-84，门店坐标是 GCJ-02；不转换会恒定偏约 500m
+          // 浏览器返回的坐标系不确定：原样留作候选 A，按 WGS-84 转换后的点留作候选 B
           const raw = { lat: latitude, lng: longitude };
-          userPos.value = wgs84ToGcj02(raw) || raw;
+          userPos.value = raw;
+          userPosAlt.value = wgs84ToGcj02(raw);
           finish('granted');
         } else {
           finish('failed');
@@ -2354,17 +2360,31 @@ function requestH5Location() {
 }
 // #endif
 
+/**
+ * 到门店的距离（公里）：定位候选点里取更近的一个。
+ * 浏览器定位的基准面在 WGS-84 / GCJ-02 之间无法可靠探测，任一候选若命中真实基准即为准确值，
+ * 另一个只会在 ~500m 外；取最小值在两种情况下都不会退化成恒定偏差。
+ * 代价是：当顾客真的离店很远时可能略微低估，因此 H5 距离只作参考，打卡判定走小程序原生定位。
+ */
+function storeDistance(store) {
+  if (!store) return null;
+  const primary = userPos.value ? distanceKm(userPos.value, store) : null;
+  const alt = userPosAlt.value ? distanceKm(userPosAlt.value, store) : null;
+  if (primary == null) return alt;
+  if (alt == null) return primary;
+  return Math.min(primary, alt);
+}
+
 /** 门店距离文案；没有定位或门店未维护坐标时返回空串，模板按需隐藏。 */
 function distanceText(store) {
-  if (!userPos.value || !store) return '';
-  return formatDistance(distanceKm(userPos.value, store));
+  return formatDistance(storeDistance(store));
 }
 
 /** 确认门店弹窗：超过 1km 的距离从地址行拆出，单独高亮提醒顾客核对。 */
 const confirmStoreDistance = computed(() => distanceText(state.store));
 const confirmStoreFar = computed(() => {
-  if (!userPos.value || !state.store) return false;
-  return (distanceKm(userPos.value, state.store) || 0) > 1;
+  const km = storeDistance(state.store);
+  return km != null && km > 1;
 });
 
 function notify(message, tone = 'ok') {

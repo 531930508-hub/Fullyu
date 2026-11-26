@@ -30,9 +30,11 @@ export function distanceKm(from, to) {
 }
 
 /* ---- 坐标系 ----
- * 门店坐标是 GCJ-02（后台按高德取点维护），小程序端 uni.getLocation({type:'gcj02'}) 也是 GCJ-02；
- * 但 H5 只能走 navigator.geolocation，拿回来的是 WGS-84。两者在上海相差约 500m，
- * 不转换就会出现「人站在门口，界面显示 480m」。
+ * 门店坐标是 GCJ-02（后台按高德取点维护），小程序端 uni.getLocation({type:'gcj02'}) 也是 GCJ-02。
+ * H5 只能走 navigator.geolocation，而它返回的基准面因浏览器/系统而异：
+ * iOS Safari 与微信 iOS 给 WGS-84，部分安卓浏览器和微信安卓 WebView 直接给 GCJ-02。
+ * 因此调用方（pages/index）保留「原值」与「按 WGS-84 转换后的值」两个候选、取更近者，
+ * 不要只做单向转换——那会让另半边场景恒定偏约 500m。
  */
 const GCJ_A = 6378245.0;
 const GCJ_EE = 0.00669342162296594323;
