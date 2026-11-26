@@ -5,7 +5,7 @@ import { assertStoreAccess, type StaffContext } from '../common/auth.types';
 import { ApiError, badRequest, conflict, forbidden, notFound } from '../common/errors';
 import { logAction } from '../common/logs';
 import { newId } from '../common/ids';
-import { describeGate, evaluateGate, haversineMeters, type GatePolicy } from './attendance.geo';
+import { closestStoreDistance, describeGate, evaluateGate, type GatePolicy } from './attendance.geo';
 import {
   formatMinutes,
   minutesBetween,
@@ -269,7 +269,7 @@ export class AttendanceService {
     const store = await this.prisma.store.findUnique({ where: { id: session.storeId } });
     const outDistanceM =
       input.lat != null && input.lng != null && store
-        ? Math.round(haversineMeters({ lat: input.lat, lng: input.lng }, { lat: store.lat, lng: store.lng }))
+        ? closestStoreDistance({ lat: input.lat, lng: input.lng }, { lat: store.lat, lng: store.lng }).distanceM
         : null;
 
     // 条件更新：并发两次离店只有一个胜者，败者拿到 409 而不是覆盖时间

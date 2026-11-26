@@ -35,3 +35,46 @@ export function effectiveRadiusM(input: {
   const accuracy = input.accuracyM == null ? 0 : Math.max(0, Math.min(input.accuracyM, input.accuracyAllowanceM));
   return radius + Math.round(accuracy);
 }
+
+/* ---- 坐标系 ----
+ * 门店坐标按高德取点维护，是 GCJ-02。客户端上报的坐标基准面却因设备而异：
+ * 小程序 uni.getLocation({type:'gcj02'})、微信 JS-SDK 是 GCJ-02；
+ * 浏览器的 navigator.geolocation 在 iOS Safari / Chrome 上是 WGS-84，
+ * 在部分安卓 WebView（含安卓微信）上直接是 GCJ-02，且浏览器没有任何 API 能告知是哪种。
+ * 两者在华东相差约 500m，所以判定时两种解释各算一遍（见 evaluateGate），不能只做单向转换。
+ */
+const GCJ_A = 6_378_245.0;
+const GCJ_EE = 0.00669342162296594323;
+
+const outOfChina = (lng: number, lat: number) =>
+  lng < 73.66 || lng > 135.05 || lat < 3.86 || lat > 53.55;
+
+const transformLat = (x: number, y: number) => {
+  let ret = -100 + 2 * x + 3 * y + 0.2 * y * y + 0.1 * x * y + 0.2 * Math.sqrt(Math.abs(x));
+  ret += ((20 * Math.sin(6 * x * Math.PI) + 20 * Math.sin(2 * x * Math.PI)) * 2) / 3;
+  ret += ((20 * Math.sin(y * Math.PI) + 40 * Math.sin((y / 3) * Math.PI)) * 2) / 3;
+  ret += ((160 * Math.sin((y / 12) * Math.PI) + 320 * Math.sin((y * Math.PI) / 30)) * 2) / 3;
+  return ret;
+};
+
+const transformLng = (x: number, y: number) => {
+  let ret = 300 + x + 2 * y + 0.1 * x * x + 0.1 * x * y + 0.1 * Math.sqrt(Math.abs(x));
+  ret += ((20 * Math.sin(6 * x * Math.PI) + 20 * Math.sin(2 * x * Math.PI)) * 2) / 3;
+  ret += ((20 * Math.sin(x * Math.PI) + 40 * Math.sin((x / 3) * Math.PI)) * 2) / 3;
+  ret += ((150 * Math.sin((x / 12) * Math.PI) + 300 * Math.sin((x / 30) * Math.PI)) * 2) / 3;
+  return ret;
+};
+
+/** WGS-84 → GCJ-02。境外坐标按原样返回（火星坐标只在国内偏移）。 */
+export function wgs84ToGcj02(point: GeoPoint): GeoPoint {
+  if (outOfChina(point.lng, point.lat)) return point;
+  const dLat0 = transformLat(point.lng - 105, point.lat - 35);
+  const dLng0 = transformLng(point.lng - 105, point.lat - 35);
+  const radLat = toRad(point.lat);
+  const magic = 1 - GCJ_EE * Math.sin(radLat) ** 2;
+  const sqrtMagic = Math.sqrt(magic);
+  return {
+    lat: point.lat + (dLat0 * 180) / (((GCJ_A * (1 - GCJ_EE)) / (magic * sqrtMagic)) * Math.PI),
+    lng: point.lng + (dLng0 * 180) / ((GCJ_A / sqrtMagic) * Math.cos(radLat) * Math.PI)
+  };
+}

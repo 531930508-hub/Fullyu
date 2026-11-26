@@ -1,3 +1,4 @@
+import { wgs84ToGcj02 } from '@teahour/shared';
 import { describeGate, evaluateGate, haversineMeters } from './attendance.geo';
 
 const POLICY = { radiusM: 100, accuracyCeilingM: 100, accuracyAllowanceM: 50 };
@@ -5,6 +6,16 @@ const STORE = { lat: 31.176, lng: 121.459 };
 
 /** 纬度方向偏移 degrees → 米（1° 纬度 ≈ 111.32km，门店尺度够用） */
 const northMeters = (meters: number) => ({ lat: STORE.lat + meters / 111_320, lng: STORE.lng });
+
+/** GCJ-02 → WGS-84 的近似反算：用来构造「同一地点的浏览器读数」 */
+const gcjToWgs = (point: { lat: number; lng: number }) => {
+  let w = { ...point };
+  for (let i = 0; i < 12; i += 1) {
+    const back = wgs84ToGcj02(w);
+    w = { lat: w.lat + (point.lat - back.lat), lng: w.lng + (point.lng - back.lng) };
+  }
+  return w;
+};
 
 describe('到店围栏判定', () => {
   it('距离计算：同点 0 米，向北 300 米约等于 300', () => {
@@ -72,5 +83,37 @@ describe('到店围栏判定', () => {
     const result = evaluateGate({ point: null, store: STORE, policy: POLICY });
     expect(result).toMatchObject({ ok: false, reason: 'no_location', distanceM: null });
     expect(describeGate(result, '上海·西岸店')).toContain('定位');
+  });
+
+  /**
+   * 回归：店员站在店门口，iOS Safari / 桌面 Chrome 报 WGS-84，
+   * 原值直接比门店 GCJ-02 坐标会恒定偏 ~500m，被判「超出 100m 围栏」。
+   */
+  it('iOS 浏览器报 WGS-84 时自动按 GCJ-02 换算，店门口不再误拒', () => {
+    const wgsAtStore = gcjToWgs(STORE);
+    // 前提：原始读数确实偏了 500m 左右，否则这个用例测不到东西
+    expect(haversineMeters(wgsAtStore, STORE)).toBeGreaterThan(400);
+
+    const result = evaluateGate({
+      point: { ...wgsAtStore, accuracyM: 12 },
+      store: STORE,
+      policy: POLICY
+    });
+    expect(result).toMatchObject({ ok: true, reason: 'ok', datumAssumed: 'wgs84' });
+    expect(result.distanceM!).toBeLessThan(5);
+    expect(describeGate(result, '上海·西岸店')).toContain('范围内');
+  });
+
+  it('安卓 WebView 直接报 GCJ-02 时不做转换，同样通过', () => {
+    const result = evaluateGate({ point: { ...STORE, accuracyM: 12 }, store: STORE, policy: POLICY });
+    expect(result).toMatchObject({ ok: true, distanceM: 0, datumAssumed: 'gcj02' });
+  });
+
+  it('宽松不等于无条件放行：两种解释都远离门店时仍然拒绝', () => {
+    const far = northMeters(2000);
+    const result = evaluateGate({ point: { ...far, accuracyM: 12 }, store: STORE, policy: POLICY });
+    expect(result.ok).toBe(false);
+    expect(result.reason).toBe('out_of_range');
+    expect(result.distanceM!).toBeGreaterThan(1000);
   });
 });
