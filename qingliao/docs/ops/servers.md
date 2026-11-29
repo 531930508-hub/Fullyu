@@ -90,6 +90,18 @@ cd tou-mall-server
 | 冒烟 | preflight GO（0 FAIL，`PF_DB_HOST=test-cityretreat PF_DB_CNF=/opt/fullyu-mall-test/.rds.cnf`）；`/health`、站点根、`/api/product/list` PASS；新进程 `Unknown column` / `Illegal mix of collations` / `NoClassDefFoundError` 各 0；当日 18 条 ERROR 全属旧进程的微信换号日志 |
 | 仍未做 | 管理端 dist 未发：`settings/index.vue` 的「基础薪资单价须在…」校验提示、`BoardDrawer` 的「基础薪资」标签仍是旧词，等前端发布时一并改 |
 
+### 4.4 2026-11-29 23:36 管理端 dist 发布（11-23 以来首次）
+
+| 项 | 结果 |
+|---|---|
+| 基线 | `505f36b`（main）；上一版 dist `5025d02`（11-23 14:57，`builtAt 2026-11-23T14:57:01Z`） |
+| 内容 | 三个提交：`cb9be83` CRM 卡同步接口（`api/memberCard.js`，按钮仍未做）、`f49c836` 加钟按人开单 + 打烊顺延/改派提示、`51f8573` 请假列表「当前审批人」列 |
+| 出包 | `release-dist.mjs --env prod`：标记 **17/17**，入口 `app.ef9181b8ca8a30c57273.js`（与旧版同名，改动落在懒加载 chunk），包 sha256 `d6b07179…` |
+| 测试环境 | 23:34 发 `/opt/fullyu-mall-test/admin-dist`（`--env test`，`BASE_API=/api`，入口 `app.9b3b9681…`）；`/` 200、`build-info.json` 回读 `commit 505f36b`；新 chunk 含「加钟」「当前审批人」。回滚包 `backup/deploy-20261129-2334/admin-dist.tgz` |
+| 生产 | 先 `tar czf /server/www/fully/dist.bak-20261129-2336.tgz dist`（7.7 MB），再 tar 覆盖（不删旧 chunk，缓存旧 HTML 不白屏）；`/`、入口 `app.ef9181b8…`、新 chunk `36.eb524688…` 均 200，`build-info.json` 回读 `commit 505f36b` / `env prod` |
+| 回滚 | `ssh root@120.55.36.3 "cd /server/www/fully && rm -rf dist && tar xzf dist.bak-20261129-2336.tgz"` |
+| 说明 | 11-24「管理端 dist 不换」的结论仅对那一次发版有效，本轮已换；`settings/index.vue` 配置页的「基础薪资」命名保持原样（11-24 决定只改结算明细的档位提示文案） |
+
 ## 5. 四个真实故障（脚本已堵住）
 
 | 故障 | 现象 | 根因 |
