@@ -30,19 +30,12 @@
             <span v-if="scope.row.leaveSameDay" class="same-day-tag">当天请假</span>
           </template>
         </el-table-column>
-<!--        <el-table-column label="当前审批人" prop="approvingUserId">
-          <template slot-scope="scope">{{ scope.row.approvingUserId | adminUsernameFilter }}</template>
-        </el-table-column>-->
-        <!--        <el-table-column label="审批人" prop="targetUserId"></el-table-column>-->
         <el-table-column label="审批状态" prop="approval.state">
 
           <template slot-scope="scope">{{ scope.row.approval.state | approvalStateFilter }}</template>
         </el-table-column>
-        <el-table-column label="抄送人员" min-width="160">
-          <template slot-scope="scope">
-            <span v-if="ccNames(scope.row).length">{{ ccNames(scope.row).join('、') }}</span>
-            <span v-else class="c-info">未抄送</span>
-          </template>
+        <el-table-column label="当前审批人" prop="approvingUserId" min-width="160">
+          <template slot-scope="scope">{{ currentApproverName(scope.row) }}</template>
         </el-table-column>
         <el-table-column label="创建时间" prop="createTime"></el-table-column>
         <el-table-column label="创建人" prop="createUser">
@@ -187,11 +180,10 @@ export default {
     info(row) {
       this.$refs.refApprovalProgress.open(row)
     },
-    //抄送人id转姓名，账号已删除时显示ID
-    ccNames(row) {
-      const ids = (row && row.ccUserIdList) || []
-      const list = this.adminUserList || []
-      return ids.map(id => (list.find(u => u.id == id) || {}).nickName || ('#' + id))
+    currentApproverName(row) {
+      if (!row || !row.approval || row.approval.state != 2 || row.approvingUserId == null) return ''
+      const admin = (this.adminUserList || []).find(u => u.id == row.approvingUserId)
+      return (admin && (admin.nickName || admin.username)) || ('#' + row.approvingUserId)
     }
   },
   filters: {

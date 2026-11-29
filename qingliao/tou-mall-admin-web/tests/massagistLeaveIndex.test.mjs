@@ -52,3 +52,18 @@ test('template uses rest wording and disables the row being cancelled',()=>{
   assert.doesNotMatch(template,/请假|在职|离职/);assert.match(template,/申请休息/);assert.match(template,/cancellingId/);assert.match(template,/listError/);
   assert.doesNotMatch(source.match(/<script>([\s\S]*?)<\/script>/)[1].replace(/'请假审批'/g,''),/请假记录/);
 });
+test('current approver is shown only while the leave approval is pending',()=>{
+  const {state}=setup();
+  state.adminUserList=[{id:11,nickName:'王店长',username:'wang'}];
+  assert.equal(state.currentApproverName({approval:{state:2},approvingUserId:11}),'王店长');
+  assert.equal(state.currentApproverName({approval:{state:3},approvingUserId:11}),'');
+  assert.equal(state.currentApproverName({approval:{state:0},approvingUserId:11}),'');
+  assert.equal(state.currentApproverName({approval:{state:4},approvingUserId:11}),'');
+  assert.equal(state.currentApproverName({approval:{state:2},approvingUserId:null}),'');
+});
+test('leave list replaces the cc column with the current approver column',()=>{
+  const template=source.slice(0,source.indexOf('<script>')).replace(/<!--[\s\S]*?-->/g,'');
+  assert.doesNotMatch(template,/抄送人员|ccNames/);
+  assert.match(template,/<el-table-column label="当前审批人"[\s\S]*?currentApproverName\(scope\.row\)/);
+  assert.doesNotMatch(source.match(/<script>([\s\S]*?)<\/script>/)[1],/ccNames\s*\(/);
+});
