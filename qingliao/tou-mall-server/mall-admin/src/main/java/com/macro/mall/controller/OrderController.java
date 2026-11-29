@@ -253,8 +253,8 @@ public class OrderController implements ContextMixin {
     @GetMapping("/timeListlx")
     @ApiOperation("获取到店时间列表（后台建单：按疗愈师技能/床位/真实可服务人数校验，不可用时段置灰）")
     public CommonResult timeListlx(@RequestParam String date, @RequestParam Integer personCount, @RequestParam Long projectId, @RequestParam Integer durationMinutes, Long shopId, Long massagistId,
-                                   Long orderId, String phone) {
-        return CommonResult.success(service.findArriveTimeListForPc(date, personCount, projectId, durationMinutes, shopId, massagistId, orderId, phone));
+                                   Long orderId, String phone, Integer addType) {
+        return CommonResult.success(service.findArriveTimeListForPc(date, personCount, projectId, durationMinutes, shopId, massagistId, orderId, phone, addType));
     }
 
     @GetMapping("/timeList")
@@ -280,9 +280,9 @@ public class OrderController implements ContextMixin {
     @GetMapping("/massagistListNew")
     @ApiOperation("获取空闲疗愈师列表")
     public CommonResult findAvailableMassagistListNew(@RequestParam String dateTime, @RequestParam Integer personCount, @RequestParam Integer durationMinutes, @RequestParam Long shopId, @RequestParam Integer projectId,
-                                                      @RequestParam(required = false) String phone) {
+                                                      @RequestParam(required = false) String phone, @RequestParam(required = false) Integer addType) {
         LocalDateTime startTime = DateUtil.string2DateTime(dateTime);
-        return CommonResult.success(service.findAvailableMassagistListNew(shopId, startTime, durationMinutes, personCount,projectId, phone));
+        return CommonResult.success(service.findAvailableMassagistListNew(shopId, startTime, durationMinutes, personCount,projectId, phone, addType));
     }
     @GetMapping("/massagistListNewLx")
     @ApiOperation("获取接待空闲疗愈师列表")

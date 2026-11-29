@@ -178,6 +178,12 @@ public class OrderDetailService extends BaseService<OrderDetailMapper, OrderDeta
                 }
             }
             LocalDateTime startTime = orderDetailDto.getStartTime();
+            //加钟判定与建单口径一致：挂了来源订单也是加钟（小程序加钟只传 orderId 不传 addType），
+            //否则同一个加钟单会在这里按新单校验，原疗愈师该时段被占用就直接报错
+            Integer addType = orderDetailDto.getAddType();
+            if (orderDetailDto.getFromOrderId() != null && orderDetailDto.getFromOrderId() > 0) {
+                addType = 1;
+            }
             Map<Long, Integer> servedByProject = countServedByProject(orderDetailDto.getServedOrderDetails());
             for (Long projectId : projectIdList) {
                 int personCount = effectivePersonCount(orderDetailDto.getPersonCount(), servedByProject, projectId);
@@ -192,7 +198,7 @@ public class OrderDetailService extends BaseService<OrderDetailMapper, OrderDeta
                             orderDetailDto.getMassagistIdList(),
                             orderDetailDto.getBedIdList(),
                             orderDetailDto.getOldOrderDetails(),
-                            isCreate, orderDetailDto.getAddType(), orderDetailDto.getCustomerId()
+                            isCreate, addType, orderDetailDto.getCustomerId()
                     ));
                 } else {
                     detailList.addAll(checkAndBuildOrderList(orderDetailDto.getShopId(), projectId, startTime,
@@ -201,12 +207,12 @@ public class OrderDetailService extends BaseService<OrderDetailMapper, OrderDeta
                             orderDetailDto.getMassagistIdList(),
                             orderDetailDto.getBedIdList(),
                             orderDetailDto.getOldOrderDetails(),
-                            isCreate, orderDetailDto.getCustomerId(), orderDetailDto.getAddType()
+                            isCreate, orderDetailDto.getCustomerId(), addType
                     ));
                 }
             }
             Long fromOrderId = orderDetailDto.getFromOrderId();
-            boolean isAddService = orderDetailDto.getAddType() != null && orderDetailDto.getAddType() == 1;
+            boolean isAddService = Objects.equals(addType, 1);
             detailList.forEach(s -> {
                 s.setOrderId(orderDetailDto.getOrderId());
                 s.setCustomerId(orderDetailDto.getCustomerId());
@@ -323,11 +329,11 @@ public class OrderDetailService extends BaseService<OrderDetailMapper, OrderDeta
         } else if (!isAddService && personCount > allMassagistList.size()) {
             throw new BusinessException("抱歉，疗愈师不满足人数要求");
         }
-        //加钟可以超过下班时间：与前台加钟口径一致，下班时间顺延119分钟，否则原单疗愈师过了下班点就选不上
+        //加钟可以超过下班时间：与前台加钟口径一致，下班时间顺延（常量见 BookingAvailability），否则原单疗愈师过了下班点就选不上
         if (isAddService) {
             allMassagistList.forEach(m -> {
                 if (m.getEndTime() != null) {
-                    m.setEndTime(m.getEndTime().plusMinutes(119));
+                    m.setEndTime(m.getEndTime().plusMinutes(BookingAvailability.ADD_SERVICE_EXTRA_MINUTES));
                 }
             });
         }
@@ -423,17 +429,50 @@ public class OrderDetailService extends BaseService<OrderDetailMapper, OrderDeta
                 || personCount > BookingAvailability.freeCount(startTime, endTime, allMassagistList, detailList, projectId))) {
             throw new BusinessException("抱歉，疗愈师不满足人数要求!");
         }
+        //加钟的排班口径：原单还没做完，疗愈师可以加班接续，下班点按 119 分钟顺延，
+        //否则原疗愈师一到下班点就被判「没有该时段排班」，加钟只能报错
+        int shiftExtraMinutes = isAddService ? BookingAvailability.ADD_SERVICE_EXTRA_MINUTES : 0;
+        //加钟指定疗愈师不可用时不要报错：加钟是原单的延续，客户人还在店里，
+        //放掉这位、从同技能且该时段空闲的疗愈师里静默改派一位（见下方补人逻辑），确实没人可用才留待分配
+        List<Long> addServiceReleasedList = new ArrayList<>();
+        //被放掉的原疗愈师各自的冲突原因，用于「没人可换」时给前台一个具体说法
+        Map<Long, String> addServiceReleasedReasonMap = new LinkedHashMap<>();
         if (!CollectionUtils.isEmpty(massgistIdList)) {
-            Set<Long> ids = BookingAvailability.scheduledIds(startTime, allMassagistList);
+            Set<Long> ids = BookingAvailability.scheduledIds(startTime, allMassagistList, shiftExtraMinutes);
             for (Long specifiedId : massgistIdList) {
+                String blockReason = null;
+                String shortReason = null;
                 if (!ids.contains(specifiedId)) {
-                    throw new BusinessException(specifiedTherapistMessage(specifiedId, date, shopId,
-                            "所选疗愈师在当前门店没有该时段排班，请核对预约门店"));
+                    blockReason = specifiedTherapistMessage(specifiedId, date, shopId,
+                            "所选疗愈师在当前门店没有该时段排班，请核对预约门店");
+                    shortReason = "该时段不在班";
+                } else {
+                    List<OrderDetail> booked = massagistDetailMap.getOrDefault(specifiedId, Collections.emptyList());
+                    if (booked.stream().anyMatch(d -> BookingAvailability.overlaps(startTime, endTime, d.getStartTime(), d.getEndTime(), 0))) {
+                        blockReason = "所选疗愈师在该时段已有预约，请选择其他时段";
+                        shortReason = "该时段已被其他预约占用";
+                    }
                 }
-                List<OrderDetail> booked = massagistDetailMap.getOrDefault(specifiedId, Collections.emptyList());
-                if (booked.stream().anyMatch(d -> BookingAvailability.overlaps(startTime, endTime, d.getStartTime(), d.getEndTime(), 0))) {
-                    throw new BusinessException("所选疗愈师在该时段已有预约，请选择其他时段");
+                if (blockReason == null) {
+                    continue;
                 }
+                if (!isAddService) {
+                    throw new BusinessException(blockReason);
+                }
+                addServiceReleasedList.add(specifiedId);
+                addServiceReleasedReasonMap.put(specifiedId, shortReason);
+                log.warn("加钟原疗愈师不可用，自动改派: massagistId={}, startTime={}, projectId={}, 原因={}",
+                        specifiedId, startTime, projectId, blockReason);
+            }
+            if (!addServiceReleasedList.isEmpty()) {
+                //只改局部变量，调用方 DTO 里指定的人不动
+                List<Long> keepSpecifiedList = new ArrayList<>(massgistIdList.size());
+                for (Long specifiedId : massgistIdList) {
+                    if (!addServiceReleasedList.contains(specifiedId)) {
+                        keepSpecifiedList.add(specifiedId);
+                    }
+                }
+                massgistIdList = keepSpecifiedList;
             }
         }
 
@@ -442,7 +481,7 @@ public class OrderDetailService extends BaseService<OrderDetailMapper, OrderDeta
             // 已约疗愈师
             List<OrderDetail> massagistDetailList = massagistDetailMap.get(m.getMassagistId());
             boolean isAvailable;
-            if (!BookingAvailability.scheduledIds(startTime, Collections.singletonList(m)).contains(m.getMassagistId())) {
+            if (!BookingAvailability.scheduledIds(startTime, Collections.singletonList(m), shiftExtraMinutes).contains(m.getMassagistId())) {
                 log.info("技师id={},{}", m.getMassagistId(), "不在排班时间");
                 isAvailable = false;
             } else if (CollectionUtils.isEmpty(massagistDetailList)) {
@@ -482,9 +521,10 @@ public class OrderDetailService extends BaseService<OrderDetailMapper, OrderDeta
         List<Long> availableMassagistIdList = availableMassagistList.stream().map(MassagistSchedules::getMassagistId).collect(Collectors.toList());
         //自动派单跳过客户已设为暂别的疗愈师；员工明确指定的技师不受影响
         availableMassagistIdList = customerMassagistBlockService.excludeBlocked(customerId, availableMassagistIdList);
-        // 空闲疗愈师排序：加钟不碰轮牌（不读轮次、不写跳过原因），所以不做轮次排序
+        // 空闲疗愈师排序：加钟不碰轮牌（不读轮次、不写跳过原因），所以不做轮次排序；
+        // 只有原疗愈师冲突被放掉时才从同技能空闲的人里按排班顺序改派一位，剩余行仍留待分配
         List<Long> sortedMassagistIdList = isAddService
-                ? new ArrayList<>()
+                ? (addServiceReleasedList.isEmpty() ? new ArrayList<>() : availableMassagistIdList)
                 : sortMassagist(availableMassagistIdList, startTime, endTime, shopId, personCount);
         List<Long> specifyMassagistIdList = new ArrayList<>();
         if (!CollectionUtils.isEmpty(massgistIdList)) {
@@ -514,6 +554,10 @@ public class OrderDetailService extends BaseService<OrderDetailMapper, OrderDeta
                     }
                 }
             }
+        }
+        //加钟原疗愈师接不上、同技能又没有空闲的人：不建单，把具体冲突报给前台，让人工处理
+        if (isAddService && !addServiceReleasedList.isEmpty() && massgistIdList.size() < personCount) {
+            throw new BusinessException(addServiceNoReplacementMessage(addServiceReleasedReasonMap));
         }
         // 如果还不足够人数，从全部中补充
         int bedRemainingCount = personCount - bedIdList.size();
@@ -756,11 +800,11 @@ public class OrderDetailService extends BaseService<OrderDetailMapper, OrderDeta
             allPeopleCountNew.add(m);
         }});*/
             allPeople.forEach(m -> {
-                //如果是加钟，给疗愈师下班时间增加119分钟（只参与判断，不改排班对象，避免后面再叠加一次）
+                //如果是加钟，给疗愈师下班时间顺延（只参与判断，不改排班对象，避免后面再叠加一次）
                 LocalDateTime closeAt = BookingAvailability.shiftEnd(m, startTime);
                 if (closeAt == null) return;
                 if (Objects.equals(addType, 1)) {
-                    closeAt = DateUtil.addTimeByMinutes(closeAt, 119);
+                    closeAt = DateUtil.addTimeByMinutes(closeAt, BookingAvailability.ADD_SERVICE_EXTRA_MINUTES);
                 }
                 // 判断预约开始时间是否不早于疗愈师上班时间 (>=)
                 boolean isAfterStart = m.getStartTime() != null && !startTime.toLocalTime().isBefore(m.getStartTime());
@@ -778,11 +822,11 @@ public class OrderDetailService extends BaseService<OrderDetailMapper, OrderDeta
             projectAllPeopleCountNew.add(m);
         }});*/
             projectAllPeople.forEach(m -> {
-                //如果是加钟，给疗愈师下班时间增加119分钟（只参与判断，不改排班对象，避免后面再叠加一次）
+                //如果是加钟，给疗愈师下班时间顺延（只参与判断，不改排班对象，避免后面再叠加一次）
                 LocalDateTime closeAt = BookingAvailability.shiftEnd(m, startTime);
                 if (closeAt == null) return;
                 if (Objects.equals(addType, 1)) {
-                    closeAt = DateUtil.addTimeByMinutes(closeAt, 119);
+                    closeAt = DateUtil.addTimeByMinutes(closeAt, BookingAvailability.ADD_SERVICE_EXTRA_MINUTES);
                 }
 
                 // 判断预约开始时间是否不早于疗愈师上班时间 (>=)
@@ -874,10 +918,10 @@ public class OrderDetailService extends BaseService<OrderDetailMapper, OrderDeta
                 LocalDateTime lt=m.getEndTime().atDate(LocalDate.now());
                 m.setEndTime(DateUtil.addTimeByMinutes(lt, 100).toLocalTime());
             }*/
-                //下班时间换算成当天的绝对时间点：不晚于到店时间说明跨了午夜（自动延班到 00:xx），按次日算
+                //下班时间换算成当天的绝对时间点：跨午夜（自动延班到 00:xx）按次日算，只看排班自身
                 LocalDateTime closeAt = BookingAvailability.shiftEnd(m, startTime);
                 //下班后还能接的截止时间：加钟客户还在店里，可以开在下班点之后；普通下单只按老口径算服务结束时间
-                LocalDateTime closeLimit = closeAt == null ? null : DateUtil.addTimeByMinutes(closeAt, 119);
+                LocalDateTime closeLimit = closeAt == null ? null : DateUtil.addTimeByMinutes(closeAt, BookingAvailability.ADD_SERVICE_EXTRA_MINUTES);
                 //加钟允许在下班点上直接接续，普通下单仍需在下班前开始
                 boolean startingInShift = closeAt != null && (startTime.isBefore(closeAt)
                         || (Objects.equals(addType, 1) && startTime.isBefore(closeLimit)));
@@ -912,14 +956,34 @@ public class OrderDetailService extends BaseService<OrderDetailMapper, OrderDeta
                     massagistIdTemp.add(t);
                 }
             });
+            //加钟原疗愈师该时段不可用：不报错，放掉这位，下面从同技能空闲疗愈师里静默改派
+            List<Long> requestedMassagistIdList = massgistIdList == null ? new ArrayList<>() : new ArrayList<>(massgistIdList);
+            List<Long> addServiceReleasedList = new ArrayList<>();
+            //被放掉的原疗愈师各自的冲突原因，用于「没人可换」时给前台一个具体说法
+            Map<Long, String> addServiceReleasedReasonMap = new LinkedHashMap<>();
+            if (isAddService) {
+                for (Long requestedId : requestedMassagistIdList) {
+                    if (!massagistIdTemp.contains(requestedId)) {
+                        addServiceReleasedList.add(requestedId);
+                        addServiceReleasedReasonMap.put(requestedId,
+                                massagistConflictReason(requestedId, startTime, endTime, allMassagistList, massagistDetailMap,
+                                        BookingAvailability.ADD_SERVICE_EXTRA_MINUTES));
+                    }
+                }
+            }
+            for (Long releasedId : addServiceReleasedList) {
+                log.warn("加钟原疗愈师不可用，自动改派: massagistId={}, startTime={}, shopId={}, projectId={}",
+                        releasedId, startTime, shopId, projectId);
+            }
             massgistIdList = massagistIdTemp;
 
             List<Long> availableMassagistIdList = availableMassagistList.stream().map(MassagistSchedules::getMassagistId).collect(Collectors.toList());
             //自动派单跳过客户已设为暂别的疗愈师；员工明确指定的技师不受影响
             availableMassagistIdList = customerMassagistBlockService.excludeBlocked(customerId, availableMassagistIdList);
-            // 空闲疗愈师排序：加钟不碰轮牌（不读轮次、不写跳过原因），所以不做轮次排序
+            // 空闲疗愈师排序：加钟不碰轮牌（不读轮次、不写跳过原因），所以不做轮次排序；
+            // 只有原疗愈师冲突被放掉时才从同技能空闲的人里按排班顺序改派一位
             List<Long> sortedMassagistIdList = isAddService
-                    ? new ArrayList<>()
+                    ? (addServiceReleasedList.isEmpty() ? new ArrayList<>() : availableMassagistIdList)
                     : sortMassagist(availableMassagistIdList, startTime, endTime, shopId, personCount);
             //记录客户指定的技师
             List<Long> specifyMassagistIdList = new ArrayList<>();
@@ -950,6 +1014,10 @@ public class OrderDetailService extends BaseService<OrderDetailMapper, OrderDeta
                         }
                     }
                 }
+            }
+            //加钟原疗愈师接不上、同技能又没有空闲的人：不建单，把具体冲突报给前台，让人工处理
+            if (isAddService && !addServiceReleasedList.isEmpty() && massgistIdList.size() < personCount) {
+                throw new BusinessException(addServiceNoReplacementMessage(addServiceReleasedReasonMap));
             }
 
             // 如果还不足够人数，从全部中补充
@@ -1282,6 +1350,44 @@ public class OrderDetailService extends BaseService<OrderDetailMapper, OrderDeta
         } catch (Exception e) {
             log.warn("订单延时自动延班失败: {}", e.getMessage());
         }
+    }
+
+    /**
+     * 加钟原疗愈师该时段接不上时的具体冲突说明：不在班 / 已被其他预约占用。
+     */
+    private String massagistConflictReason(Long massagistId, LocalDateTime startTime, LocalDateTime endTime,
+                                           List<MassagistSchedules> allMassagistList,
+                                           Map<Long, List<OrderDetail>> massagistDetailMap, int extraMinutes) {
+        List<MassagistSchedules> shifts = new ArrayList<>();
+        if (allMassagistList != null) {
+            for (MassagistSchedules schedule : allMassagistList) {
+                if (massagistId.equals(schedule.getMassagistId())) {
+                    shifts.add(schedule);
+                }
+            }
+        }
+        if (!BookingAvailability.scheduledIds(startTime, shifts, extraMinutes).contains(massagistId)) {
+            return "该时段不在班";
+        }
+        List<OrderDetail> booked = massagistDetailMap == null ? Collections.emptyList() : massagistDetailMap.getOrDefault(massagistId, Collections.emptyList());
+        if (booked.stream().anyMatch(d -> BookingAvailability.overlaps(startTime, endTime, d.getStartTime(), d.getEndTime(), 0))) {
+            return "该时段已被其他预约占用";
+        }
+        return "该时段不可用";
+    }
+
+    /**
+     * 加钟改派失败的提示：说清原疗愈师的具体冲突，并且该时段没有能接手的疗愈师，所以这单不建。
+     */
+    private String addServiceNoReplacementMessage(Map<Long, String> releasedReasonMap) {
+        StringBuilder detail = new StringBuilder();
+        for (Map.Entry<Long, String> entry : releasedReasonMap.entrySet()) {
+            if (detail.length() > 0) {
+                detail.append("、");
+            }
+            detail.append(massagistService.findNameById(entry.getKey())).append(entry.getValue());
+        }
+        return "加钟未创建：原疗愈师 " + detail + "，该时段也没有其他空闲的疗愈师，请换个时段或手动安排";
     }
 
     /**
@@ -2392,9 +2498,12 @@ public class OrderDetailService extends BaseService<OrderDetailMapper, OrderDeta
     /**
      * 构建订单详情
      *
-     * <p><b>接待单固定计入接待队轮次</b>（不提供开关，也不影响服务单轮次）：前台开接待单时不再让人选
-     * 「计不计入轮次」，系统生成接待单时也不传这个字段。唯一的例外是 {@code ReceptionScheduled}
-     * 每 15 分钟生成的那张系统占位接待——它显式传 false（没有真实客户，占了会把整队空推一轮）。</p>
+     * <p>接待单固定计入接待队轮次（不提供开关，也不影响服务单轮次）：前台开接待单时不再让人选
+     * 「计不计入轮次」。{@code ReceptionScheduled} 每 15 分钟生成的系统占位接待同样会推接待队
+     * （它是接待岗，本来就是一班），只是不挂排班行、不算一张「真接待」。</p>
+     *
+     * <p>真实接待单还要处理「谁在接待岗谁接客」：这个时段挂着占位接待的那位来接这张单，
+     * 占位单作废（不占人、不算工时），接待队里占位推出去的那一轮还给他再推一次，净效果是一轮。</p>
      *
      * @param orderDetailDto
      */
@@ -2404,9 +2513,21 @@ public class OrderDetailService extends BaseService<OrderDetailMapper, OrderDeta
         synchronized (key.intern()) {
             Long projectId = projectService.getReceptionProjectId();
             LocalDateTime startTime = orderDetailDto.getStartTime();
-            List<OrderDetail> detailList = buildReceptionDetailList(orderDetailDto.getShopId(), projectId, startTime,
-                    orderDetailDto.getDurationMinutes(),
-                    orderDetailDto.getMassagistIdList(), orderDetailDto.getOrderId(), orderDetailDto.getIsUpdateSort());
+            String day = DateUtil.toYYYYMMDD(startTime);
+            List<Long> massgistIdList = orderDetailDto.getMassagistIdList();
+            Integer durationMinutes = orderDetailDto.getDurationMinutes();
+            if (!Boolean.FALSE.equals(orderDetailDto.getIsUpdateSort()) && durationMinutes != null) {
+                // 顾客到店：把这一时段的占位接待收掉，人让给真实接待。前台没指定疗愈师时，谁在岗谁接客
+                Long dutyMassagistId = releaseReceptionPlaceholders(shopId, startTime,
+                        DateUtil.addTimeByMinutes(startTime, durationMinutes));
+                if (dutyMassagistId != null && CollectionUtils.isEmpty(massgistIdList)) {
+                    massgistIdList = new ArrayList<>();
+                    massgistIdList.add(dutyMassagistId);
+                }
+            }
+            List<OrderDetail> detailList = buildReceptionDetailList(shopId, projectId, startTime,
+                    durationMinutes,
+                    massgistIdList, orderDetailDto.getOrderId(), orderDetailDto.getIsUpdateSort());
             saveBatch(detailList);
             // 接待单也要占轮牌：挂排班行 + 把人排到队尾（口径与 updateMassagistSort 一致：只算计入轮次的明细）
             List<OrderDetail> assignedList = detailList.stream()
@@ -2415,10 +2536,78 @@ public class OrderDetailService extends BaseService<OrderDetailMapper, OrderDeta
                     .collect(Collectors.toList());
             if (!CollectionUtils.isEmpty(assignedList)) {
                 // 接待单推的是「接待单轮牌」那一队：服务单队的位置、结果编号不因为接待而变
-                roundScheduleService.updateByDetailList(assignedList, DateUtil.toYYYYMMDD(startTime), shopId, true,
+                roundScheduleService.updateByDetailList(assignedList, day, shopId, true,
                         ReceptionQueueService.KIND_RECEPTION);
             }
+            // 占位接待：只推接待队一轮，不挂排班行、不改上钟状态
+            detailList.stream()
+                    .filter(d -> !Boolean.TRUE.equals(d.getIsUpdateSort()))
+                    .filter(d -> d.getMassagistId() != null && d.getId() != null)
+                    .forEach(d -> roundScheduleService.advanceReceptionTurn(day, shopId, d.getMassagistId(), d.getId()));
         }
+    }
+
+    /**
+     * 把这单时段里重叠的系统占位接待收掉（顾客到店了，占位岗就变成真实接待）。
+     *
+     * <p>占位单作废的同时把它在接待队里推出去的那一轮还回去——新接待卡紧接着会再推一次，
+     * 净效果还是「这个人接了一轮」，不会因为到店反而多退一位。</p>
+     *
+     * @return 到店那一刻在接待岗的那位疗愈师；这段没有占位单时返回 null
+     */
+    private Long releaseReceptionPlaceholders(Long shopId, LocalDateTime startTime, LocalDateTime endTime) {
+        if (shopId == null || startTime == null || endTime == null) {
+            return null;
+        }
+        List<OrderDetail> placeholders = getBaseMapper().findOverlapPlaceholderReceptions(shopId, startTime, endTime);
+        if (CollectionUtils.isEmpty(placeholders)) {
+            return null;
+        }
+        // 到店那一刻正被占位块包住的那张说了算；跨了两块的（长时长接待）取最早开始的那张
+        OrderDetail duty = placeholders.stream()
+                .filter(p -> p.getStartTime() != null && p.getEndTime() != null)
+                .filter(p -> !p.getStartTime().isAfter(startTime) && p.getEndTime().isAfter(startTime))
+                .min(Comparator.comparing(OrderDetail::getStartTime))
+                .orElse(null);
+        if (duty == null) {
+            duty = placeholders.stream()
+                    .filter(p -> p.getStartTime() != null)
+                    .min(Comparator.comparing(OrderDetail::getStartTime))
+                    .orElse(null);
+        }
+        for (OrderDetail placeholder : placeholders) {
+            roundScheduleService.revertReceptionTurn(DateUtil.toYYYYMMDD(placeholder.getStartTime()),
+                    placeholder.getShopId(), placeholder.getId(), "占位接待转真实接待");
+            removeById(placeholder.getId());
+            cancelPlaceholderOrder(placeholder.getOrderId());
+        }
+        return duty == null ? null : duty.getMassagistId();
+    }
+
+    /** 占位单的明细被真实接待顶掉后只剩空壳：订单直接关掉，别在接待单列表里留一张没明细的单 */
+    private void cancelPlaceholderOrder(Long orderId) {
+        if (orderId == null) {
+            return;
+        }
+        Order order = orderService.getById(orderId);
+        if (order == null) {
+            return;
+        }
+        order.setState(OrderState.CANCELED.getValue());
+        order.setAppointmentState(AppointmentState.CANCELED.getValue());
+        order.setCancelReason("占位接待已转真实接待");
+        orderService.updateById(order);
+    }
+
+    /** 接待单改期/换人重建前，把旧明细在接待队里推出去的那一轮还回去（按明细幂等） */
+    public void releaseReceptionTurns(List<OrderDetail> details, String reason) {
+        if (CollectionUtils.isEmpty(details)) {
+            return;
+        }
+        details.stream()
+                .filter(d -> d.getId() != null && d.getShopId() != null && d.getStartTime() != null)
+                .forEach(d -> roundScheduleService.revertReceptionTurn(DateUtil.toYYYYMMDD(d.getStartTime()),
+                        d.getShopId(), d.getId(), reason));
     }
 
     public List<OrderDetail> buildReceptionDetailList(Long shopId, Long projectId, LocalDateTime startTime, Integer durationMinutes, List<Long> massgistIdList, Long orderId, Boolean isUpdateSort) {
@@ -2550,59 +2739,18 @@ public class OrderDetailService extends BaseService<OrderDetailMapper, OrderDeta
 
         List<Long> availableMassagistIdList = availableMassagistList.stream().map(MassagistSchedules::getMassagistId).collect(Collectors.toList());
 
-        //疗愈师接待情况
-        Map<Long, Integer> projectCountMap = detailList.stream().filter(s -> projectId.equals(s.getProjectId())).collect(Collectors.groupingBy(OrderDetail::getMassagistId, Collectors.collectingAndThen(Collectors.toList(), List::size)));
-
-        //定义可以接单的列表
-        List<Long> userJiedan=new ArrayList<>();
-        //定义不可以接单的列表
-        List<Long> userNotJiedan=new ArrayList<>();
         // 接待单按「接待单轮牌」的顺序取人：谁先轮到接待谁上，和服务单那一队互不影响；队列还没起来时退回班次顺序
         List<Long> receptionOrder = roundScheduleService.receptionOrder(shopId, date, ReceptionQueueService.KIND_RECEPTION);
         List<Long> schedulesOrder = CollectionUtils.isEmpty(receptionOrder)
                 ? massagistSchedulesService.getMassagistSchedulesList(date, shopId) : receptionOrder;
-        List<Long> sortedMassagistIdList = schedulesOrder;
-        sortedMassagistIdList.forEach(id -> {
-            if(availableMassagistIdList.contains(id)){
-                userJiedan.add(id);
-            }else {
-               /* if(!availableMassagistListNot.contains(id)){
-                    userNotJiedan.add(id);
-                }*/
-            }
-        });
-        //userJiedan和userNotJiedan 相加
-        userJiedan.addAll(userNotJiedan);
-        //availableMassagistIdList循环里面的数据
-        for (Long m : availableMassagistIdList) {
-            if(!userJiedan.contains(m)){
-                userJiedan.add(m);
-            }
-        }
-        if(userJiedan.size()==0){
+        // 队序优先，队里没有但今天在岗的（调店补位）接在队尾
+        List<Long> userJiedan = ReceptionQueueService.queueFirstOrder(schedulesOrder, availableMassagistIdList);
+        if(userJiedan.isEmpty()){
             throw new BusinessException("抱歉，疗愈师不满足人数要求!");
         }
-        //根据接待情况再调整一次排序
-        List<Long> finalSortedMassagistIdList = userJiedan;
-        final  Long shopIdFinal=shopId;
-        sortedMassagistIdList = userJiedan.stream()
-                .sorted((id1, id2) -> {
-                    // 获取两个疗愈师的接单数（默认0）
-                    int count1 = projectCountMap.getOrDefault(id1, 0);
-                    int count2 = projectCountMap.getOrDefault(id2, 0);
-                    //id1 获取此人是否全天上班，不是全天上班的话，需要获取上班时间前  最小接待轮次
-                  //  count1=count1+GetCountNumber(id1,startTime,shopIdFinal);
-                    //id2 获取此人是否全天上班，不是全天上班的话，需要获取上班时间前  最小接待轮次
-                  //  count2=count2+GetCountNumber(id2,startTime,shopIdFinal);
-                    // 接单数少的排前面（若需接单数多的排前面，此处用 count2 - count1 即可）
-                    if (count1 != count2) {
-                        return Integer.compare(count1, count2);
-                    } else {
-                        // 接单数相同时，保持原列表中的顺序（原排序作为第二顺位）
-                        return Integer.compare(finalSortedMassagistIdList.indexOf(id1), finalSortedMassagistIdList.indexOf(id2));
-                    }
-                })
-                .collect(Collectors.toList());
+        // 派单顺序 = 接待队队序（队里没有但今天在岗的补在队尾），不再按「这段窗口里接待单数量」二次排序：
+        // 那条老规则把刚下接待岗的人（窗口里已经数不到他的单了）又拉回队首，和轮牌顺序打架。均衡由队列本身保证
+        List<Long> sortedMassagistIdList = userJiedan;
 
         if (!CollectionUtils.isEmpty(massgistIdList)) {
             // 如果还不足够人数，从availableMassagistList补充
@@ -2651,8 +2799,8 @@ public class OrderDetailService extends BaseService<OrderDetailMapper, OrderDeta
             detail.setStartTime(startTime);
             detail.setEndTime(DateUtil.addTimeByMinutes(startTime, durationMinutes));
             detail.setOrderId(orderId);
-            // 接待单默认计入接待队轮次：调用方不传（老客户端/小程序）就按计入处理，
-            // 只有系统占位接待会显式传 false
+            // 老客户端/小程序不传就按「真接待单」处理；只有系统占位接待显式传 false（不算一张真接待，
+            // 但照样推接待队的一轮，见 createReceptionDetail）
             detail.setIsUpdateSort(!Boolean.FALSE.equals(isUpdateSort));
             orderDetailList.add(detail);
         }
@@ -2897,7 +3045,7 @@ public class OrderDetailService extends BaseService<OrderDetailMapper, OrderDeta
             //增加22:00点之前都可以下单，将技师下边时间往后调整1小时
             if(shop.getClockOutTime().equals(DateUtil.toHHmm(m.getEndTime()).toString())){
                 LocalDateTime lt=m.getEndTime().atDate(LocalDate.now());
-                m.setEndTime(DateUtil.addTimeByMinutes(lt, 119).toLocalTime());
+                m.setEndTime(DateUtil.addTimeByMinutes(lt, BookingAvailability.ADD_SERVICE_EXTRA_MINUTES).toLocalTime());
             }
 
             if (DateUtil.toHHmm(m.getStartTime()).compareTo(DateUtil.toHHmm(startTime)) > 0

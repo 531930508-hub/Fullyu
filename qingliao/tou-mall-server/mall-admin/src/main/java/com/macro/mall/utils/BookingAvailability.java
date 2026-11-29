@@ -16,6 +16,9 @@ public final class BookingAvailability {
     /** 床位服务结束后需要整理的分钟数（唯一口径，所有床位冲突判定都用它）。 */
     public static final int BED_TURNOVER_MINUTES = 15;
 
+    /** 加钟可以超过疗愈师下班时间的分钟数（与建单校验同一口径）。 */
+    public static final int ADD_SERVICE_EXTRA_MINUTES = 119;
+
     private BookingAvailability() { }
 
     public static boolean overlaps(LocalDateTime start, LocalDateTime end,
@@ -62,16 +65,28 @@ public final class BookingAvailability {
 
     /**
      * 排班在订单开始日那天的下班时间点（LocalDateTime）。
-     * 下班时间不晚于到店时间说明跨了午夜（比如自动延班后变成 00:29），按次日算；
-     * 否则点单比 22:00 < 21:30 这种比较会算错，加钟顺延后还会回绕。
+     * 是否跨午夜只看排班自身：下班时间不晚于上班时间（比如自动延班后变成 00:29）按次日算。
+     * 不能拿订单开始时间去比——打烊后加钟时开始时间已经晚于下班时间，会被误判成次日下班，
+     * 把下班早走的疗愈师也算成可用，加钟就能排给早就离店的人。
      */
     public static LocalDateTime shiftEnd(MassagistSchedules s, LocalDateTime start) {
         if (s == null || s.getEndTime() == null || start == null) return null;
-        LocalDateTime end = s.getEndTime().atDate(start.toLocalDate());
-        return end.isAfter(start) ? end : end.plusDays(1);
+        LocalDate day = s.getDay() != null ? s.getDay() : start.toLocalDate();
+        LocalDateTime end = day.atTime(s.getEndTime());
+        boolean crossMidnight = s.getStartTime() != null
+                ? !s.getEndTime().isAfter(s.getStartTime())
+                : !end.isAfter(start);
+        return crossMidnight ? end.plusDays(1) : end;
     }
 
     public static Set<Long> scheduledIds(LocalDateTime start, List<MassagistSchedules> shifts) {
+        return scheduledIds(start, shifts, 0);
+    }
+
+    /**
+     * 在 start 时刻处于排班内的疗愈师；extraMinutes &gt; 0 时下班时间顺延（加钟允许超过下班时间）。
+     */
+    public static Set<Long> scheduledIds(LocalDateTime start, List<MassagistSchedules> shifts, int extraMinutes) {
         Set<Long> ids = new HashSet<>();
         if (shifts == null) return ids;
         for (MassagistSchedules s : shifts) {
@@ -81,9 +96,20 @@ public final class BookingAvailability {
             LocalDateTime from = day.atTime(s.getStartTime());
             LocalDateTime to = day.atTime(s.getEndTime());
             if (!to.isAfter(from)) to = to.plusDays(1);
+            if (extraMinutes > 0) to = to.plusMinutes(extraMinutes);
             if (!start.isBefore(from) && start.isBefore(to)) ids.add(s.getMassagistId());
         }
         return ids;
+    }
+
+    /**
+     * 疗愈师在下单时刻还能接单的截止时间（下班时间 + 加钟顺延）。
+     * 只是展示/校验口径的顺延，不会修改排班对象；实际顺延在下单时由 shiftToExtend 落库。
+     */
+    public static LocalDateTime closeLimit(MassagistSchedules s, LocalDateTime start, int extraMinutes) {
+        LocalDateTime to = shiftEnd(s, start);
+        if (to == null) return null;
+        return extraMinutes > 0 ? to.plusMinutes(extraMinutes) : to;
     }
 
     /** 排班实际服务门店：调店时以目标门店为准。 */
@@ -133,7 +159,15 @@ public final class BookingAvailability {
     /** 区间内最低空闲人数；同一疗愈师重叠项目只占一个名额，未排班的指定单不占排班名额。 */
     public static int freeCount(LocalDateTime start, LocalDateTime end, List<MassagistSchedules> shifts,
                                 List<OrderDetail> orders, Long projectId) {
-        Set<Long> scheduled = scheduledIds(start, shifts);
+        return freeCount(start, end, shifts, orders, projectId, 0);
+    }
+
+    /**
+     * 区间内最低空闲人数；extraMinutes &gt; 0 时疗愈师下班时间顺延（加钟口径），用于判断下班点之后还有没有人。
+     */
+    public static int freeCount(LocalDateTime start, LocalDateTime end, List<MassagistSchedules> shifts,
+                                List<OrderDetail> orders, Long projectId, int extraMinutes) {
+        Set<Long> scheduled = scheduledIds(start, shifts, extraMinutes);
         if (scheduled.isEmpty()) return 0;
         List<OrderDetail> relevant = new ArrayList<>();
         SortedSet<LocalDateTime> points = new TreeSet<>();

@@ -9,14 +9,17 @@ import com.macro.mall.entity.Order;
 import com.macro.mall.entity.OrderDetail;
 import com.macro.mall.entity.OrderDiscount;
 import com.macro.mall.entity.Product;
+import com.macro.mall.enums.AppointmentType;
 import com.macro.mall.enums.OrderState;
 import com.macro.mall.enums.OrderType;
+import com.macro.mall.dto.OrderDetailDto;
 import com.macro.mall.mapper.OrderMapper;
 import com.macro.mall.membercard.calc.MemberCardPriceEngine;
 import com.macro.mall.membercard.dto.MemberCardPriceOption;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -76,6 +79,7 @@ class AddServicePriceInheritTest {
         product.setAmount(BigDecimal.valueOf(300));
         lenient().when(productService.getProductLimit(anyLong())).thenReturn(product);
         lenient().when(orderDiscountService.getDiscountByCount(anyLong(), anyLong(), any(), any())).thenReturn(null);
+        lenient().when(orderDiscountService.getGeneralDiscount(anyLong(), any(), any())).thenReturn(null);
         lenient().when(integrationService.getIntegrationByCustomerId(anyLong())).thenReturn(0L);
         lenient().when(memberCardService.getActiveCard(anyLong())).thenReturn(null);
         lenient().when(memberCardService.renewalView(anyLong())).thenReturn(null);
@@ -177,9 +181,85 @@ class AddServicePriceInheritTest {
     }
 
     @Test
+    void addServicePutsGeneralDiscountBackIntoComparison() {
+        when(customerCouponService.getCouponCountByCustomerId(anyLong())).thenReturn(0);
+        // 原单走的是券，加钟也不该因此丢掉门店配置的通用折扣
+        when(orderDiscountService.getGeneralDiscount(anyLong(), any(), any())).thenReturn(general(1, 85));
+        givenOrigin(originOrder(MemberCardPriceEngine.SOURCE_COUPON));
+
+        CheckoutData data = service.getCheckoutData(42L, ADD_ORDER_ID);
+
+        assertEquals(MemberCardPriceEngine.SOURCE_DISCOUNT, data.getSelectedPriceSource());
+        // 300 * 8.5折 = 255.00
+        assertEquals(0, new BigDecimal("255.00").compareTo(data.getOrder().getPayAmount()));
+        assertEquals(Integer.valueOf(85), data.getOrder().getDiscount());
+        assertEquals(Integer.valueOf(1), data.getOrder().getDiscountType());
+        assertEquals("通用折扣（8.5折）", sourceOption(data, MemberCardPriceEngine.SOURCE_DISCOUNT).getLabel());
+    }
+
+    @Test
+    void addServiceTakesLowerGeneralDiscountOverInheritedOne() {
+        when(customerCouponService.getCouponCountByCustomerId(anyLong())).thenReturn(0);
+        // 原单 9 折（270），门店现在配的通用折扣 8.5 折（255）：取低的
+        when(orderDiscountService.getGeneralDiscount(anyLong(), any(), any())).thenReturn(general(1, 85));
+        Order origin = originOrder(MemberCardPriceEngine.SOURCE_DISCOUNT);
+        origin.setDiscount(90);
+        origin.setDiscountType(1);
+        givenOrigin(origin);
+
+        CheckoutData data = service.getCheckoutData(42L, ADD_ORDER_ID);
+
+        assertEquals(0, new BigDecimal("255.00").compareTo(data.getOrder().getPayAmount()));
+        assertEquals(Integer.valueOf(85), data.getOrder().getDiscount());
+        assertEquals("通用折扣（8.5折）", sourceOption(data, MemberCardPriceEngine.SOURCE_DISCOUNT).getLabel());
+    }
+
+    @Test
+    void addServiceKeepsInheritedDiscountWhenItIsLower() {
+        when(customerCouponService.getCouponCountByCustomerId(anyLong())).thenReturn(0);
+        // 原单 8 折（240）比门店当前通用折扣 8.5 折（255）更低：沿用原单那一档
+        when(orderDiscountService.getGeneralDiscount(anyLong(), any(), any())).thenReturn(general(1, 85));
+        Order origin = originOrder(MemberCardPriceEngine.SOURCE_DISCOUNT);
+        origin.setDiscount(80);
+        origin.setDiscountType(1);
+        givenOrigin(origin);
+
+        CheckoutData data = service.getCheckoutData(42L, ADD_ORDER_ID);
+
+        assertEquals(0, new BigDecimal("240.00").compareTo(data.getOrder().getPayAmount()));
+        assertEquals(Integer.valueOf(80), data.getOrder().getDiscount());
+        assertEquals("沿用原单折扣（8折）", sourceOption(data, MemberCardPriceEngine.SOURCE_DISCOUNT).getLabel());
+    }
+
+    @Test
+    void addServiceSkipsGeneralDiscountAboveBasePrice() {
+        when(customerCouponService.getCouponCountByCustomerId(anyLong())).thenReturn(0);
+        // 通用折扣配成固定 350 元，比原价 300 还贵：不是优惠，不能进比价
+        when(orderDiscountService.getGeneralDiscount(anyLong(), any(), any())).thenReturn(general(2, 35000));
+        givenOrigin(originOrder(MemberCardPriceEngine.SOURCE_COUPON));
+
+        CheckoutData data = service.getCheckoutData(42L, ADD_ORDER_ID);
+
+        assertTrue(data.getPriceOptions().stream()
+                .noneMatch(option -> option.getSource() != null
+                        && option.getSource() == MemberCardPriceEngine.SOURCE_DISCOUNT));
+        assertEquals(0, data.getOrder().getTotalAmount().compareTo(data.getOrder().getPayAmount()));
+        assertNull(data.getOrder().getDiscount());
+    }
+
+    private OrderDiscount general(Integer type, Integer discount) {
+        OrderDiscount orderDiscount = new OrderDiscount();
+        orderDiscount.setType(type);
+        orderDiscount.setDiscount(discount);
+        orderDiscount.setUseType(OrderDiscountService.USE_TYPE_GENERAL);
+        return orderDiscount;
+    }
+
+    @Test
     void addServiceDoesNotRegrantNewCustomerDiscount() {
         when(customerCouponService.getCouponCountByCustomerId(anyLong())).thenReturn(0);
-        //即使实时折扣查得到（新客 5 折），加钟也不能再享受一次
+        //即使实时折扣查得到（新客 5 折），加钟也不能再享受一次；
+        //加钟只走 getGeneralDiscount（不含新客），不会再碰带回新客折扣的 getDiscountByCount
         OrderDiscount newCustomerDiscount = new OrderDiscount();
         newCustomerDiscount.setType(1);
         newCustomerDiscount.setDiscount(50);
@@ -262,6 +342,79 @@ class AddServicePriceInheritTest {
         givenOrigin(origin);
 
         assertThrows(BusinessException.class, () -> service.getCheckoutData(42L, ADD_ORDER_ID));
+    }
+
+    @Test
+    void frontDeskAddServiceGetsGeneralDiscount() {
+        givenOrigin(originOrder(MemberCardPriceEngine.SOURCE_COUPON));
+        when(orderDiscountService.getGeneralDiscount(anyLong(), any(), any())).thenReturn(generalDiscount(85));
+
+        Order saved = captureBuildOrder(true);
+
+        // 前台手工加的钟同样吃门店通用折扣：30 分钟 300 元 × 8.5 折 = 255
+        assertEquals(0, new BigDecimal("255").compareTo(saved.getPayAmount()));
+        assertEquals(85, saved.getDiscount());
+        assertEquals(1, saved.getDiscountType());
+        assertNull(saved.getMemberRate());
+    }
+
+    @Test
+    void frontDeskAddServiceInheritsCardRateOfOriginOrder() {
+        Order origin = originOrder(MemberCardPriceEngine.SOURCE_CARD_ADVANCE);
+        origin.setMemberRate(new BigDecimal("0.7800"));
+        origin.setMemberCardId(7L);
+        givenOrigin(origin);
+        when(orderDiscountService.getGeneralDiscount(anyLong(), any(), any())).thenReturn(generalDiscount(85));
+
+        Order saved = captureBuildOrder(true);
+
+        // 原单 7.8 折比通用 8.5 折更低：按原单费率落价，并写下 member_rate 供后续加钟/退款试算
+        assertEquals(0, new BigDecimal("234.00").compareTo(saved.getPayAmount()));
+        assertEquals(7L, saved.getMemberCardId());
+        assertEquals(0, new BigDecimal("0.7800").compareTo(saved.getMemberRate()));
+        assertNull(saved.getDiscount());
+    }
+
+    @Test
+    void frontDeskAddServiceStaysBasePriceWithoutAnyDiscount() {
+        givenOrigin(originOrder(MemberCardPriceEngine.SOURCE_COUPON));
+
+        Order saved = captureBuildOrder(true);
+
+        // 原单走券、门店也没配通用折扣：不加价也不假装有优惠，维持原价
+        assertEquals(0, new BigDecimal("300").compareTo(saved.getPayAmount()));
+        assertNull(saved.getDiscount());
+        assertNull(saved.getMemberRate());
+    }
+
+    private Order captureBuildOrder(boolean isManage) {
+        service.buildOrder(addServiceDto(), null, isManage);
+        ArgumentCaptor<Order> captor = ArgumentCaptor.forClass(Order.class);
+        verify(orderMapper).insert(captor.capture());
+        return captor.getValue();
+    }
+
+    private OrderDetailDto addServiceDto() {
+        OrderDetailDto dto = new OrderDetailDto();
+        dto.setType(OrderType.PRODUCT.getValue());
+        dto.setCustomerId(42L);
+        dto.setShopId(1L);
+        dto.setProductId(2L);
+        dto.setDurationMinutes(30);
+        dto.setPersonCount(1);
+        dto.setStartTime(LocalDateTime.of(2026, 11, 29, 10, 0));
+        dto.setFromOrderId(ORIGIN_ORDER_ID);
+        dto.setAddType(1);
+        dto.setAppointmentType(AppointmentType.HAND.getValue());
+        return dto;
+    }
+
+    private OrderDiscount generalDiscount(Integer discount) {
+        OrderDiscount orderDiscount = new OrderDiscount();
+        orderDiscount.setType(1);
+        orderDiscount.setDiscount(discount);
+        orderDiscount.setUseType(OrderDiscountService.USE_TYPE_GENERAL);
+        return orderDiscount;
     }
 
     private MemberCardPriceOption sourceOption(CheckoutData data, int source) {

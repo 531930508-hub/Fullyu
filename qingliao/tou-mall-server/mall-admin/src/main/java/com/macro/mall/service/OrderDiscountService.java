@@ -55,16 +55,37 @@ public class OrderDiscountService extends BaseService<OrderDiscountMapper, Order
         return orderDiscount;
     }
 
+    /** 长期档位，当天预约、加钟都能比价 */
+    public static final String USE_TYPE_GENERAL = "通用折扣";
+    /** 只给到店第 1 次的那一单，加钟不能再来一次 */
+    public static final String USE_TYPE_NEW_CUSTOMER = "新客折扣";
+
     /**
-     * 获取折扣
+     * 获取折扣（通用折扣 + 到店第 1 次的新客折扣）
      *
      * @return
      */
     public OrderDiscount getDiscountByCount(Long count, Long shopId, Integer duration, BigDecimal productAmount) {
-        List<String> useTypeList = new ArrayList<>(Collections.singletonList("通用折扣"));
+        List<String> useTypeList = new ArrayList<>(Collections.singletonList(USE_TYPE_GENERAL));
         if (count == 1) {
-            useTypeList.add("新客折扣");
+            useTypeList.add(USE_TYPE_NEW_CUSTOMER);
         }
+        return findCheapestDiscount(useTypeList, shopId, duration, productAmount);
+    }
+
+    /**
+     * 只取通用折扣，不含新客折扣。
+     *
+     * <p>加钟单的到店次数沿用原单，用 {@link #getDiscountByCount} 查会把新客折扣再发一次，
+     * 所以加钟单独走这个方法：通用折扣是门店长期配置的档位，当天加钟也必须能参与比价，
+     * 不能只剩原价 / 积分 / 券三条路。</p>
+     */
+    public OrderDiscount getGeneralDiscount(Long shopId, Integer duration, BigDecimal productAmount) {
+        return findCheapestDiscount(Collections.singletonList(USE_TYPE_GENERAL), shopId, duration, productAmount);
+    }
+
+    private OrderDiscount findCheapestDiscount(List<String> useTypeList, Long shopId, Integer duration,
+                                               BigDecimal productAmount) {
         String now = DateUtil.nowString();
         LambdaQueryWrapper<OrderDiscount> lqw = new LambdaQueryWrapper<>();
         lqw.eq(OrderDiscount::getState, NormalState.EFFECTIVE.getValue());

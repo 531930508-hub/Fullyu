@@ -231,18 +231,19 @@ public class OrderService extends BaseService<OrderMapper, Order> {
             }
             //到店次数：下单时按自然日静态写入，历史订单不回填
             Integer visitNo = null;
+            Order addServiceOriginOrder = null;
             if (OrderType.PRODUCT.getValue().equals(orderDetailDto.getType())) {
                 visitNo = resolveVisitNo(orderDetailDto.getCustomerId(), orderDetailDto.getStartTime());
                 if (addServiceOrder) {
-                    Order originOrder = resolveAddServiceOrigin(orderDetailDto.getFromOrderId(), order);
-                    if (originOrder.getVisitNo() != null) {
-                        visitNo = originOrder.getVisitNo();
+                    addServiceOriginOrder = resolveAddServiceOrigin(orderDetailDto.getFromOrderId(), order);
+                    if (addServiceOriginOrder.getVisitNo() != null) {
+                        visitNo = addServiceOriginOrder.getVisitNo();
                     }
                 }
                 order.setVisitNo(visitNo);
             }
             if (OrderType.PRODUCT.getValue().equals(orderDetailDto.getType())) {
-                //加钟不再按新客/积分口径自己算一遍折扣：优惠方案在结算页沿用原单，建单只留原价
+                //加钟不走新客/积分口径自己算一遍折扣：新客折扣按到店第 1 次算，加钟再算等于重复领
                 if (!isManage && !addServiceOrder && AppointmentType.HAND.getValue().equals(appointmentType)) {
 //                    Long count = countByCustomerId(orderDetailDto.getCustomerId());
                     OrderDiscount orderDiscount = orderDiscountService.getDiscountByCount(visitNo.longValue(), orderDetailDto.getShopId(), orderDetailDto.getDurationMinutes(), product.getAmount());
@@ -278,6 +279,10 @@ public class OrderService extends BaseService<OrderMapper, Order> {
                         //BigDecimal payAmount = calculateDiscountPayAmount(discountType, discount, order.getTotalAmount(), orderDetailDto.getPersonCount());
                         order.setPayAmount(payAmount);
                     }
+                } else if (addServiceOrder) {
+                    //前台手工建的加钟也一视同仁：原单会员价继续享，折扣在「原单那一档 / 门店通用折扣」里取低。
+                    //以前这里一律挂原价，门店配了通用折扣也拿不到，同店同项目反而比普通单贵（2026-11-29 客诉）
+                    applyAddServicePrice(order, orderDetailDto, addServiceOriginOrder, product, totalAmount);
                 }
 
             } else if (OrderType.COUPON.getValue().equals(orderDetailDto.getType())) {
@@ -1254,6 +1259,9 @@ public class OrderService extends BaseService<OrderMapper, Order> {
             List<OrderDetail> rebuildable = orderDetails.stream()
                     .filter(d -> !OrderDetailService.isServedDetail(d)).collect(Collectors.toList());
             if (!CollectionUtils.isEmpty(rebuildable)) {
+                // 重建前先把旧明细在接待队里推出去的那一轮还回去：不然同一张接待单改两次到店时间，
+                // 人就被多退两位，后面的人反而插到他前面
+                orderDetailService.releaseReceptionTurns(rebuildable, "改接待重建前回位");
                 orderDetailService.removeByIds(rebuildable.stream()
                         .map(OrderDetail::getId).collect(Collectors.toList()));
             }
@@ -1525,11 +1533,13 @@ public class OrderService extends BaseService<OrderMapper, Order> {
      * 后台建单（含加钟）：来源订单 orderId 优先（加钟时就是被加的那张单），
      * 否则按手机号识别客户。同一客户紧接着的下一段不占用 15 分钟整理期，
      * 否则加钟时段会被自己上一单挡住而显示为不可选。
+     * addType=1 表示加钟：疗愈师下班时间顺延，否则原单疗愈师过了下班点后连时段都点不出来。
      */
     public List<JSONObject> findArriveTimeListForPc(String date, Integer personCount, Long projectId, Integer durationMinutes, Long shopId, Long massagistId,
-                                                    Long orderId, String phone) {
+                                                    Long orderId, String phone, Integer addType) {
         Long customerId = orderId != null ? customerIdOfOrder(orderId) : customerIdOfPhone(phone);
-        return findArriveTimeList(date, personCount, projectId, durationMinutes, shopId, massagistId, customerId, true);
+        int extraMinutes = Objects.equals(addType, 1) ? BookingAvailability.ADD_SERVICE_EXTRA_MINUTES : 0;
+        return findArriveTimeList(date, personCount, projectId, durationMinutes, shopId, massagistId, customerId, true, extraMinutes);
     }
 
     /** 手机号→客户 id，用于"同一客户连续服务"判断；查不到返回 null（按不同客户处理）。 */
@@ -1542,6 +1552,13 @@ public class OrderService extends BaseService<OrderMapper, Order> {
     }
 
     private List<JSONObject> findArriveTimeList(String date, Integer personCount, Long projectId, Integer durationMinutes, Long shopId, Long massagistId, Long customerId, boolean soft) {
+        return findArriveTimeList(date, personCount, projectId, durationMinutes, shopId, massagistId, customerId, soft, 0);
+    }
+
+    /**
+     * @param massagistExtraMinutes 加钟顺延的分钟数；0 表示普通下单（疗愈师必须在自己的排班时间内）
+     */
+    private List<JSONObject> findArriveTimeList(String date, Integer personCount, Long projectId, Integer durationMinutes, Long shopId, Long massagistId, Long customerId, boolean soft, int massagistExtraMinutes) {
         List<Shop> availableShopList = shopService.findAvailableShopList();
         Shop shop = CollectionUtils.isEmpty(availableShopList) ? null
                 : availableShopList.stream().filter(s -> Objects.equals(shopId, s.getId())).findFirst().orElse(null);
@@ -1622,7 +1639,7 @@ public class OrderService extends BaseService<OrderMapper, Order> {
         List<MassagistSchedules> massagistScheduleList = allMassagistList;
         List<Bed> bedListForCalc = allBedList;
         CompletableFuture<List<JSONObject>> future = CompletableFuture.supplyAsync(() -> {
-                return getJsonObjects(now, orderDetailList, personCount, durationMinutes, shop, bedListForCalc, massagistScheduleList,projectId,shopId,date,customerId);
+                return getJsonObjects(now, orderDetailList, personCount, durationMinutes, shop, bedListForCalc, massagistScheduleList,projectId,shopId,date,customerId,massagistExtraMinutes);
         }, executor);
         futures.add(future);
 
@@ -1657,6 +1674,15 @@ public class OrderService extends BaseService<OrderMapper, Order> {
     }
 
     private List<JSONObject> getJsonObjects(LocalDateTime time, List<OrderDetail> detailList, Integer personCount, Integer durationMinutes, Shop shop, List<Bed> bedList, List<MassagistSchedules> massagistList,long projectId,long shopId,String date,Long customerId) {
+        return getJsonObjects(time, detailList, personCount, durationMinutes, shop, bedList, massagistList, projectId, shopId, date, customerId, 0);
+    }
+
+    /**
+     * @param massagistExtraMinutes 加钟顺延的分钟数：加钟可以开在疗愈师下班之后，这里把可约时段和疗愈师下班时间一起顺延，
+     *                              保证后台加钟看到的时间片/疗愈师与建单校验的口径一致
+     */
+    private List<JSONObject> getJsonObjects(LocalDateTime time, List<OrderDetail> detailList, Integer personCount, Integer durationMinutes, Shop shop, List<Bed> bedList, List<MassagistSchedules> massagistList,long projectId,long shopId,String date,Long customerId, int massagistExtraMinutes) {
+        boolean addService = massagistExtraMinutes > 0;
         if (projectId != 3) {
             List<OrderDetail> bookings = detailList == null ? Collections.emptyList() : detailList;
             List<MassagistSchedules> allPeople = massagistSchedulesService.getBaseMapper()
@@ -1665,9 +1691,22 @@ public class OrderService extends BaseService<OrderMapper, Order> {
             LocalDateTime opening = time.toLocalDate().atTime(DateUtil.HHmmStrToTime(shop.getClockInTime()));
             if (time.isBefore(opening)) time = opening.minusMinutes(2);
             LocalDateTime closing = time.toLocalDate().atTime(DateUtil.HHmmStrToTime(shop.getClockOutTime()));
+            //加钟可以超过门店打烊时间（疗愈师下班顺延）：时段只顺延到当天最后一个下班时间，不整段铺到 23:59
+            LocalDateTime slotLimit = closing;
+            if (addService) {
+                LocalDateTime latest = closing;
+                for (MassagistSchedules s : massagistList) {
+                    //与疗愈师列表/建单校验同一口径：下班时间顺延（跨零点按次日算）
+                    LocalDateTime shiftClose = BookingAvailability.closeLimit(s, closing, massagistExtraMinutes);
+                    if (shiftClose != null && shiftClose.isAfter(latest)) latest = shiftClose;
+                }
+                LocalDateTime dayEnd = closing.toLocalDate().atTime(23, 59);
+                slotLimit = latest.isAfter(dayEnd) ? dayEnd : latest;
+            }
             while (true) {
                 time = DateUtil.findNextTime(time);
-                if (!time.isBefore(closing)) break;
+                if (!time.isBefore(slotLimit)) break;
+                if (addService && !time.toLocalDate().equals(closing.toLocalDate())) break;
                 final LocalDateTime startTime = time;
                 LocalDateTime endTime = startTime.plusMinutes(durationMinutes);
                 JSONObject object = new JSONObject();
@@ -1678,14 +1717,16 @@ public class OrderService extends BaseService<OrderMapper, Order> {
                         .filter(d -> Objects.equals(bed.getId(), d.getBedId()))
                         .noneMatch(d -> BookingAvailability.bedOccupied(startTime, endTime, d, customerId)))
                         .collect(Collectors.toList());
-                Set<Long> scheduled = BookingAvailability.scheduledIds(startTime, massagistList);
+                Set<Long> scheduled = BookingAvailability.scheduledIds(startTime, massagistList, massagistExtraMinutes);
                 List<Long> availablePeople = scheduled.stream().filter(id -> bookings.stream()
                         .filter(d -> id.equals(d.getMassagistId()))
                         .noneMatch(d -> BookingAvailability.overlaps(startTime, endTime, d.getStartTime(), d.getEndTime(), 0)))
                         .sorted().collect(Collectors.toList());
-                int capacity = Math.min(BookingAvailability.freeCount(startTime, endTime, allPeople, bookings, null),
-                        BookingAvailability.freeCount(startTime, endTime, massagistList, bookings, projectId));
-                if (availableBeds.size() >= personCount && availablePeople.size() >= personCount && capacity >= personCount) {
+                int capacity = Math.min(BookingAvailability.freeCount(startTime, endTime, allPeople, bookings, null, massagistExtraMinutes),
+                        BookingAvailability.freeCount(startTime, endTime, massagistList, bookings, projectId, massagistExtraMinutes));
+                //加钟是原单的延续，建单不校验空闲总人数，这里也不按总人数置灰
+                if (availableBeds.size() >= personCount && availablePeople.size() >= personCount
+                        && (addService || capacity >= personCount)) {
                     object.put("state", 1);
                     JSONObject availableShop = new JSONObject();
                     availableShop.put("id", shop.getId());
@@ -2807,14 +2848,92 @@ public class OrderService extends BaseService<OrderMapper, Order> {
     }
 
     /**
+     * 加钟单的折扣候选：沿用原单那一档 vs 门店当前配置的通用折扣，取低。
+     *
+     * <p>新客折扣不参与：加钟是原单同一次服务的延续，到店次数也沿用原单，
+     * 再查一次带新客的折扣等于重复领；门店通用折扣是长期档位，当天加钟也必须能给。</p>
+     *
+     * <p>这里只算折扣，券和积分仍由 {@link MemberCardPriceEngine} 统一比价。
+     * 建单与结算页共用这个方法，保证「前台手工加钟」和「小程序加钟」落同一个折扣价。</p>
+     */
+    private DiscountCandidate resolveAddServiceDiscountCandidate(Order originOrder, Long shopId, Integer duration,
+                                                                BigDecimal productAmount, BigDecimal base,
+                                                                Integer personCount) {
+        DiscountCandidate inherited = null;
+        Integer originSource = resolveOriginPriceSource(originOrder);
+        if (originSource != null && originSource == MemberCardPriceEngine.SOURCE_DISCOUNT
+                && originOrder.getDiscount() != null) {
+            Integer discountType = originOrder.getDiscountType() == null ? 1 : originOrder.getDiscountType();
+            Integer discount = originOrder.getDiscount();
+            BigDecimal pay = calculateDiscountPayAmount(discountType, discount, base, personCount);
+            if (pay.compareTo(base) < 0) {
+                //落单时把原单的折扣字段原样写回，退款试算才能还原优惠
+                OrderDiscount snapshot = new OrderDiscount();
+                snapshot.setDiscount(discount);
+                snapshot.setType(discountType);
+                snapshot.setUseType(OrderDiscountService.USE_TYPE_GENERAL);
+                inherited = new DiscountCandidate(pay, discountLabel("沿用原单折扣", discountType, base, pay), snapshot);
+            }
+        }
+        DiscountCandidate general = null;
+        OrderDiscount configured = orderDiscountService.getGeneralDiscount(shopId, duration, productAmount);
+        if (configured != null) {
+            BigDecimal pay = calculateDiscountPayAmount(configured.getType(), configured.getDiscount(),
+                    base, personCount);
+            if (pay.compareTo(base) < 0) {
+                general = new DiscountCandidate(pay, discountLabel(configured, base, pay), configured);
+            }
+        }
+        return lowerOf(inherited, general);
+    }
+
+    /**
+     * 加钟建单直接落价：与结算页同一套判定——原单享了会员价就继续享（同日同一次服务，不卡提前预约），
+     * 否则在「原单那一档折扣 / 门店通用折扣」里取低。
+     *
+     * <p>前台手工建的加钟单以前一律挂原价，门店配了通用折扣也拿不到，同店同项目反而比普通单贵。
+     * 原单状态这里不拦（现金单可能先服务后收款），能不能继承原单优惠留给结算页的
+     * {@link #assertOriginInheritable}。</p>
+     */
+    private void applyAddServicePrice(Order order, OrderDetailDto orderDetailDto, Order originOrder, Product product,
+                                      BigDecimal totalAmount) {
+        DiscountCandidate discount = resolveAddServiceDiscountCandidate(originOrder, orderDetailDto.getShopId(),
+                orderDetailDto.getDurationMinutes(), product.getAmount(), totalAmount,
+                orderDetailDto.getPersonCount());
+        Integer originSource = resolveOriginPriceSource(originOrder);
+        BigDecimal inheritedRate = originSource != null && originSource == MemberCardPriceEngine.SOURCE_CARD_ADVANCE
+                ? originOrder.getMemberRate() : null;
+        if (inheritedRate != null) {
+            BigDecimal cardPay = inheritedRate.multiply(totalAmount).setScale(2, RoundingMode.HALF_UP);
+            if (discount == null || cardPay.compareTo(discount.getPayAmount()) <= 0) {
+                //会员价按原单费率落库：后续再加钟、退款试算都以这张单的 member_rate 为准
+                order.setMemberCardId(originOrder.getMemberCardId());
+                order.setMemberRate(inheritedRate);
+                order.setPayAmount(cardPay);
+                return;
+            }
+        }
+        if (discount != null) {
+            order.setDiscount(discount.getSnapshot().getDiscount());
+            order.setDiscountType(discount.getSnapshot().getType());
+            order.setPayAmount(discount.getPayAmount());
+        }
+    }
+
+    /**
      * 折扣文案。
      *
      * <p>类型 1 是比例、类型 2 是固定金额，历史数据里比例的单位口径并不统一（85 与 8500 都出现过），
      * 所以比例一律用「实付 / 原价」反推，避免把 85 当成 8500 显示成 0.0085折。</p>
      */
-    private String discountLabel(Integer type, BigDecimal base, BigDecimal discountPay, boolean inherited) {
-        String prefix = inherited ? "沿用原单折扣"
-                : (type != null && type == 1 ? "新客折扣" : "通用折扣");
+    private String discountLabel(OrderDiscount discount, BigDecimal base, BigDecimal discountPay) {
+        // 折扣类别只看配置上的 use_type，别用类型反推：比例型也可能是通用折扣，反推会显示成「新客折扣」
+        String prefix = discount != null && StringUtils.hasText(discount.getUseType())
+                ? discount.getUseType() : OrderDiscountService.USE_TYPE_GENERAL;
+        return discountLabel(prefix, discount == null ? null : discount.getType(), base, discountPay);
+    }
+
+    private String discountLabel(String prefix, Integer type, BigDecimal base, BigDecimal discountPay) {
         if (type == null || type == 1) {
             BigDecimal rate = base.compareTo(BigDecimal.ZERO) > 0
                     ? discountPay.divide(base, 4, RoundingMode.HALF_UP) : BigDecimal.ONE;
@@ -2863,7 +2982,7 @@ public class OrderService extends BaseService<OrderMapper, Order> {
                         base, orderDetails.size());
                 if (discountPay.compareTo(base) < 0) {
                     input.setDiscountPayAmount(discountPay);
-                    input.setDiscountLabel(discountLabel(orderDiscount.getType(), base, discountPay, false));
+                    input.setDiscountLabel(discountLabel(orderDiscount, base, discountPay));
                 }
             }
             context.discount = orderDiscount;
@@ -2871,8 +2990,6 @@ public class OrderService extends BaseService<OrderMapper, Order> {
             //加钟：原单必须存在、属于同店同客户，且优惠仍然有效，校验不过直接报错，不静默按原价算
             Order originOrder = resolveAddServiceOrigin(addServiceOriginId, order);
             assertOriginInheritable(originOrder);
-            //加钟：不查实时折扣（新客折扣只按到店第 1 次计入，加钟再算一遍等于重复领），
-            //只把原单享过的那一档原样带过来，和券/积分的候选方案一起比价取最低
             Integer originSource = resolveOriginPriceSource(originOrder);
             if (originSource != null && originSource == MemberCardPriceEngine.SOURCE_CARD_ADVANCE) {
                 //加钟同一次服务，原单享了会员价就继续享，不再卡「必须提前预约」
@@ -2883,20 +3000,17 @@ public class OrderService extends BaseService<OrderMapper, Order> {
                     //落单按原单费率写 member_rate，退款试算据此还原已享优惠
                     context.cardRate = inheritRate;
                 }
-            } else if (originSource != null && originSource == MemberCardPriceEngine.SOURCE_DISCOUNT
-                    && originOrder.getDiscount() != null) {
-                Integer discountType = originOrder.getDiscountType() == null ? 1 : originOrder.getDiscountType();
-                Integer discount = originOrder.getDiscount();
-                BigDecimal discountPay = calculateDiscountPayAmount(discountType, discount, base, orderDetails.size());
-                if (discountPay.compareTo(base) < 0) {
-                    input.setDiscountPayAmount(discountPay);
-                    input.setDiscountLabel(discountLabel(discountType, base, discountPay, true));
-                    //落单时把原单的折扣字段原样写回，退款试算才能还原优惠
-                    OrderDiscount inherited = new OrderDiscount();
-                    inherited.setDiscount(discount);
-                    inherited.setType(discountType);
-                    context.discount = inherited;
-                }
+            }
+            //折扣候选两路：沿用原单那一档、门店当前配置的通用折扣，两者取低（与前台建单同一套判定）
+            Product product = productService.getProductLimit(order.getProductId());
+            //老单的商品可能已下架/删除，取不到就按本单原价参与行级比价，不让结算直接 500
+            BigDecimal productAmount = product == null ? base : product.getAmount();
+            DiscountCandidate chosen = resolveAddServiceDiscountCandidate(originOrder, order.getShopId(),
+                    orderDetails.get(0).getDuration(), productAmount, base, orderDetails.size());
+            if (chosen != null) {
+                input.setDiscountPayAmount(chosen.getPayAmount());
+                input.setDiscountLabel(chosen.getLabel());
+                context.discount = chosen.getSnapshot();
             }
         }
         input.setPoints(customerIntegration);
@@ -3003,6 +3117,42 @@ public class OrderService extends BaseService<OrderMapper, Order> {
         data.setBenefitAmount(order.getBenefitAmount());
         data.setPriceOptions(context.result.getOptions());
         data.setUseIntegrationState(order.getUseIntegrationState());
+    }
+
+    /** 加钟单的折扣候选：沿用原单那一档、门店当前通用折扣，比价后只留一个进引擎 */
+    private static final class DiscountCandidate {
+        private final BigDecimal payAmount;
+        private final String label;
+        private final OrderDiscount snapshot;
+
+        private DiscountCandidate(BigDecimal payAmount, String label, OrderDiscount snapshot) {
+            this.payAmount = payAmount;
+            this.label = label;
+            this.snapshot = snapshot;
+        }
+
+        private BigDecimal getPayAmount() {
+            return payAmount;
+        }
+
+        private String getLabel() {
+            return label;
+        }
+
+        private OrderDiscount getSnapshot() {
+            return snapshot;
+        }
+    }
+
+    /** 两个折扣候选取低；同价保留原单那一档（原单已经享过，标签也写「沿用原单折扣」更贴近事实） */
+    private static DiscountCandidate lowerOf(DiscountCandidate a, DiscountCandidate b) {
+        if (a == null) {
+            return b;
+        }
+        if (b == null) {
+            return a;
+        }
+        return b.payAmount.compareTo(a.payAmount) < 0 ? b : a;
     }
 
     private static class PriceContext {
@@ -4419,6 +4569,14 @@ public class OrderService extends BaseService<OrderMapper, Order> {
      * @param phone 可选。后台建单时按手机号识别客户，给已设为暂别的疗愈师打提示标记（不从列表剔除）。
      */
     public List<Massagist> findAvailableMassagistListNew(Long shopId, LocalDateTime startTime, Integer durationMinutes, Integer personCount,Integer projectId, String phone) {
+        return findAvailableMassagistListNew(shopId, startTime, durationMinutes, personCount, projectId, phone, null);
+    }
+
+    /**
+     * @param addType 1 表示加钟：疗愈师下班时间顺延，否则原单疗愈师过了下班点后不在可选列表里，加钟选不上人
+     */
+    public List<Massagist> findAvailableMassagistListNew(Long shopId, LocalDateTime startTime, Integer durationMinutes, Integer personCount,Integer projectId, String phone, Integer addType) {
+        int extraMinutes = Objects.equals(addType, 1) ? BookingAvailability.ADD_SERVICE_EXTRA_MINUTES : 0;
         if (shopId == null) {
             shopId = 1L;
         }
@@ -4464,6 +4622,11 @@ public class OrderService extends BaseService<OrderMapper, Order> {
                  //       || DateUtil.toHHmm(m.getEndTime()).compareTo(DateUtil.toHHmm(endTime)) < 0
                 boolean isOne=!startTime.toLocalTime().isBefore(m.getStartTime());
                 boolean isTwo=startTime.toLocalTime().isBefore(m.getEndTime());
+                if (extraMinutes > 0) {
+                    //加钟可以开在下班时间之后：与建单校验同一口径（下班时间顺延）
+                    LocalDateTime closeAt = BookingAvailability.closeLimit(m, startTime, extraMinutes);
+                    isTwo = closeAt != null && !startTime.isAfter(closeAt);
+                }
 
                 if (!(isOne&& isTwo)) {
                     // disableMassagistIdList.add(m.getMassagistId()); luxin修改 屏蔽去掉不在工作时间内容的疗愈师
