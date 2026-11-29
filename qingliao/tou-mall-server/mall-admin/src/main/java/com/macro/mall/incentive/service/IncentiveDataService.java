@@ -887,7 +887,7 @@ public class IncentiveDataService {
         csv.append("数据月份,").append(csv(dashboard.getMonth()))
                 .append(",数据截止,").append(csv(String.valueOf(dashboard.getCutoff())))
                 .append('\n');
-        csv.append("门店,疗愈师,合作状态,加入天数,折算时长(分钟),基础薪资单价(元/分钟),基础薪资,店长奖励,")
+        csv.append("门店,疗愈师,合作状态,加入天数,折算时长(分钟),基础服务费单价(元/分钟),基础薪资,店长奖励,")
                 .append("考核通过部位,培训补贴,复购激励,复购潜力,老客60天留存率(%),可观察老客到店人次,")
                 .append("新客30天复购率(%),新客人数,新客10天复购(单),")
                 .append("其他调整,激励合计,税前预估,个税预估,结算预估\n");

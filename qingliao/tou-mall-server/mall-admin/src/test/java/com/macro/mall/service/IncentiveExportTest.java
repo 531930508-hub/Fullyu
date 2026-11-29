@@ -112,6 +112,9 @@ class IncentiveExportTest {
         assertTrue(header.contains("新客10天复购(单)"), header);
         assertTrue(header.contains("可观察老客到店人次"), header);
         assertTrue(header.contains("新客人数"), header);
+        // 结算明细对外统一用「基础服务费单价」，别让导出表头退回旧词。
+        assertTrue(header.contains("基础服务费单价(元/分钟)"), header);
+        assertFalse(header.contains("基础薪资单价"), header);
         int columns = header.split(",", -1).length;
         assertEquals(22, columns);
         assertEquals(columns, lines[2].split(",", -1).length, "数据行必须与表头列数一致");

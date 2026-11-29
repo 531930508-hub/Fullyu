@@ -203,7 +203,7 @@ public class IncentiveConfigService {
                 throw new BusinessException("时长档位起点不能为负");
             }
             // 基础薪资按 1.00–1.50 元/分钟的阶梯计价，档位单价必须落在区间内。
-            requireRange(item.getCoefficient(), "基础薪资单价（元/分钟）",
+            requireRange(item.getCoefficient(), "基础服务费单价（元/分钟）",
                     BaseSalaryLadder.MIN_UNIT_PRICE.toPlainString(),
                     BaseSalaryLadder.MAX_UNIT_PRICE.toPlainString());
             if (!minutes.add(item.getMinMinutes())) {
