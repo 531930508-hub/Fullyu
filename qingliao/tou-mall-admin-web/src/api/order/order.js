@@ -86,11 +86,12 @@ export default {
       params: params
     })
   },
-  timeList(date, personCount, projectId, durationMinutes, shopId, massagistId, phone, orderId) {
+  //addType=1 表示加钟：后端据此把疗愈师下班时间顺延，才可能出现打烊后的时段
+  timeList(date, personCount, projectId, durationMinutes, shopId, massagistId, phone, orderId, addType) {
     return request({
       url: '/order/timeListlx',
       method: 'get',
-      params: {date, personCount, projectId, durationMinutes, shopId, massagistId, phone, orderId}
+      params: {date, personCount, projectId, durationMinutes, shopId, massagistId, phone, orderId, addType}
     })
   },
   //luxin新增
@@ -108,11 +109,11 @@ export default {
       params: {dateTime, personCount, durationMinutes, shopId}
     })
   },
-  massagistListNew(dateTime, personCount, durationMinutes, shopId,projectId,phone) {
+  massagistListNew(dateTime, personCount, durationMinutes, shopId,projectId,phone, addType) {
     return request({
       url: '/order/massagistListNew',
       method: 'get',
-      params: {dateTime, personCount, durationMinutes, shopId,projectId,phone}
+      params: {dateTime, personCount, durationMinutes, shopId,projectId,phone, addType}
     })
   },
   bedList(dateTime, projectId, durationMinutes, shopId, orderId, phone) {

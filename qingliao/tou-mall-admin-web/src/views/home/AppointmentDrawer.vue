@@ -21,7 +21,8 @@
             </el-radio-button>
           </el-radio-group>
         </el-form-item>
-        <el-form-item label="服务人数" prop="personCount"
+        <!-- 加钟是原单某一位客人的延续，人数恒为 1；多人同行各自加钟，这里不给人选 -->
+        <el-form-item v-if="!isAddService" label="服务人数" prop="personCount"
                       :rules="[{required: true, message: `请输入服务人数`, trigger: ['blur', 'change']}]">
           <el-radio-group v-model="form.personCount" size="small" @change="handleChange" class="time">
             <el-radio-button :label="item" v-for="(item,index) in maxBedCount" :key="index">{{ item }}位
@@ -58,7 +59,7 @@
           <el-time-select clearable
                           placeholder="到店时间" @change="fetchMassagistAndBed" style="width: 100%;"
                           v-model="form.time" format="HH:mm" value-format="HH:mm" :clearable="false"
-                          :picker-options="{ start: clockInTime,step: '00:15',end: clockOutTime}">
+                          :picker-options="{ start: clockInTime,step: '00:15',end: timeSelectEnd}">
           </el-time-select>
           <el-radio-group v-model="form.time" size="mini" class="time m-t-10" @change="clearTime">
             <el-radio-button v-for="(item,index) in  timeList|| []" :disabled="item.state==0"
@@ -243,6 +244,18 @@ export default {
     birthdayCountdown() {
       return birthdayCountdownLabel(this.form.birthday)
     },
+    //加钟：原单的延续，允许开在打烊/疗愈师下班之后（后端顺延 119 分钟，与建单校验同一口径）
+    isAddService() {
+      return this.drawerTitle === '加钟'
+    },
+    timeSelectEnd() {
+      if (!this.isAddService || !this.clockOutTime) return this.clockOutTime
+      const [hour, minute] = this.clockOutTime.split(':').map(Number)
+      const total = Math.min(hour * 60 + minute + 119, 23 * 60 + 59)
+      const hh = String(Math.floor(total / 60)).padStart(2, '0')
+      const mm = String(total % 60).padStart(2, '0')
+      return `${hh}:${mm}`
+    },
     selectedBlockedNames() {
       return (this.form.massagistIdList || [])
         .filter(id => this.isBlockedMassagist(id))
@@ -395,6 +408,10 @@ export default {
         isUpdateSort: true,
         ...form,
       }
+      if (this.drawerTitle === '加钟') {
+        //加钟是原单某一位客人的延续，人数恒为 1（后端 assertAddServiceSinglePerson 兜底）
+        this.form.personCount = 1
+      }
 
       this.$forceUpdate()
 
@@ -496,8 +513,11 @@ export default {
         if(this.drawerTitle=="加钟"){
           this.form.addType=1//标识加钟
         }
-        await orderApi.appointmentOrder(this.form)
+        //加钟是单人的：后端可能把这一位改派给别人，提交前记下前台选的人用于提示
+        const requestedMassagistId = this.form.addType === 1 ? (this.form.massagistIdList || [])[0] : null
+        const res = await orderApi.appointmentOrder(this.form)
 
+        this.notifyMassagistSwitch(res, requestedMassagistId)
         this.notifySuccess()
         this.handleClose()
         this.$emit("submit-success")
@@ -506,6 +526,20 @@ export default {
       catch (error) {
         this.isSubmitting=false;
       }
+    },
+    //加钟是单人单条明细：原疗愈师该时段被占用时后端会改派同技能的其他人，这里把换人结果告诉前台；
+    //一个能换的人都没有时后端直接报错不建单，错误提示由请求拦截器弹出
+    notifyMassagistSwitch(res, requestedMassagistId) {
+      if (requestedMassagistId == null) return
+      const detailMap = (res && res.data && res.data.oldOrderDetailMap) || {}
+      const details = Object.values(detailMap).reduce((all, list) => all.concat(list || []), [])
+      const assignedId = details.length ? details[0].massagistId : null
+      if (assignedId == null || String(assignedId) === String(requestedMassagistId)) return
+      this.notifyWarning(`原疗愈师 ${this.massagistName(requestedMassagistId)} 该时段已被占用，已自动改派 ${this.massagistName(assignedId)}`, '加钟已创建')
+    },
+    massagistName(id) {
+      const item = (this.massagistList || []).find(m => String(m.id) === String(id))
+      return item ? item.name : id
     },
     handleChange(newValue) {
       if (newValue == undefined || newValue == null || newValue < 1) {
@@ -675,7 +709,8 @@ export default {
       try {
         if(this.form.date!=null&&this.form.date!=undefined){
           //带上手机号：加钟时同一客户紧接着的时段不占 15 分钟整理期，否则会被自己上一单挡住
-          let res = await orderApi.timeList(this.form.date, this.form.personCount, this.projectId, this.form.durationMinutes, this.form.shopId, this.form.massagistId, this.form.phone, this.form.orderId)
+          //带上 addType：加钟的疗愈师下班时间可顺延，不加则打烊后的时段点不出来
+          let res = await orderApi.timeList(this.form.date, this.form.personCount, this.projectId, this.form.durationMinutes, this.form.shopId, this.form.massagistId, this.form.phone, this.form.orderId, this.isAddService ? 1 : undefined)
           console.log(res.data)
           this.timeList = res.data
         }
@@ -706,7 +741,8 @@ export default {
     async fetchMassagistList() {
       try {
         if(this.form.date!=null&&this.form.date!=undefined) {
-          let res = await orderApi.massagistListNew(this.form.date + " " + this.form.time + ":00", this.form.personCount, this.form.durationMinutes, this.form.shopId, this.projectId, this.form.phone)
+          //addType：加钟时疗愈师下班时间可顺延，否则原单疗愈师过了下班点就不在可选列表里
+          let res = await orderApi.massagistListNew(this.form.date + " " + this.form.time + ":00", this.form.personCount, this.form.durationMinutes, this.form.shopId, this.projectId, this.form.phone, this.isAddService ? 1 : undefined)
           console.log(res.data)
           this.massagistList = res.data || []
         }

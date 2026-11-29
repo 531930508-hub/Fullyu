@@ -113,6 +113,19 @@ public class OrderDetailService extends BaseService<OrderDetailMapper, OrderDeta
                 || detail.getFinishTime() != null;
     }
 
+    /**
+     * 加钟是原单某一位客人的延续，人数恒为 1；多人同行请对每张明细分别加钟。
+     * 到店支付路径会按人头拆单，若不拦住，2 位加钟会拆成两张都挂同一张原单的单子：
+     * 第二位按第一位客人的原单定价，原疗愈师优先也指向对方。
+     * 小程序加钟只传 fromOrderId 不传 addType，所以来源订单不空也算加钟。
+     */
+    public static void assertAddServiceSinglePerson(Integer addType, Long fromOrderId, Integer personCount) {
+        boolean addService = Objects.equals(addType, 1) || (fromOrderId != null && fromOrderId > 0);
+        if (addService && personCount != null && personCount > 1) {
+            throw new BusinessException("加钟按人开单，人数只能为 1，请分别加钟");
+        }
+    }
+
     /** 按项目统计已到店/已服务的行数，用于扣减改单时还需要重建的人数。 */
     private Map<Long, Integer> countServedByProject(List<OrderDetail> servedDetails) {
         if (CollectionUtils.isEmpty(servedDetails)) {
@@ -184,6 +197,7 @@ public class OrderDetailService extends BaseService<OrderDetailMapper, OrderDeta
             if (orderDetailDto.getFromOrderId() != null && orderDetailDto.getFromOrderId() > 0) {
                 addType = 1;
             }
+            assertAddServiceSinglePerson(addType, orderDetailDto.getFromOrderId(), orderDetailDto.getPersonCount());
             Map<Long, Integer> servedByProject = countServedByProject(orderDetailDto.getServedOrderDetails());
             for (Long projectId : projectIdList) {
                 int personCount = effectivePersonCount(orderDetailDto.getPersonCount(), servedByProject, projectId);

@@ -3422,6 +3422,8 @@ public class OrderService extends BaseService<OrderMapper, Order> {
             }
         }
         Integer personCount = appointmentParam.getPersonCount();
+        //加钟按人开单：到店支付分支会按人头拆单，多人加钟会拆出多张都挂同一张原单的单子，入口先拦掉
+        OrderDetailService.assertAddServiceSinglePerson(appointmentParam.getAddType(), appointmentParam.getOrderId(), personCount);
         Integer payType = appointmentParam.getPayType();
         Long customerId = customer.getId();
         String dateTime = appointmentParam.getDate() + " " + appointmentParam.getTime() + ":00";
