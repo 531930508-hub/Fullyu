@@ -67,6 +67,16 @@ cd tou-mall-server
 | H5 / game | `/opt/fullyu-mall-test/h5`、`game` 两份产物里 `mall-test` 与 `test-cityretreat` 都是 0 命中（全走相对 `/api`），不需要再为改域名重新构建 |
 | 验收 | `https://test-cityretreat.fullyu.cn/` `/api/shop/authorized` `/h5/` `/game/` 均 200；`dig @223.5.5.5 mall-test.fullyu.cn` 空（域名已不再解析） |
 
+### 4.2 2026-11-29 19:27 生产发布：前台手工加钟按折扣价落库
+
+| 项 | 结果 |
+|---|---|
+| 内容 | 前台手工建的加钟单不再一律挂原价：原单享会员价则继承原单费率，否则在「原单折扣 / 门店通用折扣」里取低（新客折扣仍不参与）；建单与结算页共用 `resolveAddServiceDiscountCandidate()`，两处口径不再漂移。原因单 53612（门店 8 / 30 分钟 / 198 元原价）按配置应为 177 |
+| commit | `8a7ef0b`（分支 `feat/shift-preset-20261125`，含同期接待队列/排班可预约改动，未合 main） |
+| jar | sha256 `df5e2df4…`，311.7 MB；`deploy-prod.sh` 走完 preflight GO / 库快照 / 上传校验 / 停换起 / 冒烟 4 项全 PASS，`HEALTH_OK` |
+| 回滚 | `120.55.36.3:/server/java/fully/backup/20261129-192728/`（旧 jar sha `22847f10…`）；库快照 `test-cityretreat:/opt/fullyu-mall-backups/db/tou_mall_current-20261129T112556Z.sql.gz` |
+| 未做 | 管理端前端 dist 未发（`tou-mall-admin-web` 的加钟打烊顺延/改派提示仍是工作区改动）；`scripts/release-tag.sh` 要求 main 且工作区干净，本次未打 tag |
+
 ## 5. 四个真实故障（脚本已堵住）
 
 | 故障 | 现象 | 根因 |
