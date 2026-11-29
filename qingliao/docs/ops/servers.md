@@ -77,6 +77,19 @@ cd tou-mall-server
 | 回滚 | `120.55.36.3:/server/java/fully/backup/20261129-192728/`（旧 jar sha `22847f10…`）；库快照 `test-cityretreat:/opt/fullyu-mall-backups/db/tou_mall_current-20261129T112556Z.sql.gz` |
 | 未做 | 管理端前端 dist 未发（`tou-mall-admin-web` 的加钟打烊顺延/改派提示仍是工作区改动）；`scripts/release-tag.sh` 要求 main 且工作区干净，本次未打 tag |
 
+### 4.3 2026-11-29 23:14 生产重发：产物回到 main，补回结算明细文案
+
+| 项 | 结果 |
+|---|---|
+| 起因 | 19:27 那次发的是分支 tip `8a7ef0b`，不含 main 上的 `b6e56b1` → 现网 jar 里 `基础服务费单价` **0 处**、`基础薪资单价` 3 处，结算明细退回旧文案。检查 11-27 接待队修复未受影响（`ReceptionQueueService` 等文件与 main 内容一致） |
+| 基线 | 分支 `feat/shift-preset-20261125` 合 main 得 `75715a0`（0 冲突，仅 `docs/DECISIONS.md` 手工归并），main 快进至该点；再补 `63c5a21`（导出表头 + 配置校验提示统一为「基础服务费单价」）。`8a7ef0b` 的加钟落价与 `f49c836` 的加钟按人开单都在 main 里了 |
+| jar | sha256 `7f5c36e2…`，311,745,718 B，`Implementation-Build: 63c5a21`；PID 2506558（23:15:12 起）；tag `prod-qingliao-mall-api-20261129-2314` |
+| 变更 | 仅激励中心文案：档位提示、导出 CSV 表头、配置校验提示。无 DDL（未给 `--with-sql`）、无管理端 dist、无小程序 |
+| 测试 | 测试环境 23:10 同源发布（`Implementation-Build` 同为 `63c5a21`，`/health` 200）；后端全量 **924 例通过**（1 skipped），`IncentiveExportTest` 17 例含新增表头守卫 |
+| 回滚 | `/server/java/fully/backup/20261129-231441/`（旧 jar `df5e2df4…` 即 19:27 的分支包）+ `start-120.sh`；库快照 `test-cityretreat:/opt/fullyu-mall-backups/db/tou_mall_current-20261129T151206Z.sql.gz` |
+| 冒烟 | preflight GO（0 FAIL，`PF_DB_HOST=test-cityretreat PF_DB_CNF=/opt/fullyu-mall-test/.rds.cnf`）；`/health`、站点根、`/api/product/list` PASS；新进程 `Unknown column` / `Illegal mix of collations` / `NoClassDefFoundError` 各 0；当日 18 条 ERROR 全属旧进程的微信换号日志 |
+| 仍未做 | 管理端 dist 未发：`settings/index.vue` 的「基础薪资单价须在…」校验提示、`BoardDrawer` 的「基础薪资」标签仍是旧词，等前端发布时一并改 |
+
 ## 5. 四个真实故障（脚本已堵住）
 
 | 故障 | 现象 | 根因 |

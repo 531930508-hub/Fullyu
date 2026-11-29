@@ -112,3 +112,9 @@
 **2026-11-27 决定：接待单派单只看接待队队序；占位接待也算一轮，顾客到店那张单由挂着占位岗的人来接。**
 
 原因：店里反馈「接待单没按轮牌走，固定两个人来回（莎莎→别人→莎莎）」。两个原因叠加：① `ReceptionScheduled` 每 15 分钟补的占位接待以前显式 `is_update_sort=0` 且不推队，队首永远不动，空岗一结束下一张还是他；② `OrderDetailService#buildReceptionDetailList` 在队序之上又按「这一小段窗口里接待单数量」排了一次，刚下接待岗的人窗口里已经数不到他的单，又被拉回队首。现在：占位接待只推接待队一轮（不挂排班行、不算真接待、不吃值班意向），真实接待单只在队序上取人（`ReceptionQueueService#queueFirstOrder`）；前台开单时这段的占位单作废（明细删、订单取消、推出去的那一轮还回去），谁挂着占位岗谁接这张单，净效果仍是一轮；改期/换人重建前先按明细回位（`releaseReceptionTurns`），避免同一单改两次到店时间被多退两位。守卫测试 `ReceptionQueueReceptionPickOrderTest`；服务单队与看板接待数口径都不动。
+
+---
+
+**2026-11-29 决定：生产 jar 只能从 `main` 重打；分支直发会把 main 上的修复悄悄盖掉。**
+
+原因：11-29 19:27 那次发的是分支 tip `8a7ef0b`（未合 main），它不含 11-24 的 `b6e56b1`，现网结算明细直接退回「基础薪资单价」，而 `servers.md` 只记了"未合 main、未打 tag"，没有任何机制拦住。现在分支已合回 main（`75715a0`，快进无冲突），main tip `63c5a21` 重打并于 23:14 换上生产，jar 内旧词 0 处。另记两条教训：① `pom.xml` 的 `skipTests` 默认 true，`mvn test` 不加 `-DskipTests=false` 是假绿；② `deploy-prod.sh` 在 `set -u` + bash 3.2 下空数组展开会报 unbound，必须带 `PF_DB_HOST=test-cityretreat PF_DB_CNF=/opt/fullyu-mall-test/.rds.cnf` 走库检查，别直接 `--skip-preflight`。
