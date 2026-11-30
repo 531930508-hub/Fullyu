@@ -61,12 +61,15 @@ public class GiftCardService extends BaseService<GiftCardMapper, GiftCard> {
     CustomerCouponService customerCouponService;
     @Autowired
     GiftCardPrepaidLogMapper prepaidLogMapper;
+    @Autowired
+    @Lazy
+    GiftCardPaymentService giftCardPaymentService;
 
     /**
      * 礼品卡预收台账：发放记面值正向，作废已发放未领取的卡记负向。
      * 按 (gift_card_id,event_type) 唯一键 + INSERT IGNORE 幂等，重复调用不会重复入账。
      */
-    void recordPrepaid(List<GiftCard> cards, String eventType, Long operator) {
+    public void recordPrepaid(List<GiftCard> cards, String eventType, Long operator) {
         if (CollectionUtils.isEmpty(cards)) {
             return;
         }
@@ -110,7 +113,12 @@ public class GiftCardService extends BaseService<GiftCardMapper, GiftCard> {
         }
         PageInfo<GiftCard> page = page(params);
         buildCustomer(page.getList());
+        giftCardPaymentService.enrich(page.getList());
         return page;
+    }
+
+    public GiftCard lockById(Long id) {
+        return baseMapper.selectForUpdateById(id);
     }
 
     public void buildCustomer(List<GiftCard> giftCardList) {
@@ -316,6 +324,9 @@ public class GiftCardService extends BaseService<GiftCardMapper, GiftCard> {
         if (GiftCardStatus.EXPIRED.getValue().equals(giftCard.getStatus()) || GiftCardStatus.RECEIVED.getValue().equals(giftCard.getStatus())) {
             throw new BusinessException("此礼品卡当前状态为【" + GiftCardStatus.getLabel(giftCard.getStatus()) + "】,已不允许失效操作");
         }
+        if (giftCardPaymentService.hasOpenPayment(id)) {
+            throw new BusinessException("此礼品卡有未完成或待核对的收款记录，请先处理后再失效");
+        }
         boolean wasDistributed = GiftCardStatus.TO_BE_RECEIVED.getValue().equals(giftCard.getStatus());
         giftCard.setFailureTime(LocalDateTime.now());
         giftCard.setStatus(GiftCardStatus.EXPIRED.getValue());
@@ -334,6 +345,10 @@ public class GiftCardService extends BaseService<GiftCardMapper, GiftCard> {
         if (!CollectionUtils.isEmpty(codeList)) {
             String collect = codeList.stream().collect(Collectors.joining(","));
             throw new BusinessException("礼品卡码为【" + collect + "】的卡状态不符合失效条件,已不允许失效操作");
+        }
+        Set<Long> openPaymentIds = giftCardPaymentService.openPaymentCardIds(ids);
+        if (!CollectionUtils.isEmpty(openPaymentIds)) {
+            throw new BusinessException("礼品卡ID为【" + openPaymentIds.stream().map(String::valueOf).collect(Collectors.joining(",")) + "】的卡有未完成或待核对的收款记录，请先处理后再失效");
         }
         List<GiftCard> distributedCards = giftCardList.stream()
                 .filter(e -> GiftCardStatus.TO_BE_RECEIVED.getValue().equals(e.getStatus()))

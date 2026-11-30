@@ -112,6 +112,21 @@
           <template slot-scope="scope">{{ scope.row.status | giftCardStatusFilter }}
           </template>
         </el-table-column>
+        <el-table-column label="收款状态" prop="paymentState" width="100">
+          <template slot-scope="scope">{{ scope.row.paymentState | giftCardPayStateFilter }}</template>
+        </el-table-column>
+        <el-table-column label="实收金额" prop="payAmount" width="100">
+          <template slot-scope="scope">
+            <span v-if="scope.row.payAmount != null">¥{{ scope.row.payAmount }}</span>
+            <span v-else>—</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="收款方式" prop="payMethod" width="100">
+          <template slot-scope="scope">{{ scope.row.payMethod | giftCardPayMethodFilter }}</template>
+        </el-table-column>
+        <el-table-column label="收款日期" prop="receivedDate" width="110">
+          <template slot-scope="scope">{{ scope.row.receivedDate || '—' }}</template>
+        </el-table-column>
         <el-table-column label="发放时间" prop="distributionTime" show-overflow-tooltip></el-table-column>
         <el-table-column label="领取时间" prop="receiveTime" show-overflow-tooltip></el-table-column>
         <el-table-column label="失效时间" prop="failureTime" show-overflow-tooltip></el-table-column>
@@ -124,7 +139,7 @@
           </template>
         </el-table-column>
         <el-table-column label="使用限制" prop="limitations" min-width="100" show-overflow-tooltip></el-table-column>
-        <el-table-column label="操作" width="160">
+        <el-table-column label="操作" width="200">
           <template slot-scope="scope">
             <el-row>
               <el-button
@@ -136,6 +151,12 @@
                 type="text" v-if="scope.row.status==1 || scope.row.status==2"
                 @click="handleFailure(scope.row,false)">失效
               </el-button>
+              <el-button
+                type="text" v-if="canCollect(scope.row)"
+                @click="openPay(scope.row)">{{ payButtonText(scope.row) }}
+              </el-button>
+              <span v-else-if="scope.row.paymentState==='REVIEW'" class="pay-review">待核对</span>
+              <span v-else-if="scope.row.paymentState==='PAID'" class="pay-paid">已收款</span>
             </el-row>
           </template>
         </el-table-column>
@@ -157,6 +178,7 @@
     <gift-card-form ref="refGiftCardForm" @submit-success="searchData"></gift-card-form>
     <import-gift-card-form ref="refImportGiftCardForm" @submit-success="searchData"></import-gift-card-form>
     <prepaid-ledger-dialog ref="refPrepaidLedger"></prepaid-ledger-dialog>
+    <gift-card-pay-dialog ref="refGiftCardPay" @success="fetchData"></gift-card-pay-dialog>
   </div>
 </template>
 
@@ -167,10 +189,11 @@ import giftCardApi from "@/api/promotion/giftCard";
 import GiftCardForm from "@/views/promotion/giftCard/GiftCardForm";
 import ImportGiftCardForm from "@/views/promotion/giftCard/importGiftCardForm";
 import PrepaidLedgerDialog from "@/views/promotion/giftCard/PrepaidLedgerDialog";
+import GiftCardPayDialog from "@/views/promotion/giftCard/GiftCardPayDialog";
 
 export default {
   name: 'index',
-  components: {ImportGiftCardForm, GiftCardForm, ShopSelector, PrepaidLedgerDialog},
+  components: {ImportGiftCardForm, GiftCardForm, ShopSelector, PrepaidLedgerDialog, GiftCardPayDialog},
   props: {},
   data() {
     return {
@@ -258,6 +281,21 @@ export default {
     openPrepaidLedger() {
       this.$refs.refPrepaidLedger.open()
     },
+    canCollect(row) {
+      if (row.status === 0) {
+        return false
+      }
+      return row.paymentState !== 'REVIEW' && row.paymentState !== 'PAID'
+    },
+    payButtonText(row) {
+      if (row.paymentState === 'PENDING') {
+        return '继续收款'
+      }
+      return row.status === 1 ? '收款' : '补记收款'
+    },
+    openPay(row) {
+      this.$refs.refGiftCardPay.open(row)
+    },
     importGiftCardShow() {
       this.$refs.refImportGiftCardForm.open()
     },
@@ -297,5 +335,17 @@ export default {
 <style rel="stylesheet/less" lang="less" scoped>
 .index {
   padding: 20px;
+}
+
+.pay-review {
+  color: #f56c6c;
+  font-size: 12px;
+  margin-left: 8px;
+}
+
+.pay-paid {
+  color: #67c23a;
+  font-size: 12px;
+  margin-left: 8px;
 }
 </style>

@@ -10,6 +10,7 @@ import lombok.Getter;
 import lombok.Setter;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 /**
@@ -91,5 +92,27 @@ public class GiftCard extends BaseEntity {
 
     @ApiModelProperty("创建人")
     private Long createUser;
+
+    @ApiModelProperty("收款状态（列表展示：PENDING/PAID/CANCELED/REVIEW，取最近一笔）")
+    @TableField(exist = false)
+    private String paymentState;
+
+    @ApiModelProperty("收款方式 ALIPAY/WECHAT/BANK")
+    @TableField(exist = false)
+    private String payMethod;
+
+    @ApiModelProperty("收款金额")
+    @TableField(exist = false)
+    private BigDecimal payAmount;
+
+    @ApiModelProperty("收款日期")
+    @JsonFormat(pattern = "yyyy-MM-dd")
+    @TableField(exist = false)
+    private LocalDate receivedDate;
+
+    @ApiModelProperty("收款时间")
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    @TableField(exist = false)
+    private LocalDateTime payTime;
 
 }
