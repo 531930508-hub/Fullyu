@@ -2,6 +2,7 @@ import { PrismaClient, OrgType, DataScope, PermLevel } from '@prisma/client'
 import * as bcrypt from 'bcrypt'
 import { PERMISSIONS, BUILTIN_ROLES } from '@fullyu/shared'
 import { seedBiz } from './seed-biz'
+import { seedFinanceGroup } from './seed-finance-group'
 
 const prisma = new PrismaClient()
 
@@ -592,6 +593,7 @@ async function main() {
   }
   console.log('✅ 社群成员关系')
 
+  await seedFinanceGroup(prisma)
   console.log('🎉 种子数据初始化完成')
 }
 

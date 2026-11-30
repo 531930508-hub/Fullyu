@@ -28,6 +28,7 @@ import { ApprovalModule } from './modules/approval/approval.module'
 import { TodoModule } from './modules/todo/todo.module'
 import { ScmModule } from './modules/scm/scm.module'
 import { FinanceModule } from './modules/finance/finance.module'
+import { FinanceGroupModule } from './modules/finance-group/finance-group.module'
 import { BannerModule } from './modules/banner/banner.module'
 import { TimeDiscountModule } from './modules/time-discount/time-discount.module'
 import { CommunityModule } from './modules/community/community.module'
@@ -107,6 +108,7 @@ if (SCHEDULER_DISABLED) {
     TodoModule,
     ScmModule,
     FinanceModule,
+    FinanceGroupModule,
     BannerModule,
     TimeDiscountModule,
     CommunityModule,

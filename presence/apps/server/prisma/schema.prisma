@@ -2333,6 +2333,7 @@ enum PresencePeriodStatus {
 enum FgDataset {
   BANK
   REIMBURSEMENT
+  MAIN_LEDGER
   REIMB_PAYMENT
   INVOICE_INPUT
   INVOICE_OUTPUT
