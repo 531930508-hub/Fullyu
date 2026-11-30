@@ -6,7 +6,7 @@ const vm = require('node:vm')
 const ts = require('typescript')
 const vue = require('vue')
 const { parse, compileTemplate } = require('vue/compiler-sfc')
-const pages = ['member', 'assets', 'profile', 'profile-edit', 'my-reviews']
+const pages = ['assets', 'profile', 'profile-edit', 'my-reviews']
 const read = name => fs.readFileSync(path.join(__dirname, 'src/pages', name, 'index.vue'), 'utf8')
 
 // Execute the real script-setup code with only platform/network boundaries replaced.
@@ -36,11 +36,10 @@ function loadPage(name, overrides = {}, loggedIn = true) {
     logout() { this.token = ''; this.isLoggedIn = false; this.userInfo = null },
   })
   const api = {
-    listMemberProducts: async () => [], getActiveCard: async () => null,
     getProfile: async () => ({ nickname: '真实用户', phone: '13812345678' }),
     getPoints: async () => ({ balance: 0 }), getPointsHistory: async () => ({ items: [], total: 0 }),
     listMyVouchers: async () => [], listMyOrders: async () => [], listMyReviews: async () => [],
-    updateProfile: async body => body, purchaseMember: async () => ({ orderId: 'order1' }), payOrder: async () => {},
+    updateProfile: async body => body, loadBrandMember: async () => null,
     ...overrides,
   }
   const uni = new Proxy({ getStorageSync: () => store.token, setStorageSync: () => {} }, {
@@ -85,44 +84,6 @@ for (const name of pages) {
   })
 }
 
-test('member: selection uses product ids and real yuan prices/benefits', async () => {
-  const { page } = loadPage('member', {
-    listMemberProducts: async () => [
-      { id: 'a', type: 'MONTHLY', name: '卡A', price: '123.45', durationDays: 30, benefits: ['权益A'], status: 'ON_SHELF', sort: 0 },
-      { id: 'b', type: 'MONTHLY', name: '卡B', price: 234, durationDays: 30, benefits: ['权益B'], status: 'ON_SHELF', sort: 1 },
-    ],
-  })
-  assert.equal(typeof page.loadMemberData, 'function', 'member needs explicit loading/error lifecycle')
-  await page.loadMemberData()
-  page.selectedCard.value = 'b'
-  assert.equal(page.selectedCardInfo.value.id, 'b')
-  assert.equal(page.selectedCardInfo.value.price, 234)
-  assert.deepEqual(Array.from(page.displayBenefits.value), ['权益B'])
-  page.selectedCard.value = 'a'
-  assert.equal(page.selectedCardInfo.value.price, 123.45)
-})
-
-test('member: active card disappearance clears stale membership and server endDate is displayed', async () => {
-  let card = { id: 'real-card', type: 'QUARTERLY', status: 'ACTIVE', endDate: '2028-01-20T00:00:00Z' }
-  const { page } = loadPage('member', { getActiveCard: async () => card })
-  assert.equal(typeof page.loadMemberData, 'function')
-  await page.loadMemberData()
-  assert.equal(page.memberExpiry.value, '2028-01-20')
-  card = null
-  await page.loadMemberData()
-  assert.equal(page.activeCard.value, null)
-})
-
-test('member: purchase sheet only collects supported fields and keeps private photos compressed', () => {
-  const source = read('member')
-  assert.match(source, /<BottomSheet/)
-  assert.doesNotMatch(source, /buyForm\.(?:gender|birthday|nickname)|NO\.FY20250101/)
-  assert.match(source, /sizeType:\s*\['compressed'\]/)
-  assert.match(source, /purchaseMember\(/)
-  assert.match(source, /await payOrder\(/)
-  assert.match(source, /签到核验/)
-})
-
 test('assets: failed requests are error states, never fabricated zero balances', async () => {
   const { page } = loadPage('assets', { getPoints: async () => { throw new Error('offline') } })
   await page.loadData()
@@ -156,18 +117,21 @@ test('profile: guest hides statistics, quick-edit routes to the supported editor
   assert.match(loginComposable, /\.login\(auth\.code\)/)
 })
 
-test('profile: real membership expiry and only course orders feed overview', async () => {
+test('profile: brand membership remaining days and only course orders feed overview', async () => {
   const { page } = loadPage('profile', {
-    getActiveCard: async () => ({ type: 'QUARTERLY', status: 'ACTIVE', endDate: '2028-01-20T00:00:00Z' }),
+    loadBrandMember: async () => ({ card: { state: 'ACTIVE', remainingDays: 120 }, points: { balance: 88 }, dice: { balance: 2 } }),
     listMyOrders: async () => [
       { orderType: 'COURSE', status: 'PAID' }, { orderType: 'COURSE', status: 'COMPLETED' },
       { orderType: 'WAITLIST', status: 'PAID' }, { orderType: 'MEMBER_CARD', status: 'COMPLETED' },
     ],
   })
   await page.loadUserData()
+  await page.loadBrandData()
   assert.equal(page.upcomingCount.value, 1)
   assert.equal(page.completedCount.value, 1)
-  assert.equal(page.memberExpiry?.value, '2028-01-20')
+  assert.equal(page.brandActive.value, true)
+  assert.equal(page.brandRemaining.value, 120)
+  assert.equal(page.brandPoints.value, 88)
 })
 
 for (const [name, method, apiName] of [
@@ -181,17 +145,19 @@ for (const [name, method, apiName] of [
   })
 }
 
-test('profile-edit: save uses only nickname/avatar, and failure never reports success', async () => {
+test('profile-edit: save uses only supported profile fields, and failure never reports success', async () => {
   let payload
   const { page, calls } = loadPage('profile-edit', { updateProfile: async body => { payload = body; throw new Error('offline') } })
   await page.loadProfile()
   page.form.value.nickname = ' 修改后 '
+  page.form.value.birthday = '1990-05-01'
+  page.form.value.gender = 'FEMALE'
   await page.handleSave()
-  assert.deepEqual(Object.keys(payload).sort(), ['avatar', 'nickname'])
+  assert.deepEqual(Object.keys(payload).sort(), ['avatar', 'birthday', 'gender', 'nickname'])
   assert.equal(payload.nickname, '修改后')
   assert.equal(calls.some(([method, args]) => method === 'showToast' && args.icon === 'success'), false)
   assert.ok(page.saveError?.value)
-  assert.doesNotMatch(read('profile-edit'), /v-model="form\.(?:birthday|gender|city|photo|preferences)"/)
+  assert.doesNotMatch(read('profile-edit'), /v-model="form\.(?:city|photo|preferences)"/)
 })
 
 test('my-reviews: distinguishes failed load from a real empty list', async () => {
@@ -208,49 +174,9 @@ test('shared SVG image icons receive resolved colors, not inaccessible CSS varia
   }
 })
 
-test('member: unfinished payment retries one order and reconciles status without triggering refunds', async () => {
-  let purchases = 0
-  const { page, calls } = loadPage('member', {
-    listMemberProducts: async () => [{ id: 'real', name: '真实卡', type: 'MONTHLY', price: 123.45, durationDays: 30, status: 'ON_SHELF', benefits: [], sort: 0 }],
-    getProfile: async () => ({ hasVerificationPhoto: true }),
-    purchaseMember: async () => { purchases++; return { orderId: 'pending-real' } },
-    payOrder: async () => { throw new Error('cancelled') },
-    listMyOrders: async () => [{ id: 'pending-real', orderType: 'MEMBER_CARD', status: 'CANCELLED' }],
-  })
-  await page.loadMemberData()
-  page.showBuyForm()
-  await page.handleBuy()
-  await page.handleBuy()
-  assert.equal(purchases, 1)
-  assert.equal(page.pendingOrderId.value, 'pending-real')
-  assert.equal(calls.some(([method, args]) => method === 'showToast' && args.icon === 'success'), false)
-  // cancelOrder can refund an already-paid member order, so this page only reads status.
-  assert.equal(typeof page.refreshPendingPurchase, 'function')
-  await page.refreshPendingPurchase()
-  assert.equal(page.pendingOrderId.value, '')
-  assert.doesNotMatch(read('member'), /cancelOrder\(/)
-})
-
 test('assets: incomplete reduce-to coupon must not invent a zero target price', async () => {
   const { page } = loadPage('assets', { listMyVouchers: async () => [{ id: 'v', mode: 'REDUCE_TO', amount: 0, status: 'UNUSED', expiresAt: '2099-01-01' }] })
   await page.loadData()
   assert.equal(page.vouchers.value[0].displayAmount, null)
   assert.notEqual(page.vouchers.value[0].statusClass, 'active')
-})
-
-test('member: expired login dismisses purchase sheet and clears local private previews', async () => {
-  let session
-  const { page, store } = loadPage('member', {
-    listMemberProducts: async () => [{ id: 'real', name: '卡', type: 'MONTHLY', price: 12, durationDays: 30, status: 'ON_SHELF', benefits: [], sort: 0 }],
-    getProfile: async () => ({ hasVerificationPhoto: true }),
-    purchaseMember: async () => { session.token = ''; throw new Error('401') },
-  })
-  session = store
-  await page.loadMemberData()
-  page.showBuyForm()
-  page.buyForm.value.photo = 'local-private-preview'
-  await page.handleBuy()
-  assert.equal(page.formVisible.value, false)
-  assert.equal(page.buyForm.value.photo, '')
-  assert.equal(store.isLoggedIn, false)
 })

@@ -10,14 +10,19 @@ const pages = ['community-list', 'community-detail', 'community-mine', 'communit
 const read = name => fs.readFileSync(path.join(__dirname, 'src/pages', name, 'index.vue'), 'utf8')
 const categories = ['全部', '疗愈', '瑜伽', '身心成长', '手作', '健身']
 const tagOptions = ['良好健康', '优质教育', '责任消费', '身心疗愈', '身体疗愈', '复愈特色', '职业成长', '轻户外', '正念', '共修', '打卡']
+const dictStore = vue.reactive({})
 const dict = {
   DICT_COMMUNITY_CATEGORY: 'community_category',
   DICT_COMMUNITY_TAG: 'community_tag',
-  dictItems: () => [],
+  dictItems: code => dictStore[code] || [],
   dictItemText: item => item.label,
   dictText: (_code, value) => value,
-  loadDict: async code => (code === 'community_category' ? categories.filter(c => c !== '全部') : tagOptions)
-    .map(value => ({ value, label: value })),
+  loadDict: async code => {
+    const items = (code === 'community_category' ? categories.filter(c => c !== '全部') : tagOptions)
+      .map(value => ({ value, label: value }))
+    dictStore[code] = items
+    return items
+  },
   hydrateDicts: () => {},
   warmupDicts: () => {},
 }
@@ -29,7 +34,8 @@ function mount(name, overrides = {}, token = 'token') {
     // 分类/标签改成后台值集后，页面只依赖 @/utils/dict，这里给出同口径的测试值集
     LEVEL_REWARDS: [], POINTS_USES: [], LEADERBOARD: [], WORKSPACE_STATS: {},
     fetchCommunities: async () => [], fetchMine: async () => ({ joined: [], managed: [] }),
-    fetchCommunity: async () => community(), fetchMembership: async () => ({ joined: false, managed: false }),
+    fetchCommunity: async () => community(), fetchManagedCommunity: async () => community(),
+    fetchMembership: async () => ({ joined: false, managed: false }),
     fetchPosts: async () => [], fetchEvents: async () => [], fetchMembers: async () => [],
     submitCommunity: async body => { calls.submit.push(body); return { id: 'created', status: 'PENDING' } },
     joinCommunity: async id => { calls.join.push(id); return { joined: true } },
@@ -63,9 +69,9 @@ function mount(name, overrides = {}, token = 'token') {
       if (id.includes('utils/capsule')) return { readCapsuleLayout: () => ({ statusBarHeight: 0, headerTop: 16, capsuleRight: 0, navBarHeight: 44, hasCapsule: false }) }
       if (id.includes('utils/dict')) return dict
       if (id.includes('utils/share')) return {
-        registerShareHandler: () => {},
         brandShareMessage: title => ({ title }),
         brandShareTimeline: title => ({ title }),
+        registerShareHandler: () => {},
         shareTargetPath: (type, id) => `/pages/share/index?type=${type}&id=${id}`,
         normalizeScene: raw => raw,
         rememberShareJump: () => {},
@@ -153,9 +159,9 @@ test('详情仅3Tab，近期活动跨月排序，历史活动可查看', () => {
   const p = mount('community-detail').page
   assert.deepEqual(Array.from(p.tabs.value, t => t.key), ['feed', 'events', 'members'])
   p.events.value = [
-    { id: 'late', date: '2099-02-01', time: '09:00' },
-    { id: 'early', date: '2099-01-01', time: '10:00' },
-    { id: 'past', date: '2000-01-01', time: '10:00' },
+    { id: 'late', date: '2099-02-01', time: '09:00', ended: false },
+    { id: 'early', date: '2099-01-01', time: '10:00', ended: false },
+    { id: 'past', date: '2000-01-01', time: '10:00', ended: true },
   ]
   assert.equal(p.eventScope.value, 'upcoming')
   assert.deepEqual(Array.from(p.visibleEvents.value, e => e.id), ['early', 'late'])
@@ -163,13 +169,14 @@ test('详情仅3Tab，近期活动跨月排序，历史活动可查看', () => {
   assert.deepEqual(Array.from(p.visibleEvents.value, e => e.id), ['past'])
 })
 
-test('无courseId不能导航或模拟活动报名', () => {
+test('活动卡片跳转真实活动详情，不在本地模拟报名人数', () => {
   const h = mount('community-detail')
-  h.page.goCourse({ courseId: '', joined: 2, capacity: 10 })
-  assert.equal(h.calls.navigate.length, 0)
-  h.page.goCourse({ courseId: 'course/real' })
-  assert.equal(h.calls.navigate[0].url, '/pages/course-detail/index?id=course%2Freal')
-  assert.doesNotMatch(read('community-detail'), /ev\.joined\s*\+=|post\.liked\s*=/)
+  h.page.communityId.value = 'cid'
+  h.page.goEvent({ id: 'ev/1' })
+  assert.equal(h.calls.navigate[0].url, '/pages/community-event-detail/index?id=ev%2F1&cid=cid')
+  assert.doesNotMatch(read('community-detail'), /ev\.joined\s*\+=/)
+  // 点赞走真实接口，乐观更新失败会回滚，不是本地伪造
+  assert.match(read('community-detail'), /togglePostLike\(/)
 })
 
 test('付费加入API拒绝或joined:false时不能展示加入成功', async () => {
@@ -189,13 +196,18 @@ test('付费加入API拒绝或joined:false时不能展示加入成功', async ()
 })
 
 test('加入只采用API布尔结果，重复提交被拦截', async () => {
-  let resolve, count = 0
-  const h = mount('community-detail', { joinCommunity: () => { count++; return new Promise(r => { resolve = r }) } })
+  let resolve, count = 0, joined = false
+  const h = mount('community-detail', {
+    joinCommunity: () => { count++; return new Promise(r => { resolve = r }) },
+    // 真实后端加入成功后会员关系立即变为 joined，刷新必须读到同一事实
+    fetchMembership: async () => ({ joined, managed: false }),
+  })
   const p = h.page
   assert.equal(typeof p.confirmJoin, 'function')
   p.community.value = community(); p.communityId.value = 'real-id'
   const first = p.confirmJoin(); await p.confirmJoin()
   assert.equal(count, 1)
+  joined = true
   resolve({ joined: true }); await first
   assert.equal(p.joined.value, true)
 })
@@ -206,11 +218,11 @@ test('发帖失败保留正文，明确success:true才关闭编辑器', async ()
   assert.ok(p.postError, '发帖有独立错误状态')
   p.communityId.value = 'real-id'; p.joined.value = true
   p.composeText.value = '真实感受'; p.composeVisible.value = true
-  await p.onSubmitPost()
+  await p.submitPostNow()
   assert.equal(p.composeVisible.value, true)
   assert.equal(p.composeText.value, '真实感受')
   h.api.submitPost = async () => ({ success: true })
-  await p.onSubmitPost()
+  await p.submitPostNow()
   assert.equal(p.composeVisible.value, false)
   assert.equal(p.composeText.value, '')
 })
@@ -280,7 +292,7 @@ test('创建缺少有效回执不报成功，重复提交只发一次', async ()
 
 test('工作台先核验管理权限，无权限不查询管理数据', async () => {
   let count = 0
-  const h = mount('community-workspace', { fetchCommunity: async () => { count++; return community() } })
+  const h = mount('community-workspace', { fetchManagedCommunity: async () => { count++; return community() } })
   assert.equal(typeof h.page.load, 'function')
   h.page.communityId.value = 'real-id'
   await h.page.load()
@@ -293,7 +305,7 @@ test('工作台统计来自真实社群/活动/动态，缺失接口不能显示
   const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`
   const h = mount('community-workspace', {
     fetchMembership: async () => ({ joined: true, managed: true }),
-    fetchCommunity: async () => community({ memberCount: 17, activeToday: 4 }),
+    fetchManagedCommunity: async () => community({ memberCount: 17, activeToday: 4 }),
     fetchEvents: async () => [{ id: 'month', date, time: '09:00' }, { id: 'old', date: '2000-01-01', time: '09:00' }],
     fetchPosts: async () => [{ id: 'published', time: date + 'T10:00:00' }],
     fetchMembers: async () => [{ id: 'm', name: '真实成员', joinedAt: date }],
@@ -347,17 +359,26 @@ test('工作台发帖使用实际接口，不将待审核内容计入公开动�
 
 test('详情局部接口失败可单独重试，游客不请求会员关系', async () => {
   let count = 0
-  const h = mount('community-detail', {
+  const guest = mount('community-detail', {
     fetchMembership: async () => { count++; return { joined: false, managed: false } },
     fetchPosts: async () => { throw Error('offline') },
   }, '')
-  h.page.communityId.value = 'real-id'; await h.page.load()
+  guest.page.communityId.value = 'real-id'; await guest.page.load()
   assert.equal(count, 0)
+  assert.equal(guest.page.loadError.value, '')
+  assert.equal(guest.page.sectionErrors.value.feed, '', '游客不请求动态，不显示局部错误')
+  assert.equal(guest.page.sectionErrors.value.events, '')
+
+  const h = mount('community-detail', {
+    fetchMembership: async () => ({ joined: true, managed: false }),
+    fetchPosts: async () => { throw Error('offline') },
+  })
+  h.page.communityId.value = 'real-id'; await h.page.load()
   assert.equal(h.page.loadError.value, '')
   assert.ok(h.page.sectionErrors.value.feed)
   assert.equal(h.page.sectionErrors.value.events, '')
   h.api.fetchPosts = async () => []
-  await h.page.loadSection('feed')
+  await h.page.loadFeed()
   assert.equal(h.page.sectionErrors.value.feed, '')
 })
 

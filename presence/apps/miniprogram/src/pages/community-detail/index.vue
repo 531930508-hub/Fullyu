@@ -420,11 +420,13 @@ const loading = ref(true)
 const loadError = ref('')
 const guest = ref(!uni.getStorageSync('token'))
 const membership = ref<CommunityMembership | null>(null)
+// 加入接口已确认成功、但刷新尚未回来时，先按已加入渲染，避免刷新失败后重新出现「加入」按钮
+const justJoined = ref(false)
 const membershipBusy = ref(false)
 const membershipError = ref('')
 const failedImages = ref<Record<string, boolean>>({})
 
-const joined = computed(() => Boolean(membership.value?.joined))
+const joined = computed(() => justJoined.value || Boolean(membership.value?.joined))
 const managed = computed(() => Boolean(membership.value?.managed))
 
 const tabs = computed<{ key: 'feed' | 'events' | 'members'; label: string }[]>(() => [
@@ -502,12 +504,13 @@ async function loadMembership() {
   guest.value = !uni.getStorageSync('token')
   membershipError.value = ''
   membership.value = null
-  if (guest.value) return
+  if (guest.value) { justJoined.value = false; return }
   membershipBusy.value = true
   try {
     const result = await fetchMembership(communityId.value)
     if (!result || typeof result.joined !== 'boolean') throw new Error(tr('暂时无法确认身份，请重试。', 'Could not confirm your membership. Please retry.'))
     membership.value = result
+    justJoined.value = false
   } catch (error) {
     if (uni.getStorageSync('token')) membershipError.value = errorMessage(error)
   } finally {
@@ -651,6 +654,7 @@ async function confirmJoin() {
   try {
     const result = await joinCommunity(communityId.value)
     if (result?.joined) {
+      justJoined.value = true
       joinVisible.value = false
       uni.showToast({ title: tr('已加入社群', 'Joined'), icon: 'success' })
       await load()
