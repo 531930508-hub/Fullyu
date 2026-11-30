@@ -252,3 +252,17 @@
 验证：`mvn -o -pl mall-admin -am -DskipTests compile` BUILD SUCCESS；页面内联脚本 `node --check` 通过。未验证：真机微信点开新测试消息（依赖发布）。
 
 发布状态：未生效，需发布（jar + `tou-mall-admin-web` dist），生产部署需用户当轮明确授权。回滚：revert 本提交；已部署则还原上一版 jar 与 dist。
+
+---
+
+**2026-11-30 决定：审批测试消息免登录页已发测试与生产（jar + 管理端 dist，`7d6adc6d`，tag `prod-qingliao-mall-20261130-2231`）。**
+
+背景：真实审批推送本就免登录（签名深链）；用户点「发送测试消息」被带到登录页，因为测试消息原回退 `/#/todo/index`。本次把测试消息也落到 `/static/notice-approval.html?test=1`，页面显示「审批通知通道正常」，与真实消息行为一致。
+
+测试环境：`deploy-test.sh --with-web` 22:21–22:23，备份 `/opt/fullyu-mall-test/backup/deploy-20261130-2221`；后端 jar 311,735,013 B（服务器 JDK8 构建，`Implementation-Build 7d6adc6d`），PID 3256562（22:23:25），`Started` 22:23:47，启动后无新 ERROR；admin-dist 回读 `commit 7d6adc6d / env test / markers 17 / 入口 app.816b5d8a…`；`/api/shop/authorized`、首页、静态页新文案均 200。
+
+生产前端：`release-dist.mjs --env prod` 出包（标记 17/17，入口 `app.cbb48e86…` 与旧同名，sha256 `6be8739b…`）；`incoming` 解包校验后 `mv dist dist.bak-20261130-222508` → `mv incoming dist`，`SWITCH_OK`。回读：`static/build-info.json` = `7d6adc6d / prod`、静态页含新文案、首页/新旧入口/`/api/product/list` 均 200；`manage.fullytherapy.com` 同产物新文案命中。
+
+生产后端：本机 JDK17 打包（`-Dbuild.commit=7d6adc6d`，311,768,147 B，sha256 `5e59d8a7…`，MANIFEST `Build-Jdk-Spec 17`、字节码 major 52），`deploy-prod.sh`（`PF_DB_HOST=test-cityretreat PF_DB_CNF=/opt/fullyu-mall-test/.rds.cnf`）preflight GO、快照 `tou_mall_current-20261130T142544Z.sql.gz`（172 表）、备份 `/server/java/fully/backup/20261130-222820`（旧 jar `3b2730e7…`）、新 PID 2651963（22:28:49）、`HEALTH_OK`、env 29 键齐、三类指纹 0、冒烟 4 项 PASS；新进程含 9 个 `FULLYU_NOTICE_*` 键；发布后自签合法签名请求免登录返回「审批不存在」，篡改签名返回「链接已失效」。
+
+未做/待人工：未真实下发测试消息（避免打扰）；请在微信里点一次「发送测试消息」确认新页与文案。小程序未动。生产根盘 95%（剩 2.2G）列入清理待办。回滚：dist `cd /server/www/fully && rm -rf dist && mv dist.bak-20261130-222508 dist`；jar 用 `/server/java/fully/backup/20261130-222820/` 的旧包覆盖后执行 `start-120.sh`；无 DDL，库无需回滚。
