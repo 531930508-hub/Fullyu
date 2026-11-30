@@ -142,3 +142,9 @@
 **2026-11-30 决定：时叙员工管理已上测试与生产（commit `26340d2`，tag `prod-shixu-20261130-1610`），DDL 均手工执行，生产 PII 密钥已生成并归档。**
 
 原因/事实：① 测试 `test-teahour.fullyu.cn`（8.133，库 `teahour_test`）先备份（`/root/backups/shixu-test-db-20261130-155531.sql.gz` 等），再执行 `20261130120000_employee_management/migration.sql`（MySQL 方言，禁止走 prisma migrate），回填 3 名员工、13 条班次；实测新入职提交 201、身份证/银行卡落库为密文、证件照入 `private-uploads`，冒烟数据已删除。② 生产 `teahour.fullyu.cn`（121.40，RDS `teahour`）备份 38 表（`shixu-prod-db-20261130-160811.sql.gz`，RDS 账号无 RELOAD，dump 需 `--skip-lock-tables --no-tablespaces`），env 备份 `shixu-prod-api-env-20261130-160729.bak`；写入 `EMPLOYEE_PII_KEY`（32 字节 base64）并归档 `~/.fullyu-secrets/shixu-employee-pii-key-prod-20261130.txt`；DDL 回填 4 名员工、62 条班次。③ 两台都需同步新 `schema.prisma` 后跑 `prisma generate`，否则运行时没有 employee 模型；`prisma generate` 以 root 跑会把 query engine 留成 `751 root:root`，`teahour` 用户 dlopen 报 Permission denied（生产首启崩过），需 `chown teahour` + `chmod 755`。④ 测试环境（NODE_ENV=staging）继续用内置开发 PII 密钥；若日后给测试配正式 key，旧的测试密文会解不开。回滚只回 dist + schema.prisma 并重启即可——本次 DDL 全部是新增表/可空列，旧代码不受影响。
+
+---
+
+**2026-11-30 决定：营业台「帮客人点单」改为单屏左右两栏独立滚动，随员工管理版上测试与生产（commit `dec9f4b`，tag `test-shixu-20261130-1640` / `prod-shixu-20261130-1640`）。**
+
+原因：右侧收银 `.cart-panel` 是 `position: sticky` 且高度随菜品数增长，29 个商品时面板比视口高，滚过 top 后被钉住、底部的「收款」按钮永远进不了视口，前台表现为"卡住滑不下去"。修复只在 ≥1081px 生效：`main` 变 `height:100dvh; overflow:hidden` 的 flex 列，菜单面板和收银面板各自 `overflow-y:auto; overscroll-behavior:contain`；≤1080px 维持原单列整页滚动。改动 3 个文件（StoreApp/StaffShell/app-parity.css，+52/-2），无接口与数据变更，服务端不重发。发布产物 `index-DUkHyse-.js`/`index-CXamBmXS.css`，两台覆盖前均已备份 dist（`/root/backups/shixu-admin-dist-20261130-1640.tar.gz`），回滚=解包该 tarball 覆盖回去。
