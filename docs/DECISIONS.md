@@ -196,3 +196,13 @@
 **2026-11-30 决定/复盘：时叙 admin「下划没反应」两处根因已修（commit `91d55f9`），测试与生产已发布。**
 
 事实：① 侧栏 `.sidebar-nav` 自 11-10 菜单增至 21 项后带 `overscroll-behavior: contain`，滚轮/触摸滚到菜单尽头即被截断、不带动页面（headless Chromium 复现：菜单滚到底后页面 scrollY 仍 0；去掉 contain 后同手势页面滚 2287px）。② Modal/Drawer/窄屏侧栏各自「存旧值→置 hidden→恢复旧值」，多浮层非后进先出关闭时互相覆盖，`body{overflow:hidden}` 残留 → 整页滚不动。修复：新增 `src/lib/scrollLock.ts` 引用计数锁（任意顺序关闭、最后一个才恢复）+ Esc 只关最上层；侧栏去掉 contain，POS 两栏的 contain 保留。验证：单测 63/63（含新增 3 条）、`tsc --noEmit`、`vite build` 产物 `index-BRgXZ7ur.js` / `index-CJpok7NR.css`。发布：测试 8.133 `/opt/teahour-test/app/apps/admin/dist`、生产 121.40 `/opt/teahour/app/apps/admin/dist`；覆盖前备份 `test-shixu-admin-dist-20261130-2006.tar.gz` 与 `shixu-admin-dist-20261130-2006-pre-91d55f9.tar.gz`，不加 `--delete`，`tSw8RyOofT.txt`/`img/` 保留；tag `test-shixu-20261130-2006` / `prod-shixu-20261130-2006`。探针：两环境首页均指向新 bundle，JS/CSS sha256 与本地构建一致（`1c4b5d27…` / `53292ef4…`），CSS 中 overscroll-behavior 由 3 处降为 2 处（仅 POS），`/api/health` 200，`/staff`、`/login` 深链 200。回滚：解对应备份 tar 覆盖 dist 即可（纯静态包，无需重启）。
+
+---
+
+**2026-11-30 决定：时叙线上 15 款商品头图启用 AI 意向图（液面微距、无器皿），生产 `teahour` 与测试 `teahour_test` 的 `image_url` 已同时写入并验证。**
+
+背景：真实产品未拍摄；此前 `image_url` 全为空，小程序回退内置插画。前两版方向（按系列造图、加杯子摆拍）被否——后者等于虚构实际器皿。最终方向：每款一张，只拍饮品本身（茶汤液面、漂浮原料、蒸汽、气泡、水下视角），画面不出现杯子/瓶子/包装；边缘残留的器沿统一裁掉（醒3 重出、眠4 二次收紧）。15 张 4:5 竖图（800×1000 webp，14–99KB）对应线上菜单 15 款（醒1-4、康普茶3款、松1/2/4、庆·细泡香槟、眠1-4），9 款 archived 不配图。
+
+实现：文件放两环境 `UPLOAD_ROOT/products/<id>-20261130.webp`（生产 `/var/lib/teahour/uploads`，测试 `/var/lib/teahour-test/uploads`，属主 teahour），库里只存相对 key，与后台「商品图上传」同一约定（`assetUrl` 拼 `ASSET_BASE_URL/uploads/`）。生产库经 120.55 客户端写入、测试库本机写入，各 15 行；图片走 `/uploads` 静态直出（365 天 immutable，文件名带日期故无缓存问题）。
+
+验证：两环境菜单接口 15/15 返回 `imageUrl`；15 张 URL 逐张 200 `image/webp`，字节数与本地一致；回滚：121.40 `/root/backups/sql-20261130-tea-images/`（`products-image-before.sql` 15 条、`tea-images-forward.sql`、`tea-images-rollback.sql`），测试库快照 `/root/tea-products-image-before-20261130.sql`；删图即恢复内置插画。
