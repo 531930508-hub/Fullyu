@@ -219,6 +219,36 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/views/finance/expense/index.vue'),
         meta: { title: '月度支出录入', icon: 'PayCircleOutlined', module: 'finance', perm: ['finance:expense:view'] },
       },
+      {
+        path: 'finance/group/overview',
+        name: 'FinanceGroupOverview',
+        component: () => import('@/views/finance/group/overview/index.vue'),
+        meta: { title: '集团财务总览', icon: 'ApartmentOutlined', module: 'finance', perm: ['finance:group:view'] },
+      },
+      {
+        path: 'finance/group/bank',
+        name: 'FinanceGroupBank',
+        component: () => import('@/views/finance/group/bank/index.vue'),
+        meta: { title: '流水中心', icon: 'BankOutlined', module: 'finance', perm: ['finance:group:view'] },
+      },
+      {
+        path: 'finance/group/reimbursement',
+        name: 'FinanceGroupReimbursement',
+        component: () => import('@/views/finance/group/reimbursement/index.vue'),
+        meta: { title: '报销管理', icon: 'FileTextOutlined', module: 'finance', perm: ['finance:group:view'] },
+      },
+      {
+        path: 'finance/group/supplier',
+        name: 'FinanceGroupSupplier',
+        component: () => import('@/views/finance/group/supplier/index.vue'),
+        meta: { title: '供应商支付', icon: 'ShopOutlined', module: 'finance', perm: ['finance:group:view'] },
+      },
+      {
+        path: 'finance/group/import',
+        name: 'FinanceGroupImport',
+        component: () => import('@/views/finance/group/import/index.vue'),
+        meta: { title: '导入中心', icon: 'CloudUploadOutlined', module: 'finance', perm: ['finance:group:import'] },
+      },
       // 系统管理模块
       {
         path: 'system/trainer-level',

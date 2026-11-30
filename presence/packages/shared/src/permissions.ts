@@ -144,6 +144,14 @@ export const PERMISSIONS: PermissionDef[] = [
   { code: 'finance:expense:import', name: '批量导入支出', module: 'finance', level: 'ACTION', group: '支出' },
   { code: 'finance:presence:view', name: '在场业务看板访问', module: 'finance', level: 'MENU', group: '在场业务' },
   { code: 'finance:presence:close', name: '在场台账手工关账', module: 'finance', level: 'ACTION', group: '在场业务' },
+  { code: 'finance:group:view', name: '集团财务访问', module: 'finance', level: 'MENU', group: '集团财务' },
+  { code: 'finance:group:import', name: '集团财务数据导入', module: 'finance', level: 'ACTION', group: '集团财务' },
+  { code: 'finance:group:match', name: '勾稽确认与撤销', module: 'finance', level: 'ACTION', group: '集团财务' },
+  { code: 'finance:group:voucher:generate', name: '生成凭证建议', module: 'finance', level: 'ACTION', group: '集团财务' },
+  { code: 'finance:group:voucher:confirm', name: '确认正式凭证', module: 'finance', level: 'ACTION', group: '集团财务' },
+  { code: 'finance:group:voucher:export', name: '导出金蝶凭证', module: 'finance', level: 'ACTION', group: '集团财务' },
+  { code: 'finance:group:exception:manage', name: '异常池处理', module: 'finance', level: 'ACTION', group: '集团财务' },
+  { code: 'finance:group:settings', name: '科目映射与规则配置', module: 'finance', level: 'ACTION', group: '集团财务' },
 
   // ===== 审批流 =====
   { code: 'flow:config:view', name: '流程配置（标签页）', module: 'flow', level: 'TAB', group: '流程配置' },

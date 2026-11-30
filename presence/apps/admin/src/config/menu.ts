@@ -95,6 +95,18 @@ export const MENU_CONFIG: MenuItem[] = [
     ],
   },
   {
+    key: 'finance-group',
+    title: '集团财务',
+    icon: 'ApartmentOutlined',
+    children: [
+      { key: 'finance-group-overview', title: '集团财务总览', path: '/finance/group/overview', perm: ['finance:group:view'] },
+      { key: 'finance-group-bank', title: '流水中心', path: '/finance/group/bank', perm: ['finance:group:view'] },
+      { key: 'finance-group-reimbursement', title: '报销管理', path: '/finance/group/reimbursement', perm: ['finance:group:view'] },
+      { key: 'finance-group-supplier', title: '供应商支付', path: '/finance/group/supplier', perm: ['finance:group:view'] },
+      { key: 'finance-group-import', title: '导入中心', path: '/finance/group/import', perm: ['finance:group:import'] },
+    ],
+  },
+  {
     key: 'org',
     title: '组织架构',
     icon: 'ApartmentOutlined',
