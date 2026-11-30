@@ -172,3 +172,9 @@
 **2026-11-30 决定：时叙后台支持管理员直接编辑合作者资料，随灵活用工文案一起上测试与生产（commit `d749ce7`，main `bae0f40`，tag `test-shixu-20261130-1743` / `prod-shixu-20261130-1745`）。**
 
 原因：此前合作者资料只能在合作登记时提交一次，手机号/尺码/门店等错了只能重新邀请。现在后台合作者详情页底部有「编辑资料」（`review/active/suspended` 可用），可改真实姓名、花名、花名英文、手机号、性别、生日、衣服尺码、合作门店；身份证号/银行卡在敏感区单独编辑，仅 `hr:sensitive` 可改，只提交发生变化的字段（审计只记字段名）。服务端逐字段校验：生日与身份证号一致、花名/手机号唯一、已结束合作不能改（409）、门店为空拒绝。接口 `PATCH /admin/employees/:id`（`hr:edit`）；店长可改基础资料但改证件 403，财务有敏感查看但无 `hr:edit` 不能改。测试端到端覆盖：jest 真库 MySQL 10/10（含权限/重复/离职后拒改），admin vitest 60/60，两端 tsc/构建绿灯。本次无 schema 变更（相对 `26340d2` prisma 无 diff），无需 DDL/prisma generate。部署：测试备份 `/root/backups/test-teahour-20261130-174305.tar.gz`；生产备份 `/opt/teahour/backups/app-20261130-174518-pre-edit.tar.gz`，覆盖后 `chown -R root:teahour` + `systemctl restart teahour-api`；探针：health 200、服务 bundle `index-D3cf3zRm.js` 含「编辑资料」、服务端含「修改合作者资料」、PATCH 未鉴权 401。回滚=解包上述 tarball 覆盖 dist 并重启。
+
+---
+
+**2026-11-30 记录：时叙管理端 dist 已发布生产（桌签导出防呆 + 西岸店默认位置 8 个）。**
+
+产物从 `main` `74aa69e` 干净重打（`tsc --noEmit && vite build` 通过），包 `admin-dist.tar.gz` SHA-256 `f67a8795453ba88e239ae08628c3ba8c04bd0dcd59fff5276445305a0122b333`，本地留档 `~/Desktop/_releases/shixu/20261130-130127-admin-seat-qr`。部署目标 121.40.119.57 · `teahour.fullyu.cn` · `/opt/teahour/app/apps/admin/dist`，同时更新服务器 `/opt/teahour/app/deploy/apply-store-launch-data.cjs`。部署前备份 `/root/backups/shixu-admin-dist-20261130-183255.tar.gz`。探针：`index.html` 指向 `assets/index-CF1Bd8HH.js`（HTTP 200，651252 B，含「位置有未保存的改动」拦截文案），`/api/health` 返回 ok，顾客端门店列表 `sh` 为吧台01、02 + 窗边01–06。本次只发桌签相关改动，未夹带 main 上之后合入的其他功能。回滚：解回上述备份 tar 覆盖 dist（静态资源，无需重启服务）。
