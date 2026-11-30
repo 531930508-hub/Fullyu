@@ -206,3 +206,9 @@
 实现：文件放两环境 `UPLOAD_ROOT/products/<id>-20261130.webp`（生产 `/var/lib/teahour/uploads`，测试 `/var/lib/teahour-test/uploads`，属主 teahour），库里只存相对 key，与后台「商品图上传」同一约定（`assetUrl` 拼 `ASSET_BASE_URL/uploads/`）。生产库经 120.55 客户端写入、测试库本机写入，各 15 行；图片走 `/uploads` 静态直出（365 天 immutable，文件名带日期故无缓存问题）。
 
 验证：两环境菜单接口 15/15 返回 `imageUrl`；15 张 URL 逐张 200 `image/webp`，字节数与本地一致；回滚：121.40 `/root/backups/sql-20261130-tea-images/`（`products-image-before.sql` 15 条、`tea-images-forward.sql`、`tea-images-rollback.sql`），测试库快照 `/root/tea-products-image-before-20261130.sql`；删图即恢复内置插画。
+
+---
+
+**2026-11-30 决定：时叙排班保留非在职合作者历史行（整行只读），衬线字体子集重建；admin 已发两环境，小程序开发版已上传。**
+
+提交：`727fdc1` 排班月历/班表把补出来的暂停/结束/待审核行显示徽章并置灰、不可再排（空档不再显「＋」）；`a9940f6` TeaHourSerif.woff2 子集重建 311→474KB，补 `shixu/scripts/build-serif-subset.py` + `font-chars/` 使其可复现；`524f9ab` 文档。验证：单测 63/63、`tsc --noEmit`、`vite build` 通过，产物 `index-ePWa8902.js` / `index-B5lOMtxq.css`（sha256 `1f4728ec…` / `d30151ac…`）。发布：测试 8.133 与生产 121.40 均覆盖 `apps/admin/dist`（备份 `test-shixu-admin-dist-20261130-2108.tar.gz`、`shixu-admin-dist-20261130-2108-pre-524f9ab.tar.gz`，不加 `--delete`）；探针：两环境资源切到新包且 sha256 逐字节一致、JS 含「已结束合作」2 处、CSS 含 `is-inactive`、`/api/health` 与 `/staff` 均 200；tag `test-shixu-20261130-2108` / `prod-shixu-20261130-2108`。小程序：`build:mp-weixin`（发布闸门 OK）后 devtools CLI 上传开发版 `2026.11.30.1`（1,175,868 B，字体以 data URI 内嵌 `app.wxss`）；体验版切换/提审/发布仍在公众平台手动。回滚：admin 解对应备份 tar 覆盖 dist（静态包，无需重启）；小程序在公众平台回指上一开发版，代码回退到 `524f9ab` 之前的 commit。
