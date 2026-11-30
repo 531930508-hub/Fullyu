@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { createPortal } from 'react-dom';
 import { Icon, type IconName } from './Icons';
 import { statusTone, STATUS_LABEL } from '../lib/format';
+import { useBodyScrollLock, useEscapeKey } from '../lib/scrollLock';
 
 export function Logo({
   variant = 'zh',
@@ -192,23 +193,19 @@ export function Modal({
   dismissable?: boolean;
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useBodyScrollLock(open);
+  useEscapeKey(open, () => {
+    if (dismissable) closeRef.current();
+  });
   useEffect(() => {
     if (!open) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && dismissable) onClose();
-    };
-    document.addEventListener('keydown', onKey);
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
     const first = panelRef.current?.querySelector<HTMLElement>(
       'input,select,textarea,button:not([data-close])'
     );
     first?.focus();
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      document.body.style.overflow = previous;
-    };
-  }, [open, dismissable, onClose]);
+  }, [open]);
 
   if (!open) return null;
   return createPortal(
@@ -254,17 +251,10 @@ export function Drawer({
   footer?: React.ReactNode;
   width?: 'md' | 'lg';
 }) {
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && onClose();
-    document.addEventListener('keydown', onKey);
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      document.body.style.overflow = previous;
-    };
-  }, [open, onClose]);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useBodyScrollLock(open);
+  useEscapeKey(open, () => closeRef.current());
 
   if (!open) return null;
   return createPortal(

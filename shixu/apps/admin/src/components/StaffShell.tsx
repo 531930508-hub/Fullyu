@@ -4,6 +4,7 @@ import { useStaffAuth } from '../lib/auth';
 import { useApprovalCount } from '../lib/approvalBadge';
 import { api, ApiError } from '../lib/api';
 import { groupNav, groupOf, pinnedNav, type OpsNavItem } from '../lib/nav';
+import { useBodyScrollLock, useEscapeKey } from '../lib/scrollLock';
 import { Icon } from './Icons';
 import { Field, Logo, Modal, useToast } from './ui';
 
@@ -67,22 +68,9 @@ export function StaffShell({
     if (activeGroup) setOpenGroup(activeGroup);
   }, [activeGroup]);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && setOpen(false);
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [open]);
-
-  // 抽屉只在窄屏生效：锁住背景滚动，避免手指滑动穿透到正文。
-  useEffect(() => {
-    if (!open || !window.matchMedia(NARROW_QUERY).matches) return;
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = previous;
-    };
-  }, [open]);
+  // 抽屉只在窄屏生效：锁住背景滚动，避免手指滑动穿透到正文；Esc 只关最上层浮层。
+  useEscapeKey(open, () => setOpen(false));
+  useBodyScrollLock(open && narrow);
 
   // 前进/后退等非菜单触发的跳转也要把抽屉收起来。
   useEffect(() => {
