@@ -85,6 +85,20 @@ export type StatusInput = {
 
 export type ApproveInput = { hireDate?: string; storeIds?: string[]; userId?: string | null };
 
+/** 管理员改资料：只传需要改的字段；身份证/银行卡要 hr:sensitive，且改动写日志。 */
+export type EmployeeUpdateInput = {
+  realName?: string;
+  nickname?: string;
+  nicknameEn?: string;
+  phone?: string;
+  gender?: 1 | 2;
+  birthday?: string;
+  idNumber?: string;
+  bankAccount?: string;
+  uniformSize?: string;
+  storeIds?: string[];
+};
+
 const tokenHash = (token: string): string => createHash('sha256').update(token).digest('hex');
 
 const assertDate = (value: string, label: string, allowFuture = false): void => {
@@ -562,6 +576,176 @@ export class EmployeesService {
         actorName: staff.name,
         action: '审核通过合作登记',
         detail: `${employeeDisplayName(row)}｜${storeIds.length} 家门店${userId ? '｜已绑定账号' : ''}`
+      });
+    });
+    return this.detail(staff, id);
+  }
+
+  /**
+   * 管理员改资料：只处理传入的字段。
+   * - 基础字段要求 hr:edit；身份证/银行卡因为可还原明文，额外要求 hr:sensitive；
+   * - 唯一性检查排除自己；已结束合作/已驳回的资料不允许再改；
+   * - 日志只记「改了哪些字段」，不落明文。
+   */
+  async update(staff: StaffContext, id: string, input: EmployeeUpdateInput) {
+    const row = await this.accessibleEmployee(staff, id);
+    if ((['left', 'rejected'] as string[]).includes(row.status)) {
+      throw conflict('已结束合作或已驳回的合作者不能修改资料');
+    }
+
+    const changes: string[] = [];
+    const data: Prisma.EmployeeUpdateInput = {};
+    const pii: { idNumberEnc?: string; idNumberHash?: string; bankAccountEnc?: string } = {};
+
+    const realName = input.realName?.trim();
+    if (realName !== undefined) {
+      if (!realName) throw badRequest('请填写真实姓名');
+      if (realName.length > 30) throw badRequest('真实姓名最多 30 个字');
+      if (realName !== row.realName) {
+        data.realName = realName;
+        changes.push('真实姓名');
+      }
+    }
+
+    const nickname = input.nickname?.trim();
+    if (nickname !== undefined) {
+      if (!NICKNAME_RE.test(nickname)) throw badRequest('花名必须是两个汉字');
+      if (nickname !== row.nickname) {
+        const taken = await this.prisma.employee.findUnique({ where: { nicknameKey: nickname }, select: { id: true } });
+        if (taken && taken.id !== id) throw conflict('这个花名已经被使用，请换一个');
+        data.nickname = nickname;
+        data.nicknameKey = nickname;
+        changes.push('花名');
+      }
+    }
+
+    const nicknameEn = input.nicknameEn?.trim();
+    if (nicknameEn !== undefined) {
+      if (!NICKNAME_EN_RE.test(nicknameEn)) throw badRequest('花名英文需以字母开头，最多 30 位');
+      if (nicknameEn !== row.nicknameEn) {
+        data.nicknameEn = nicknameEn;
+        changes.push('花名英文');
+      }
+    }
+
+    const phone = input.phone?.trim();
+    if (phone !== undefined) {
+      if (!PHONE_RE.test(phone)) throw badRequest('手机号格式不正确');
+      if (phone !== row.phone) {
+        const taken = await this.prisma.employee.findFirst({
+          where: { phone, status: { notIn: ['left', 'rejected'] }, id: { not: id } },
+          select: { id: true }
+        });
+        if (taken) throw conflict('该手机号已有合作资料，不能重复使用');
+        data.phone = phone;
+        changes.push('手机号');
+      }
+    }
+
+    if (input.gender !== undefined) {
+      if (input.gender !== 1 && input.gender !== 2) throw badRequest('请选择性别');
+      if (input.gender !== row.gender) {
+        data.gender = input.gender;
+        changes.push('性别');
+      }
+    }
+
+    const birthday = input.birthday?.trim();
+    if (birthday !== undefined) {
+      assertDate(birthday, '生日');
+      if (ageOf(birthday) < 16) throw badRequest('需年满 16 周岁才能登记合作');
+      if (birthday !== row.birthday) {
+        data.birthday = birthday;
+        changes.push('生日');
+      }
+    }
+
+    const uniformSize = input.uniformSize?.trim().toUpperCase();
+    if (uniformSize !== undefined) {
+      if (!UNIFORM_SIZES.includes(uniformSize)) throw badRequest('请选择衣服尺码');
+      if (uniformSize !== row.uniformSize) {
+        data.uniformSize = uniformSize;
+        changes.push('衣服尺码');
+      }
+    }
+
+    const idNumber = input.idNumber?.trim().toUpperCase();
+    if (idNumber !== undefined && idNumber !== '') {
+      if (!hasPerm(staff, 'hr:sensitive')) throw forbidden('修改身份证号需要敏感信息查看权限');
+      if (!isValidIdNumber(idNumber)) throw badRequest('身份证号不正确');
+      const birthdayFinal = birthday ?? row.birthday ?? '';
+      if (birthdayFromIdNumber(idNumber) !== birthdayFinal) throw badRequest('生日与身份证号不一致');
+      const idHash = hashPii(idNumber);
+      const taken = await this.prisma.employeePrivate.findFirst({
+        where: {
+          idNumberHash: idHash,
+          employeeId: { not: id },
+          employee: { status: { notIn: ['left', 'rejected'] } }
+        },
+        select: { employeeId: true }
+      });
+      if (taken) throw conflict('该身份证号已有合作资料，不能重复使用');
+      pii.idNumberEnc = encryptPii(idNumber);
+      pii.idNumberHash = idHash;
+      changes.push('身份证号');
+    } else if (birthday !== undefined && row.privacy) {
+      // 只改生日时，已有身份证号的出生日期必须跟着一致，否则结算/合同对不上。
+      let currentId = '';
+      try {
+        currentId = decryptPii(row.privacy.idNumberEnc);
+      } catch {
+        currentId = '';
+      }
+      if (currentId && birthdayFromIdNumber(currentId) !== birthday) throw badRequest('生日与身份证号不一致');
+    }
+
+    const bankAccount = input.bankAccount?.trim().replace(/\s+/g, '');
+    if (bankAccount !== undefined && bankAccount !== '') {
+      if (!hasPerm(staff, 'hr:sensitive')) throw forbidden('修改银行卡号需要敏感信息查看权限');
+      if (!/^\d{16,19}$/.test(bankAccount)) throw badRequest('银行卡号应为 16–19 位数字');
+      pii.bankAccountEnc = encryptPii(bankAccount);
+      changes.push('银行卡号');
+    }
+
+    const storeIds = input.storeIds
+      ? [...new Set(input.storeIds.map((item) => item.trim()).filter(Boolean))]
+      : undefined;
+    if (storeIds !== undefined) {
+      if (!storeIds.length) throw badRequest('请至少保留一家门店');
+      for (const storeId of storeIds) assertStoreAccess(staff, storeId);
+      const stores = await this.prisma.store.findMany({ where: { id: { in: storeIds } }, select: { id: true } });
+      if (stores.length !== storeIds.length) throw badRequest('门店不存在');
+      const current = row.stores.map((item) => item.storeId).sort();
+      const next = [...storeIds].sort();
+      if (current.join(',') !== next.join(',')) {
+        data.stores = { deleteMany: {}, create: storeIds.map((storeId) => ({ storeId })) };
+        changes.push('合作门店');
+      }
+    }
+
+    if (!changes.length) return this.detail(staff, id);
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.employee.update({ where: { id }, data });
+      if (pii.idNumberEnc || pii.bankAccountEnc) {
+        if (row.privacy) {
+          await tx.employeePrivate.update({ where: { employeeId: id }, data: pii });
+        } else {
+          await tx.employeePrivate.create({
+            data: {
+              employeeId: id,
+              idNumberEnc: pii.idNumberEnc || encryptPii(''),
+              idNumberHash: pii.idNumberHash || '',
+              bankAccountEnc: pii.bankAccountEnc || encryptPii('')
+            }
+          });
+        }
+      }
+      await logAction(tx, {
+        actorId: staff.id,
+        actorName: staff.name,
+        action: '修改合作者资料',
+        detail: `${employeeDisplayName(row)}｜${changes.join('、')}`
       });
     });
     return this.detail(staff, id);

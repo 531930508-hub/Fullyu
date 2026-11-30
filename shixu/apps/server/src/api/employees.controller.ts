@@ -45,6 +45,19 @@ const statusSchema = z.object({
 
 const bindingSchema = z.object({ userId: z.string().nullable() });
 
+const updateSchema = z.object({
+  realName: z.string().trim().min(1).max(30).optional(),
+  nickname: z.string().trim().optional(),
+  nicknameEn: z.string().trim().optional(),
+  phone: z.string().trim().optional(),
+  gender: z.union([z.literal(1), z.literal(2)]).optional(),
+  birthday: z.string().trim().optional(),
+  idNumber: z.string().trim().optional(),
+  bankAccount: z.string().trim().optional(),
+  uniformSize: z.string().trim().optional(),
+  storeIds: z.array(z.string().min(1)).min(1).optional()
+});
+
 const revealSchema = z.object({ field: z.enum(['idNumber', 'bankAccount']) });
 
 @Controller('admin/employees')
@@ -117,6 +130,13 @@ export class EmployeesController {
   @RequirePerm('hr:edit')
   remove(@Staff() staff: StaffContext, @Param('id') id: string) {
     return this.employees.remove(staff, id);
+  }
+
+  @Patch(':id')
+  @RequirePerm('hr:edit')
+  update(@Staff() staff: StaffContext, @Param('id') id: string, @Body() body: unknown) {
+    // 身份证/银行卡另外要求 hr:sensitive，在 service 内校验。
+    return this.employees.update(staff, id, parseInput(updateSchema, body));
   }
 
   @Patch(':id/status')

@@ -386,6 +386,21 @@ export const api = {
     request<{ ok: boolean }>(`/admin/employees/invites/${id}/revoke`, { method: 'POST' }),
   adminApproveEmployee: (id: string, body: { hireDate?: string; storeIds?: string[]; userId?: string | null }) =>
     request<import('./types').EmployeeDetail>(`/admin/employees/${id}/approve`, { method: 'POST', body }),
+  adminUpdateEmployee: (
+    id: string,
+    body: {
+      realName?: string;
+      nickname?: string;
+      nicknameEn?: string;
+      phone?: string;
+      gender?: 1 | 2;
+      birthday?: string;
+      idNumber?: string;
+      bankAccount?: string;
+      uniformSize?: string;
+      storeIds?: string[];
+    }
+  ) => request<import('./types').EmployeeDetail>(`/admin/employees/${id}`, { method: 'PATCH', body }),
   adminRemoveEmployee: (id: string) =>
     request<{ ok: boolean }>(`/admin/employees/${id}`, { method: 'DELETE' }),
   adminEmployeeStatus: (
