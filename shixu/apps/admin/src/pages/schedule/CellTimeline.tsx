@@ -12,7 +12,7 @@ export function CellTimeline({
   date,
   hours
 }: {
-  people: Array<{ userId: string; name: string; shift: { startMin: number; endMin: number } | null }>;
+  people: Array<{ employeeId: string; name: string; shift: { startMin: number; endMin: number } | null }>;
   date: string;
   hours: { openMin: number; closeMin: number } | null;
 }) {
@@ -39,7 +39,7 @@ export function CellTimeline({
           ? ((Math.min(shift.endMin, closeMin) - Math.max(shift.startMin, openMin)) / span) * 100
           : 0;
         return (
-          <div key={person.userId} className="cell-timeline-row">
+          <div key={person.employeeId} className="cell-timeline-row">
             <span className="cell-timeline-name">{person.name}</span>
             <div className="cell-timeline-track">
               {shift ? (

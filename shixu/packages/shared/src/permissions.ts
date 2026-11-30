@@ -8,11 +8,12 @@ export const PERMISSION_MODULES = [
   { key: 'approval', name: '审批' },
   { key: 'coupon', name: '会员与券' },
   { key: 'attendance', name: '在店与工时' },
+  { key: 'hr', name: '员工与入职' },
   { key: 'rbac', name: '账号与权限' },
   { key: 'log', name: '操作记录' }
 ] as const;
 
-/** 38 个权限点；level: MENU=页面可见 / ACTION=操作 / FIELD=敏感字段。 */
+/** 41 个权限点；level: MENU=页面可见 / ACTION=操作 / FIELD=敏感字段。 */
 export const PERMISSIONS = [
   { code: 'dashboard:view', name: '经营概览', module: 'dashboard', level: 'MENU' },
   { code: 'dashboard:profit', name: '利润与成本（敏感）', module: 'dashboard', level: 'FIELD' },
@@ -49,6 +50,9 @@ export const PERMISSIONS = [
   { code: 'attendance:manage', name: '维护计划班次', module: 'attendance', level: 'ACTION' },
   { code: 'attendance:approve', name: '审批补签与直接补正（敏感）', module: 'attendance', level: 'ACTION' },
   { code: 'attendance:settle', name: '劳务结算出账与入账（敏感）', module: 'attendance', level: 'ACTION' },
+  { code: 'hr:view', name: '员工名册与入职', module: 'hr', level: 'MENU' },
+  { code: 'hr:edit', name: '邀请入职与员工维护', module: 'hr', level: 'ACTION' },
+  { code: 'hr:sensitive', name: '查看证件与银行卡（敏感）', module: 'hr', level: 'FIELD' },
   { code: 'rbac:view', name: '权限管理', module: 'rbac', level: 'MENU' },
   { code: 'rbac:edit', name: '维护账号与角色', module: 'rbac', level: 'ACTION' },
   { code: 'rbac:scope', name: '配置数据范围（敏感）', module: 'rbac', level: 'FIELD' },
@@ -85,7 +89,8 @@ export const ROLE_TEMPLATES: RoleTemplate[] = [
       'dashboard:view', 'dashboard:profit', 'finance:view', 'finance:export',
       'finance:expense', 'order:view', 'order:refund:approve', 'loss:view',
       'loss:approve', 'approval:view', 'approval:config', 'coupon:view', 'log:view',
-      'attendance:view', 'attendance:approve', 'attendance:settle'
+      'attendance:view', 'attendance:approve', 'attendance:settle',
+      'hr:view', 'hr:sensitive'
     ]
   },
   {
@@ -99,7 +104,8 @@ export const ROLE_TEMPLATES: RoleTemplate[] = [
       'product:publish', 'mapping:view', 'mapping:edit', 'store:config',
       'store:config:edit', 'order:view', 'loss:view', 'loss:approve',
       'loss:config', 'approval:view', 'coupon:view', 'coupon:manage', 'log:view',
-      'attendance:view', 'attendance:approve'
+      'attendance:view', 'attendance:approve',
+      'hr:view', 'hr:edit', 'hr:sensitive'
     ]
   },
   {
@@ -111,7 +117,8 @@ export const ROLE_TEMPLATES: RoleTemplate[] = [
     perms: [
       'dashboard:view', 'pos:use', 'retail:handover', 'order:view',
       'order:refund', 'order:refund:request', 'store:stock', 'store:device',
-      'loss:report', 'log:view', 'attendance:clock', 'attendance:view', 'attendance:manage'
+      'loss:report', 'log:view', 'attendance:clock', 'attendance:view', 'attendance:manage',
+      'hr:view', 'hr:edit'
     ]
   },
   {
@@ -123,7 +130,8 @@ export const ROLE_TEMPLATES: RoleTemplate[] = [
     perms: [
       'dashboard:view', 'pos:use', 'retail:handover', 'order:view',
       'order:refund', 'order:refund:request', 'store:stock', 'store:device',
-      'loss:report', 'log:view', 'attendance:clock', 'attendance:view', 'attendance:manage'
+      'loss:report', 'log:view', 'attendance:clock', 'attendance:view', 'attendance:manage',
+      'hr:view', 'hr:edit'
     ]
   },
   {
@@ -167,6 +175,7 @@ export const PAGE_PERM = {
   products: 'product:view',
   mappings: 'mapping:view',
   stores: 'store:config',
+  employees: 'hr:view',
   staff: 'rbac:view',
   logs: 'log:view'
 } as const;

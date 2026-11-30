@@ -5,7 +5,7 @@ import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { ApiExceptionFilter } from './common/api-exception.filter';
-import { BODY_LIMIT, UPLOAD_ROOT, UPLOAD_URL_PREFIX } from './common/assets';
+import { BODY_LIMIT, PRIVATE_UPLOAD_ROOT, UPLOAD_ROOT, UPLOAD_URL_PREFIX } from './common/assets';
 import { allowedOrigins } from './config/config';
 
 async function bootstrap() {
@@ -34,6 +34,8 @@ async function bootstrap() {
   // 部署在 Nginx 之后，限流必须看到真实客户端 IP；只信任一层代理。
   app.getHttpAdapter().getInstance().set('trust proxy', 1);
   mkdirSync(UPLOAD_ROOT, { recursive: true });
+  // 私有文件目录只建目录，绝不挂静态：证件照必须经权限接口流出。
+  mkdirSync(PRIVATE_UPLOAD_ROOT, { recursive: true });
   // 商品图/头像文件名带随机后缀，内容一旦落盘就不再变化，可以长期强缓存；
   // 换图会生成新 key，不会出现旧图缓存无法更新的问题。
   app.use(

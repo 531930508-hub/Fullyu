@@ -42,6 +42,16 @@ describe('排班（轻班表）', () => {
 
   beforeAll(async () => {
     h = await createHarness();
+    // 外店员工：审计账号没有门店，补一份挂在旧占位店的员工档案，用来验「跨店不能排」
+    await h.prisma.employee.create({
+      data: {
+        id: 'EMP-u-xu',
+        realName: '许知远',
+        phone: '13800000006',
+        status: 'active',
+        stores: { create: { storeId: 'sh-west' } }
+      }
+    });
     managerToken = await h.login(ACCOUNTS.managerSh);
     staffToken = await h.login(ACCOUNTS.staffSh);
     auditToken = await h.login(ACCOUNTS.audit);
@@ -129,8 +139,8 @@ describe('排班（轻班表）', () => {
     expect((await saveShift(managerToken, { ...base, businessDate: '2026/11/09' })).status).toBe(400);
     expect((await saveShift(managerToken, { ...base, businessDate: addDays(today, 93) })).status).toBe(400);
     expect((await saveShift(managerToken, { ...base, businessDate: addDays(today, -32) })).status).toBe(400);
-    // 别的店的人不能排到本店
-    expect((await saveShift(managerToken, { ...base, userId: 'u-xu' })).status).toBe(400);
+    // 别的店的人不能排到本店（传员工 id，走员工归属校验）
+    expect((await saveShift(managerToken, { ...base, userId: undefined, employeeId: 'EMP-u-xu' })).status).toBe(400);
   });
 
   it('一次最多看 42 天（月视图按整周对齐最多 6 周）', async () => {
@@ -236,12 +246,12 @@ describe('排班（轻班表）', () => {
   it('休息规则：每周只允许 1–2 天，非本店员工写不进去', async () => {
     const res = await h.api('put', '/attendance/rest-rules', managerToken, {
       storeId: store,
-      rules: [{ userId: 'u-gu', restDaysPerWeek: 3, maxConsecutiveDays: 6 }]
+      rules: [{ employeeId: 'EMP-u-gu', restDaysPerWeek: 3, maxConsecutiveDays: 6 }]
     });
     expect(res.status).toBe(400);
     const outsider = await h.api('put', '/attendance/rest-rules', managerToken, {
       storeId: store,
-      rules: [{ userId: 'u-xu', restDaysPerWeek: 1, maxConsecutiveDays: 6 }]
+      rules: [{ employeeId: 'EMP-u-xu', restDaysPerWeek: 1, maxConsecutiveDays: 6 }]
     });
     expect(outsider.status).toBe(400);
   });

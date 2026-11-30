@@ -26,6 +26,27 @@ export function jwtSecret(env: NodeJS.ProcessEnv = process.env): string {
   return value || DEV_FALLBACK_SECRET;
 }
 
+/**
+ * 员工敏感信息（身份证号 / 银行卡号）的加密主密钥。
+ * - 生产环境：必须配置 32 字节的 base64 密钥，缺失或格式不对直接拒绝启动；
+ * - 开发/测试：允许固定开发密钥，保证本机与测试库开箱能跑。
+ */
+const DEV_PII_SECRET = 'dev-only-teahour-employee-pii-key-change-me';
+
+export function employeePiiSecret(env: NodeJS.ProcessEnv = process.env): string {
+  const value = (env.EMPLOYEE_PII_KEY || '').trim();
+  if (isProduction(env)) {
+    if (!value || /change-me|dev-only/i.test(value)) {
+      throw new Error('[config] 生产环境必须配置 EMPLOYEE_PII_KEY（32 字节 base64），用于员工证件与银行卡加密');
+    }
+    if (Buffer.from(value, 'base64').length !== 32) {
+      throw new Error('[config] EMPLOYEE_PII_KEY 必须是 32 字节的 base64 字符串');
+    }
+    return value;
+  }
+  return value || DEV_PII_SECRET;
+}
+
 /** 后台与 H5 预览的默认来源；生产域名固定，本地开发端口全部列出。 */
 const DEFAULT_CORS_ORIGINS = [
   'https://teahour.fullyu.cn',

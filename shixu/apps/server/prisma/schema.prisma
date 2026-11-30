@@ -78,6 +78,7 @@ model Store {
   userStores      UserStore[]
   businessHours   StoreBusinessHour[]
   restRules       StaffRestRule[]
+  employeeStores  EmployeeStore[]
 
   @@map("stores")
 }
@@ -187,6 +188,7 @@ model User {
   roles      UserRole[]
   userStores UserStore[]
   restRules  StaffRestRule[]
+  employee   Employee?
 
   @@map("users")
 }
@@ -746,7 +748,9 @@ model BrandCardOrder {
 model WorkSession {
   id           String    @id
   storeId      String    @map("store_id")
-  userId       String    @map("user_id")
+  /// 旧口径：登录账号。迁移后新记录以 employeeId 为准，此列保留用于回滚与历史回退。
+  userId       String?   @map("user_id")
+  employeeId   String?   @map("employee_id")
   businessDate String    @map("business_date")
   clockInAt    DateTime  @map("clock_in_at")
   clockOutAt   DateTime? @map("clock_out_at")
@@ -775,8 +779,11 @@ model WorkSession {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
+  employee Employee? @relation(fields: [employeeId], references: [id])
+
   @@index([storeId, businessDate])
   @@index([userId, businessDate])
+  @@index([employeeId, businessDate])
   @@index([status, clockInAt])
   @@map("work_sessions")
 }
@@ -786,7 +793,9 @@ model WorkSession {
 model PlannedShift {
   id           String   @id
   storeId      String   @map("store_id")
-  userId       String   @map("user_id")
+  /// 旧口径：登录账号。迁移后新排班以 employeeId 为准，此列保留用于回滚与历史回退。
+  userId       String?  @map("user_id")
+  employeeId   String?  @map("employee_id")
   businessDate String   @map("business_date")
   startMin     Int      @map("start_min")
   endMin       Int      @map("end_min")
@@ -798,8 +807,12 @@ model PlannedShift {
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
 
+  employee Employee? @relation(fields: [employeeId], references: [id])
+
   @@unique([storeId, userId, businessDate])
+  @@unique([storeId, employeeId, businessDate])
   @@index([storeId, businessDate])
+  @@index([employeeId, businessDate])
   @@map("planned_shifts")
 }
 
@@ -825,15 +838,18 @@ model StoreBusinessHour {
 /// 每人每周休息天数：不定时休息制，只配「休几天」，具体休哪天由预排决定。
 model StaffRestRule {
   id                 String @id
-  userId             String @map("user_id")
+  userId             String? @map("user_id")
+  employeeId         String? @map("employee_id")
   storeId            String @map("store_id")
   restDaysPerWeek    Int    @default(1) @map("rest_days_per_week")
   maxConsecutiveDays Int    @default(6) @map("max_consecutive_days")
 
-  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
-  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  user     User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  employee Employee? @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  store    Store     @relation(fields: [storeId], references: [id], onDelete: Cascade)
 
   @@unique([userId, storeId])
+  @@unique([employeeId, storeId])
   @@map("staff_rest_rules")
 }
 
@@ -845,7 +861,11 @@ model StaffRestRule {
 model WorkSettlement {
   id              String @id
   storeId         String @map("store_id")
-  userId          String @map("user_id")
+  /// 旧口径：登录账号。新结算以 employeeId 为准，此列保留用于回滚与历史回退。
+  userId          String? @map("user_id")
+  employeeId      String? @map("employee_id")
+  /// 出单时的员工显示名快照（花名优先），账号改名或员工离职不影响历史单据
+  employeeName    String @default("") @map("employee_name")
   periodStart     String @map("period_start")
   periodEnd       String @map("period_end")
   minutes         Int
@@ -879,7 +899,113 @@ model WorkSettlement {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
+  employee Employee? @relation(fields: [employeeId], references: [id])
+
   @@unique([storeId, userId, periodStart, periodEnd])
   @@index([storeId, periodStart])
+  @@index([employeeId])
   @@map("work_settlements")
+}
+
+/// 员工主数据：与登录账号解耦（账号只负责登录，员工负责「这个人」）。
+/// 同一账号最多绑定一名员工；一个员工可属于多家门店。
+model Employee {
+  id            String   @id
+  realName      String   @map("real_name")
+  nickname      String   @default("")
+  /// 花名归一后的唯一键：'' 不参与唯一（NULL 可重复），保证老数据无障碍
+  nicknameKey   String?  @unique @map("nickname_key")
+  nicknameEn    String   @default("") @map("nickname_en")
+  phone         String
+  gender        Int?
+  birthday      String?
+  uniformSize   String   @default("") @map("uniform_size")
+  /// review | active | suspended | left | rejected
+  status        String   @default("review")
+  hireDate      String?  @map("hire_date")
+  leaveDate     String?  @map("leave_date")
+  leaveReason   String   @default("") @map("leave_reason")
+  suspendReason String   @default("") @map("suspend_reason")
+  userId        String?  @unique @map("user_id")
+  createdBy     String?  @map("created_by")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  user        User?              @relation(fields: [userId], references: [id])
+  stores      EmployeeStore[]
+  privacy     EmployeePrivate?
+  documents   EmployeeDocument[]
+  invites     EmployeeInvite[]
+  shifts      PlannedShift[]
+  sessions    WorkSession[]
+  settlements WorkSettlement[]
+  restRules   StaffRestRule[]
+
+  @@index([status])
+  @@index([phone])
+  @@index([realName])
+  @@map("employees")
+}
+
+model EmployeeStore {
+  employeeId String @map("employee_id")
+  storeId    String @map("store_id")
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  store    Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@id([employeeId, storeId])
+  @@map("employee_stores")
+}
+
+/// 敏感信息：身份证号 / 银行卡号只存 AES-256-GCM 密文；盲索引用 HMAC，便于唯一性判断。
+model EmployeePrivate {
+  employeeId     String    @id @map("employee_id")
+  idNumberEnc    String    @map("id_number_enc") @db.Text
+  idNumberHash   String    @default("") @map("id_number_hash")
+  bankAccountEnc String    @map("bank_account_enc") @db.Text
+  consentAt      DateTime? @map("consent_at")
+  consentVersion String    @default("") @map("consent_version")
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([idNumberHash])
+  @@map("employee_private")
+}
+
+/// 证件照等私有文件：只存文件键与元信息，文件在私有目录，经鉴权接口读取。
+model EmployeeDocument {
+  id          String   @id
+  employeeId  String   @map("employee_id")
+  /// idFront | idBack
+  kind        String
+  fileKey     String   @map("file_key")
+  contentType String   @map("content_type")
+  sizeBytes   Int      @map("size_bytes")
+  uploadedBy  String?  @map("uploaded_by")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([employeeId, kind])
+  @@map("employee_documents")
+}
+
+/// 入职邀请：一次性、限时。库里只存 token 的 SHA-256，不存明文。
+model EmployeeInvite {
+  id           String    @id
+  tokenHash    String    @unique @map("token_hash")
+  phone        String
+  storeIdsJson String    @map("store_ids_json") @db.Text
+  expiresAt    DateTime  @map("expires_at")
+  usedAt       DateTime? @map("used_at")
+  revokedAt    DateTime? @map("revoked_at")
+  employeeId   String?   @unique @map("employee_id")
+  createdBy    String?   @map("created_by")
+  createdAt    DateTime  @default(now()) @map("created_at")
+
+  employee Employee? @relation(fields: [employeeId], references: [id])
+
+  @@index([phone])
+  @@map("employee_invites")
 }

@@ -22,11 +22,19 @@ import {
   parseHoursText,
   type Quota
 } from './shift.plan';
+import { employeeDisplayName } from '../employees/employees.util';
 
 export { parseHoursText } from './shift.plan';
 
 export type BusinessHourRow = { weekday: number; openMin: number; closeMin: number; closed: boolean };
-export type RestRuleRow = { userId: string; name: string; restDaysPerWeek: number; maxConsecutiveDays: number };
+export type RestRuleRow = {
+  employeeId: string;
+  /** 绑定账号；未绑定为 null。休息规则只认员工，不认账号 */
+  userId: string | null;
+  name: string;
+  restDaysPerWeek: number;
+  maxConsecutiveDays: number;
+};
 export type Feasibility = ReturnType<typeof assessFeasibility>;
 
 export type ScheduleSettings = {
@@ -47,7 +55,7 @@ const WEEKDAY_TEXT = ['周一', '周二', '周三', '周四', '周五', '周六'
 export class ScheduleSettingsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** 供预排调用：营业时间 7 行 + 在岗员工 + 每人休息配额，一次取齐。 */
+  /** 供预排调用：营业时间 7 行 + 在职员工 + 每人休息配额，一次取齐。 */
   async planConfig(storeId: string): Promise<{
     hoursRows: BusinessHourRow[];
     people: string[];
@@ -56,16 +64,16 @@ export class ScheduleSettingsService {
     const [store, saved, people, rules] = await Promise.all([
       this.prisma.store.findUnique({ where: { id: storeId } }),
       this.prisma.storeBusinessHour.findMany({ where: { storeId } }),
-      this.prisma.user.findMany({
-        where: { active: true, userStores: { some: { storeId } } },
-        orderBy: { name: 'asc' }
+      this.prisma.employee.findMany({
+        where: { status: 'active', stores: { some: { storeId } } },
+        orderBy: { realName: 'asc' }
       }),
       this.prisma.staffRestRule.findMany({ where: { storeId } })
     ]);
     const rows = fillBusinessHours(saved, store?.hours ?? '');
     const quotas = new Map<string, Quota>();
     for (const person of people) {
-      const rule = rules.find((row) => row.userId === person.id);
+      const rule = rules.find((row) => row.employeeId === person.id);
       quotas.set(
         person.id,
         rule
@@ -78,25 +86,12 @@ export class ScheduleSettingsService {
 
   async read(staff: StaffContext, storeId?: string): Promise<ScheduleSettings> {
     const store = await this.resolveStore(staff, storeId);
-    const [saved, people, rules] = await Promise.all([
+    const [saved, restRules] = await Promise.all([
       this.prisma.storeBusinessHour.findMany({ where: { storeId: store.id }, orderBy: { weekday: 'asc' } }),
-      this.prisma.user.findMany({
-        where: { active: true, userStores: { some: { storeId: store.id } } },
-        orderBy: { name: 'asc' }
-      }),
-      this.prisma.staffRestRule.findMany({ where: { storeId: store.id } })
+      this.restRulesOf(store.id)
     ]);
 
     const businessHours = fillBusinessHours(saved, store.hours);
-    const restRules: RestRuleRow[] = people.map((person) => {
-      const rule = rules.find((row) => row.userId === person.id);
-      return {
-        userId: person.id,
-        name: person.name,
-        restDaysPerWeek: rule?.restDaysPerWeek ?? DEFAULT_QUOTA.restDaysPerWeek,
-        maxConsecutiveDays: rule?.maxConsecutiveDays ?? DEFAULT_QUOTA.maxConsecutiveDays
-      };
-    });
 
     return {
       storeId: store.id,
@@ -149,16 +144,19 @@ export class ScheduleSettingsService {
 
   async saveRestRules(
     staff: StaffContext,
-    input: { storeId: string; rules: Array<{ userId: string; restDaysPerWeek: number; maxConsecutiveDays: number }> }
+    input: {
+      storeId: string;
+      rules: Array<{ employeeId: string; restDaysPerWeek: number; maxConsecutiveDays: number }>;
+    }
   ) {
     const store = await this.resolveStore(staff, input.storeId);
-    const people = await this.prisma.user.findMany({
-      where: { id: { in: input.rules.map((row) => row.userId) }, userStores: { some: { storeId: store.id } } },
-      orderBy: { name: 'asc' }
+    const people = await this.prisma.employee.findMany({
+      where: { id: { in: input.rules.map((row) => row.employeeId) }, stores: { some: { storeId: store.id } } },
+      orderBy: { realName: 'asc' }
     });
-    const nameOf = new Map(people.map((person) => [person.id, person.name]));
+    const nameOf = new Map(people.map((person) => [person.id, employeeDisplayName(person)]));
     for (const row of input.rules) {
-      if (!nameOf.has(row.userId)) throw badRequest('只能给这家店的员工配置休息规则');
+      if (!nameOf.has(row.employeeId)) throw badRequest('只能给这家店的员工配置休息规则');
     }
 
     const before = await this.restRulesOf(store.id);
@@ -167,10 +165,10 @@ export class ScheduleSettingsService {
     await this.prisma.$transaction(async (tx) => {
       for (const row of input.rules) {
         await tx.staffRestRule.upsert({
-          where: { userId_storeId: { userId: row.userId, storeId: store.id } },
+          where: { employeeId_storeId: { employeeId: row.employeeId, storeId: store.id } },
           create: {
             id: newId('SRR'),
-            userId: row.userId,
+            employeeId: row.employeeId,
             storeId: store.id,
             restDaysPerWeek: row.restDaysPerWeek,
             maxConsecutiveDays: row.maxConsecutiveDays
@@ -180,10 +178,10 @@ export class ScheduleSettingsService {
             maxConsecutiveDays: row.maxConsecutiveDays
           }
         });
-        const old = before.find((item) => item.userId === row.userId);
+        const old = before.find((item) => item.employeeId === row.employeeId);
         if (old?.restDaysPerWeek !== row.restDaysPerWeek || old?.maxConsecutiveDays !== row.maxConsecutiveDays) {
           changed.push(
-            `${nameOf.get(row.userId)}：休 ${old?.restDaysPerWeek ?? DEFAULT_QUOTA.restDaysPerWeek} → ${
+            `${nameOf.get(row.employeeId)}：休 ${old?.restDaysPerWeek ?? DEFAULT_QUOTA.restDaysPerWeek} → ${
               row.restDaysPerWeek
             } 天`
           );
@@ -209,20 +207,21 @@ export class ScheduleSettingsService {
     };
   }
 
-  /** 在岗员工 + 配额；read 与 saveRestRules 共用，保证两处口径一致。 */
+  /** 在职员工 + 配额；read 与 saveRestRules 共用，保证两处口径一致。 */
   private async restRulesOf(storeId: string): Promise<RestRuleRow[]> {
     const [people, rules] = await Promise.all([
-      this.prisma.user.findMany({
-        where: { active: true, userStores: { some: { storeId } } },
-        orderBy: { name: 'asc' }
+      this.prisma.employee.findMany({
+        where: { status: 'active', stores: { some: { storeId } } },
+        orderBy: { realName: 'asc' }
       }),
       this.prisma.staffRestRule.findMany({ where: { storeId } })
     ]);
     return people.map((person) => {
-      const rule = rules.find((row) => row.userId === person.id);
+      const rule = rules.find((row) => row.employeeId === person.id);
       return {
-        userId: person.id,
-        name: person.name,
+        employeeId: person.id,
+        userId: person.userId,
+        name: employeeDisplayName(person),
         restDaysPerWeek: rule?.restDaysPerWeek ?? DEFAULT_QUOTA.restDaysPerWeek,
         maxConsecutiveDays: rule?.maxConsecutiveDays ?? DEFAULT_QUOTA.maxConsecutiveDays
       };
@@ -278,10 +277,10 @@ export class ScheduleSettingsService {
     const segmentsPerDay = openDays.length
       ? deriveSegments(openDays[0].openMin, openDays[0].closeMin).length
       : 1;
-    const restOf = new Map(rules.map((row) => [row.userId, row.restDaysPerWeek]));
+    const restOf = new Map(rules.map((row) => [row.employeeId, row.restDaysPerWeek]));
     return assessFeasibility({
-      people: rules.map((row) => row.userId),
-      restDays: (userId) => restOf.get(userId) ?? DEFAULT_QUOTA.restDaysPerWeek,
+      people: rules.map((row) => row.employeeId),
+      restDays: (employeeId) => restOf.get(employeeId) ?? DEFAULT_QUOTA.restDaysPerWeek,
       daysPerWeek,
       segmentsPerDay
     });

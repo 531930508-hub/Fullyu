@@ -34,6 +34,11 @@ async function wipe() {
   await prisma.stock.deleteMany();
   await prisma.product.deleteMany();
   await prisma.category.deleteMany();
+  await prisma.employeeInvite.deleteMany();
+  await prisma.employeeDocument.deleteMany();
+  await prisma.employeePrivate.deleteMany();
+  await prisma.employeeStore.deleteMany();
+  await prisma.employee.deleteMany();
   await prisma.userStore.deleteMany();
   await prisma.userRole.deleteMany();
   await prisma.user.deleteMany();
@@ -463,6 +468,21 @@ async function main() {
     if (user.storeIds.length) {
       await prisma.userStore.createMany({
         data: user.storeIds.map((storeId: string) => ({ userId: user.id, storeId }))
+      });
+      // 门店账号同时建员工档案并绑定：排班/工时以员工为准，账号只负责登录。
+      await prisma.employee.create({
+        data: {
+          id: `EMP-${user.id}`,
+          realName: user.name,
+          nickname: '',
+          nicknameEn: '',
+          phone: user.username,
+          status: 'active',
+          hireDate: '2026-01-01',
+          userId: user.id,
+          createdAt: now,
+          stores: { create: user.storeIds.map((storeId: string) => ({ storeId })) }
+        }
       });
     }
   }

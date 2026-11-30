@@ -13,6 +13,7 @@ import { assertStoreAccess, type StaffContext } from '../common/auth.types';
 import { badRequest, notFound } from '../common/errors';
 import { minutesBetween, shanghaiDate } from './attendance.time';
 import { addDays, dayCount, planState, type PlanState } from './shift.service';
+import { employeeDisplayName } from '../employees/employees.util';
 
 /** 未闭合状态：这些时段不计工时，但必须在核对时看见。 */
 const UNRESOLVED = new Set(['open', 'pending_close', 'lapsed']);
@@ -43,7 +44,9 @@ export type ReportDay = {
 };
 
 export type ReportRow = {
-  userId: string;
+  employeeId: string;
+  /** 绑定账号；未绑定为 null */
+  userId: string | null;
   name: string;
   /** 有实际工时的天数（人天） */
   presentDays: number;
@@ -83,7 +86,12 @@ export class AttendanceReportService {
     }
     if (!store) throw badRequest('没有可查看的门店');
 
-    const [people, shifts, sessions] = await Promise.all([
+    const [people, boundUsers, shifts, sessions] = await Promise.all([
+      this.prisma.employee.findMany({
+        where: { status: 'active', stores: { some: { storeId: store.id } } },
+        orderBy: { realName: 'asc' }
+      }),
+      // 还没建员工档案的历史账号：按账号补一行，月报不能凭空少人
       this.prisma.user.findMany({
         where: { active: true, userStores: { some: { storeId: store.id } } },
         orderBy: { name: 'asc' }
@@ -94,11 +102,15 @@ export class AttendanceReportService {
       })
     ]);
 
-    const shiftOf = new Map<string, PlannedShift>(shifts.map((row) => [`${row.userId}|${row.businessDate}`, row]));
+    const mapped = await this.employeeByUser([...shifts.map((row) => row.userId), ...sessions.map((row) => row.userId)]);
+    const keyOf = (row: { employeeId: string | null; userId: string | null }): string =>
+      row.employeeId ?? mapped.get(row.userId ?? '')?.id ?? row.userId ?? '';
+
+    const shiftOf = new Map<string, PlannedShift>(shifts.map((row) => [`${keyOf(row)}|${row.businessDate}`, row]));
     const actualOf = new Map<string, number>();
     const unresolvedOf = new Map<string, number>();
     for (const row of sessions) {
-      const key = `${row.userId}|${row.businessDate}`;
+      const key = `${keyOf(row)}|${row.businessDate}`;
       if (isClosed(row)) {
         actualOf.set(key, (actualOf.get(key) ?? 0) + minutesBetween(row.clockInAt, row.clockOutAt!));
       } else if (UNRESOLVED.has(row.status)) {
@@ -108,22 +120,23 @@ export class AttendanceReportService {
 
     const dayList = Array.from({ length: dayCount(from, to) }, (_, index) => addDays(from, index));
 
-    const buildRow = (userId: string, name: string): ReportRow => {
+    const buildRow = (employeeId: string, userId: string | null, name: string): ReportRow => {
       const days = dayList.map((businessDate): ReportDay => {
-        const shift = shiftOf.get(`${userId}|${businessDate}`) || null;
+        const shift = shiftOf.get(`${employeeId}|${businessDate}`) || null;
         const plannedMinutes = shift ? shift.endMin - shift.startMin : 0;
-        const actualMinutes = actualOf.get(`${userId}|${businessDate}`) ?? 0;
+        const actualMinutes = actualOf.get(`${employeeId}|${businessDate}`) ?? 0;
         return {
           businessDate,
           shift: shift ? { id: shift.id, startMin: shift.startMin, endMin: shift.endMin, note: shift.note } : null,
           plannedMinutes,
           actualMinutes,
-          unresolvedCount: unresolvedOf.get(`${userId}|${businessDate}`) ?? 0,
+          unresolvedCount: unresolvedOf.get(`${employeeId}|${businessDate}`) ?? 0,
           state: planState({ hasShift: !!shift, date: businessDate, today, plannedMinutes, actualMinutes })
         };
       });
       const sum = (pick: (day: ReportDay) => number) => days.reduce((total, day) => total + pick(day), 0);
       return {
+        employeeId,
         userId,
         name,
         presentDays: days.filter((day) => day.actualMinutes > 0).length,
@@ -136,16 +149,35 @@ export class AttendanceReportService {
       };
     };
 
-    const rows = people.map((person) => buildRow(person.id, person.name));
+    const rows = people.map((person) => buildRow(person.id, person.userId, employeeDisplayName(person)));
+    const boundUserIds = new Set(people.map((person) => person.userId).filter((id): id is string => Boolean(id)));
+    for (const user of boundUsers) {
+      if (boundUserIds.has(user.id)) continue;
+      rows.push(buildRow(user.id, user.id, user.name));
+    }
     // 本月有班或有工时、但已不在门店员工列表里的人（调店、停用）：漏掉会让工时凭空消失
-    const known = new Set(rows.map((row) => row.userId));
-    const orphans = [
-      ...new Set([...shifts.map((row) => row.userId), ...sessions.map((row) => row.userId)])
-    ].filter((userId) => !known.has(userId));
+    const known = new Set(rows.map((row) => row.employeeId));
+    const orphans = [...new Set([...shifts.map(keyOf), ...sessions.map(keyOf)])].filter(
+      (key) => key && !known.has(key)
+    );
     if (orphans.length) {
-      const users = await this.prisma.user.findMany({ where: { id: { in: orphans } } });
+      const employees = await this.prisma.employee.findMany({ where: { id: { in: orphans } } });
+      const employeeOf = new Map(employees.map((item) => [item.id, item]));
+      const missingUserIds = orphans.filter((key) => !employeeOf.has(key));
+      const users = missingUserIds.length
+        ? await this.prisma.user.findMany({ where: { id: { in: missingUserIds } } })
+        : [];
       const nameOf = new Map(users.map((user) => [user.id, user.name]));
-      for (const userId of orphans) rows.push(buildRow(userId, nameOf.get(userId) || userId));
+      for (const key of orphans) {
+        const employee = employeeOf.get(key);
+        rows.push(
+          buildRow(
+            key,
+            employee?.userId ?? (nameOf.has(key) ? key : null),
+            employee ? employeeDisplayName(employee) : nameOf.get(key) || key
+          )
+        );
+      }
     }
     rows.sort((a, b) => (a.name > b.name ? 1 : a.name < b.name ? -1 : 0));
 
@@ -169,5 +201,18 @@ export class AttendanceReportService {
         unresolvedCount: rows.reduce((total, row) => total + row.unresolvedCount, 0)
       }
     };
+  }
+
+  /** 历史行只有 user_id：按绑定关系换回员工，读侧才不至于把同一个人拆成两行。 */
+  private async employeeByUser(userIds: Array<string | null>) {
+    const ids = [...new Set(userIds.filter((id): id is string => Boolean(id)))];
+    if (!ids.length) return new Map<string, { id: string }>();
+    const employees = await this.prisma.employee.findMany({
+      where: { userId: { in: ids } },
+      select: { id: true, userId: true }
+    });
+    return new Map(
+      employees.filter((row) => row.userId).map((row) => [row.userId as string, { id: row.id }])
+    );
   }
 }

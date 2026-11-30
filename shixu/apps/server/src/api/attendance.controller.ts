@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
 import { StaffGuard } from '../auth/staff.guard';
 import { PermissionsGuard } from '../auth/permissions.guard';
@@ -166,7 +166,7 @@ export class AttendanceController {
   @RequirePerm('attendance:manage')
   async saveRestRules(@Body() body: unknown, @Staff() staff: StaffContext) {
     const ruleSchema = z.object({
-      userId: z.string().min(1),
+      employeeId: z.string().min(1),
       restDaysPerWeek: z.number().int().min(1, '每周至少休 1 天').max(2, '每周最多休 2 天'),
       maxConsecutiveDays: z.number().int().min(1).max(14)
     });
@@ -176,6 +176,7 @@ export class AttendanceController {
 
   /** 按规则预排整月。dryRun=true 只出预览，不写库。 */
   @Post('shifts/generate')
+  @HttpCode(200)
   @RequirePerm('attendance:manage')
   async shiftGenerate(@Body() body: unknown, @Staff() staff: StaffContext) {
     const input = parseInput(
@@ -191,6 +192,7 @@ export class AttendanceController {
 
   /** 把区间内的预排一次性定为最终版：之后重排不再覆盖。 */
   @Post('shifts/finalize')
+  @HttpCode(200)
   @RequirePerm('attendance:manage')
   async shiftFinalize(@Body() body: unknown, @Staff() staff: StaffContext) {
     const input = parseInput(
@@ -226,7 +228,9 @@ export class AttendanceController {
     const input = parseInput(
       z.object({
         storeId: z.string().min(1, '请选择门店'),
-        userId: z.string().min(1, '请选择员工'),
+        employeeId: z.string().min(1).optional(),
+        // 旧客户端只传 userId：服务端按绑定关系找到员工
+        userId: z.string().min(1).optional(),
         businessDate: z.string().min(1, '请选择日期'),
         startMin: z.number().int('班次时间应为整分钟'),
         endMin: z.number().int('班次时间应为整分钟'),
@@ -244,7 +248,8 @@ export class AttendanceController {
     const input = parseInput(
       z.object({
         storeId: z.string().min(1, '请选择门店'),
-        userId: z.string().min(1, '请选择员工'),
+        employeeId: z.string().min(1).optional(),
+        userId: z.string().min(1).optional(),
         businessDate: z.string().min(1, '请选择日期')
       }),
       query ?? {}

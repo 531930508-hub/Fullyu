@@ -73,6 +73,25 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   return payload as T;
 }
 
+/** 二进制鉴权下载：证件照等接口只认 Bearer，必须走 fetch 再转 object URL。 */
+async function authorizedBlob(path: string): Promise<string> {
+  const token = tokens.staff();
+  const response = await fetch(`/api${path}`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {}
+  });
+  if (!response.ok) {
+    const text = await response.text();
+    let message = `请求失败（${response.status}）`;
+    try {
+      message = (JSON.parse(text) as { message?: string }).message || message;
+    } catch {
+      // 非 JSON 错误体保留默认文案
+    }
+    throw new ApiError(response.status, message);
+  }
+  return URL.createObjectURL(await response.blob());
+}
+
 export const api = {
   health: () => request<{ ok: boolean; hardware: string; note: string }>('/health'),
 
@@ -353,6 +372,57 @@ export const api = {
   adminLogs: (query: RangeQuery & { q?: string; type?: string; limit?: number }) =>
     request<{ logs: import('./types').LogEntry[] }>('/admin/logs', { query }),
 
+  /* ------------------------------ 员工管理 ------------------------------ */
+
+  adminEmployees: (query: { status?: string; storeId?: string; keyword?: string } = {}) =>
+    request<import('./types').EmployeeList>('/admin/employees', { query }),
+  adminEmployee: (id: string) => request<import('./types').EmployeeDetail>(`/admin/employees/${id}`),
+  adminEmployeeAccounts: () => request<{ rows: import('./types').EmployeeAccount[] }>('/admin/employees/accounts'),
+  adminEmployeeInvites: () =>
+    request<{ rows: import('./types').EmployeeInvite[] }>('/admin/employees/invites'),
+  adminCreateEmployeeInvite: (body: { phone: string; storeIds: string[]; expiresInDays?: number }) =>
+    request<import('./types').CreatedEmployeeInvite>('/admin/employees/invites', { method: 'POST', body }),
+  adminRevokeEmployeeInvite: (id: string) =>
+    request<{ ok: boolean }>(`/admin/employees/invites/${id}/revoke`, { method: 'POST' }),
+  adminApproveEmployee: (id: string, body: { hireDate?: string; storeIds?: string[]; userId?: string | null }) =>
+    request<import('./types').EmployeeDetail>(`/admin/employees/${id}/approve`, { method: 'POST', body }),
+  adminRemoveEmployee: (id: string) =>
+    request<{ ok: boolean }>(`/admin/employees/${id}`, { method: 'DELETE' }),
+  adminEmployeeStatus: (
+    id: string,
+    body: { status: 'active' | 'suspended' | 'left'; reason?: string; clearFutureShifts?: boolean }
+  ) => request<import('./types').EmployeeDetail>(`/admin/employees/${id}/status`, { method: 'PATCH', body }),
+  adminEmployeeBinding: (id: string, userId: string | null) =>
+    request<import('./types').EmployeeDetail>(`/admin/employees/${id}/binding`, {
+      method: 'PATCH',
+      body: { userId }
+    }),
+  adminRevealEmployee: (id: string, field: 'idNumber' | 'bankAccount') =>
+    request<{ field: string; value: string }>(`/admin/employees/${id}/reveal`, { method: 'POST', body: { field } }),
+  /** 证件照只经鉴权接口返回，转成本地 object URL 给 <img>，用完由调用方 revoke。 */
+  adminEmployeeDocument: (id: string, kind: 'idFront' | 'idBack') =>
+    authorizedBlob(`/admin/employees/${id}/documents/${kind}`),
+
+  onboardInfo: (token: string) =>
+    request<import('./types').OnboardInfo>(`/onboard/${token}`, { token: null }),
+  onboardSubmit: (
+    token: string,
+    body: {
+      realName: string;
+      nickname: string;
+      nicknameEn: string;
+      phone: string;
+      gender: 1 | 2;
+      birthday: string;
+      idNumber: string;
+      bankAccount: string;
+      uniformSize: string;
+      idFront: import('./types').OnboardPhoto;
+      idBack: import('./types').OnboardPhoto;
+      consent: true;
+    }
+  ) => request<{ ok: boolean; employeeId: string }>(`/onboard/${token}`, { method: 'POST', body, token: null }),
+
   adminMappings: () =>
     request<{ mappings: import('./types').Mapping[]; products: import('./types').Product[] }>('/admin/mappings'),
   adminSaveMapping: (body: { id?: string; externalId: string; productId: string; unit?: string; factor: number }) =>
@@ -494,7 +564,7 @@ export const api = {
   /** 同一人同一天同店只有一条班：重复提交即覆盖。 */
   attendanceSaveShift: (body: {
     storeId: string;
-    userId: string;
+    employeeId: string;
     businessDate: string;
     startMin: number;
     endMin: number;
@@ -504,7 +574,7 @@ export const api = {
     { method: 'PUT', body }
   ),
   /** 按 (门店, 员工, 日期) 清空，前端不必先拿 id。 */
-  attendanceClearShift: (query: { storeId: string; userId: string; businessDate: string }) =>
+  attendanceClearShift: (query: { storeId: string; employeeId: string; businessDate: string }) =>
     request<{ ok: boolean }>('/attendance/shifts', { method: 'DELETE', query }),
   /** 排班规则：营业时间 7 行 + 每人每周休息天数 + 供需评估。 */
   attendanceScheduleSettings: (storeId?: string) =>
@@ -520,7 +590,7 @@ export const api = {
     }>('/attendance/business-hours', { method: 'PUT', body }),
   attendanceSaveRestRules: (body: {
     storeId: string;
-    rules: Array<{ userId: string; restDaysPerWeek: number; maxConsecutiveDays: number }>;
+    rules: Array<{ employeeId: string; restDaysPerWeek: number; maxConsecutiveDays: number }>;
   }) =>
     request<{
       restRules: Array<import('./types').RestRuleRow>;

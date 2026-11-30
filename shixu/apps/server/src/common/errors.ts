@@ -20,6 +20,7 @@ export const forbidden = (message = '无权执行此操作') =>
   new ApiError(403, message, { code: 'FORBIDDEN' });
 export const notFound = (message = '记录不存在') =>
   new ApiError(404, message, { code: 'NOT_FOUND' });
+export const gone = (message = '链接已失效') => new ApiError(410, message, { code: 'GONE' });
 export const conflict = (message: string, details?: unknown) =>
   new ApiError(409, message, { code: 'CONFLICT', details });
 export const tooManyRequests = (message = '操作过于频繁，请稍后再试') =>

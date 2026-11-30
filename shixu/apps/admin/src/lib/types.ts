@@ -715,8 +715,11 @@ export type DayStat = {
 };
 
 export type ShiftRow = {
-  userId: string;
+  /** 排班/工时/结算都按员工主数据聚合；userId 只是可选的登录账号。 */
+  employeeId: string;
+  userId: string | null;
   name: string;
+  status: EmployeeStatus;
   cells: ShiftCell[];
   plannedMinutes: number;
   actualMinutes: number;
@@ -740,7 +743,13 @@ export type ShiftMatrix = {
 
 export type BusinessHourRow = { weekday: number; openMin: number; closeMin: number; closed: boolean };
 
-export type RestRuleRow = { userId: string; name: string; restDaysPerWeek: number; maxConsecutiveDays: number };
+export type RestRuleRow = {
+  employeeId: string;
+  userId: string | null;
+  name: string;
+  restDaysPerWeek: number;
+  maxConsecutiveDays: number;
+};
 
 export type ShiftFeasibility = {
   need: number;
@@ -795,7 +804,8 @@ export type AttendanceReportDay = {
 };
 
 export type AttendanceReportRow = {
-  userId: string;
+  employeeId: string;
+  userId: string | null;
   name: string;
   presentDays: number;
   plannedMinutes: number;
@@ -854,7 +864,8 @@ export type WorkSettlement = {
   id: string;
   storeId: string;
   storeName: string;
-  userId: string;
+  employeeId: string | null;
+  userId: string | null;
   userName: string;
   month: string;
   periodStart: string;
@@ -896,3 +907,84 @@ export type SettlementList = {
     unclosedCount: number;
   };
 };
+
+/* ------------------------------ 员工管理 ------------------------------ */
+
+export type EmployeeStatus = 'review' | 'active' | 'suspended' | 'left' | 'rejected';
+
+export type EmployeeDocument = {
+  id: string;
+  kind: 'idFront' | 'idBack';
+  contentType: string;
+  sizeBytes: number;
+  createdAt: number;
+};
+
+export type EmployeeRow = {
+  id: string;
+  realName: string;
+  nickname: string;
+  displayName: string;
+  nicknameEn: string;
+  /** 列表接口只返回脱敏手机号 */
+  phone: string;
+  gender: 1 | 2 | null;
+  birthday: string | null;
+  uniformSize: string;
+  status: EmployeeStatus;
+  hireDate: string | null;
+  leaveDate: string | null;
+  leaveReason: string;
+  suspendReason: string;
+  createdAt: number;
+  stores: Array<{ id: string; name: string }>;
+  account: { id: string; name: string; username: string; active: boolean } | null;
+  documents: EmployeeDocument[];
+  sensitive: { idNumberMasked: string; bankAccountMasked: string; canView: boolean };
+};
+
+export type EmployeeDetail = EmployeeRow & {
+  futureShifts: number;
+  openSessions: number;
+};
+
+export type EmployeeList = {
+  rows: EmployeeRow[];
+  summary: { total: number; active: number; review: number; suspended: number; left: number };
+};
+
+export type EmployeeInviteStatus = 'pending' | 'used' | 'expired' | 'revoked';
+
+export type EmployeeInvite = {
+  id: string;
+  phone: string;
+  stores: Array<{ id: string; name: string }>;
+  status: EmployeeInviteStatus;
+  expiresAt: number;
+  createdAt: number;
+  employee: { id: string; displayName: string; status: EmployeeStatus } | null;
+};
+
+export type CreatedEmployeeInvite = {
+  id: string;
+  token: string;
+  path: string;
+  phone: string;
+  stores: Array<{ id: string; name: string }>;
+  expiresAt: number;
+};
+
+export type EmployeeAccount = {
+  id: string;
+  name: string;
+  username: string;
+  boundEmployee: { id: string; displayName: string; status: EmployeeStatus } | null;
+};
+
+export type OnboardInfo = {
+  phoneMasked: string;
+  stores: Array<{ id: string; name: string; short: string }>;
+  expiresAt: number;
+};
+
+export type OnboardPhoto = { base64: string; contentType: string };

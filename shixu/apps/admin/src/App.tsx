@@ -4,6 +4,7 @@ import { useStaffAuth } from './lib/auth';
 import { defaultLanding } from './lib/nav';
 import { Spinner } from './components/ui';
 import { LoginPage } from './pages/LoginPage';
+import { OnboardPage } from './pages/OnboardPage';
 import { StoreApp } from './pages/StoreApp';
 import { AdminApp } from './pages/AdminApp';
 
@@ -37,6 +38,8 @@ export function App() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
+      {/* 员工自助入职：公开链接，不需要登录后台。 */}
+      <Route path="/onboard/:token" element={<OnboardPage />} />
       <Route path="/store/*" element={<StaffGate><StoreApp /></StaffGate>} />
       <Route path="/admin/*" element={<StaffGate><AdminApp /></StaffGate>} />
       <Route path="/staff" element={<StaffHome />} />

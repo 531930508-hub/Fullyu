@@ -14,6 +14,7 @@ import {
   shanghaiDate,
   shanghaiTimeText
 } from './attendance.time';
+import { employeeDisplayName } from '../employees/employees.util';
 
 /** 一句「在店时段」少于 1 分钟当误点处理：不计工时、不进看板主表，但保留原始记录可追溯。 */
 export const MIN_SEGMENT_MINUTES = 1;
@@ -54,7 +55,10 @@ export type AttendancePayload =
 export type MappedSession = {
   id: string;
   storeId: string;
-  userId: string;
+  /** 员工 id；历史行可能只有账号，读侧会补算 */
+  employeeId: string | null;
+  /** 绑定账号；员工没登录账号时为 null */
+  userId: string | null;
   businessDate: string;
   clockInAt: number;
   clockOutAt: number | null;
@@ -126,6 +130,7 @@ export class AttendanceService {
     return {
       id: row.id,
       storeId: row.storeId,
+      employeeId: row.employeeId,
       userId: row.userId,
       businessDate: row.businessDate,
       clockInAt: row.clockInAt.getTime(),
@@ -197,12 +202,22 @@ export class AttendanceService {
       );
     }
 
+    // 账号绑定员工后，打卡先过员工状态与门店归属；未建档案的老账号保持原行为
+    const me = await this.employeeOf(staff.id, store.id);
+    if (me && me.status !== 'active') {
+      throw badRequest(`${employeeDisplayName(me)} 当前不是在职状态，不能打卡`);
+    }
+    if (me && !me.stores.length) {
+      throw badRequest(`${employeeDisplayName(me)} 不属于 ${store.name}，请先调整门店归属`);
+    }
+
     let row: WorkSession;
     try {
       row = await this.prisma.workSession.create({
         data: {
           id: newId('WS'),
           storeId: store.id,
+          employeeId: me?.id ?? null,
           userId: staff.id,
           businessDate: shanghaiDate(now),
           clockInAt: now,
@@ -314,7 +329,10 @@ export class AttendanceService {
   ) {
     const session = await this.prisma.workSession.findUnique({ where: { id: input.sessionId } });
     if (!session) throw notFound('在店时段不存在');
-    if (session.userId !== staff.id) throw forbidden('只能补自己的在店时段');
+    const me = await this.prisma.employee.findUnique({ where: { userId: staff.id } });
+    if (session.userId !== staff.id && (!me || session.employeeId !== me.id)) {
+      throw forbidden('只能补自己的在店时段');
+    }
     if (session.status !== 'open' && session.status !== 'lapsed') {
       throw conflict('这段在店时段已处理，不需要再补离店');
     }
@@ -331,7 +349,13 @@ export class AttendanceService {
     if (minutes > policy.maxSegmentMinutes) {
       throw badRequest(`单段不能超过 ${Math.round(policy.maxSegmentMinutes / 60)} 小时，请核对时间`);
     }
-    await this.assertNoOverlap(this.prisma, staff.id, session.clockInAt, out, session.id);
+    await this.assertNoOverlap(
+      this.prisma,
+      { userId: session.userId, employeeId: session.employeeId },
+      session.clockInAt,
+      out,
+      session.id
+    );
 
     const reason = input.reason.trim();
     const approval = await this.prisma.$transaction(async (tx) => {
@@ -400,7 +424,17 @@ export class AttendanceService {
     if (minutes > policy.maxSegmentMinutes) {
       throw badRequest(`单段不能超过 ${Math.round(policy.maxSegmentMinutes / 60)} 小时，请核对时间`);
     }
-    await this.assertNoOverlap(this.prisma, staff.id, inAt, outAt, null);
+    const me = await this.employeeOf(staff.id, store.id);
+    if (me && me.status !== 'active') {
+      throw badRequest(`${employeeDisplayName(me)} 当前不是在职状态，不能补签`);
+    }
+    await this.assertNoOverlap(
+      this.prisma,
+      { userId: staff.id, employeeId: me?.id ?? null },
+      inAt,
+      outAt,
+      null
+    );
 
     const reason = input.reason.trim();
     const approval = await this.prisma.approval.create({
@@ -504,12 +538,20 @@ export class AttendanceService {
     if (!approval.requestedBy) throw badRequest('该申请缺少申请人，无法补记');
     const inAt = new Date(payload.clockInAt);
     const outAt = new Date(payload.clockOutAt);
-    await this.assertNoOverlap(tx, approval.requestedBy, inAt, outAt, null);
+    const employee = await tx.employee.findUnique({ where: { userId: approval.requestedBy } });
+    await this.assertNoOverlap(
+      tx,
+      { userId: approval.requestedBy, employeeId: employee?.id ?? null },
+      inAt,
+      outAt,
+      null
+    );
     const minutes = minutesBetween(inAt, outAt);
     await tx.workSession.create({
       data: {
         id: newId('WS'),
         storeId: store.id,
+        employeeId: employee?.id ?? null,
         userId: approval.requestedBy,
         businessDate: shanghaiDate(inAt),
         clockInAt: inAt,
@@ -581,32 +623,35 @@ export class AttendanceService {
     const today = shanghaiDate(now);
     const month = monthOf(today);
     const { start, end } = monthRange(month);
+    // 账号与员工双向查：新数据按 employee_id 写，老数据只有 user_id
+    const me = await this.prisma.employee.findUnique({ where: { userId: staff.id } });
+    const mine = me ? { OR: [{ userId: staff.id }, { employeeId: me.id }] } : { userId: staff.id };
 
     const [open, todaySessions, closedThisMonth, pendingCount, unresolvedRows, stores, todayShifts] =
       await Promise.all([
         this.prisma.workSession.findUnique({ where: { openKey: staff.id } }),
         this.prisma.workSession.findMany({
-          where: { userId: staff.id, businessDate: today },
+          where: { ...mine, businessDate: today },
           orderBy: { clockInAt: 'asc' }
         }),
         this.prisma.workSession.findMany({
           where: {
-            userId: staff.id,
+            ...mine,
             status: 'closed',
             businessDate: { gte: start, lte: end }
           }
         }),
-        this.prisma.workSession.count({ where: { userId: staff.id, status: 'pending_close' } }),
+        this.prisma.workSession.count({ where: { ...mine, status: 'pending_close' } }),
         // 取行而不是 count：跨天的待补签（昨天忘了点离店）也要能在页面上找到并处理
         this.prisma.workSession.findMany({
-          where: { userId: staff.id, status: { in: ['open', 'pending_close', 'lapsed'] } },
+          where: { ...mine, status: { in: ['open', 'pending_close', 'lapsed'] } },
           orderBy: { clockInAt: 'desc' }
         }),
         staff.allStores
           ? this.prisma.store.findMany({ where: { open: true }, orderBy: { name: 'asc' } })
           : this.prisma.store.findMany({ where: { id: { in: staff.storeIds } }, orderBy: { name: 'asc' } }),
         // 今日班次：只是给店员「今天几点该来」的提示，不参与到店判定
-        this.prisma.plannedShift.findMany({ where: { userId: staff.id, businessDate: today } })
+        this.prisma.plannedShift.findMany({ where: { ...mine, businessDate: today } })
       ]);
 
     const monthMinutes = closedThisMonth.reduce(
@@ -692,25 +737,51 @@ export class AttendanceService {
       where: { storeId: { in: storeIds }, businessDate: date }
     });
     const userIds = [
-      ...new Set([...sessions.map((row) => row.userId), ...plannedShifts.map((row) => row.userId)])
+      ...new Set(
+        [...sessions.map((row) => row.userId), ...plannedShifts.map((row) => row.userId)].filter(
+          (id): id is string => Boolean(id)
+        )
+      )
     ];
-    const users = userIds.length
-      ? await this.prisma.user.findMany({ where: { id: { in: userIds } } })
+    const bound = userIds.length
+      ? await this.prisma.employee.findMany({ where: { userId: { in: userIds } }, select: { id: true, userId: true } })
       : [];
-    const nameOf = new Map(users.map((user) => [user.id, user.name]));
+    const employeeByUser = new Map(bound.filter((row) => row.userId).map((row) => [row.userId as string, row.id]));
+    /** 有效人员键：有员工用员工，老数据回落到账号 */
+    const keyOf = (row: { employeeId: string | null; userId: string | null }): string =>
+      row.employeeId ?? employeeByUser.get(row.userId ?? '') ?? row.userId ?? '';
+    const allKeys = [...new Set([...sessions.map(keyOf), ...plannedShifts.map(keyOf)])].filter(Boolean);
+    const employees = allKeys.length
+      ? await this.prisma.employee.findMany({ where: { id: { in: allKeys } } })
+      : [];
+    const employeeOf = new Map(employees.map((row) => [row.id, row]));
+    const legacyUserIds = allKeys.filter((key) => !employeeOf.has(key));
+    const users = legacyUserIds.length
+      ? await this.prisma.user.findMany({ where: { id: { in: legacyUserIds } } })
+      : [];
+    const userNameOf = new Map(users.map((user) => [user.id, user.name]));
+    const nameOfKey = (key: string): string => {
+      const employee = employeeOf.get(key);
+      if (employee) return employeeDisplayName(employee);
+      return userNameOf.get(key) || key;
+    };
+    const accountOfKey = (key: string): string | null =>
+      employeeOf.get(key)?.userId ?? (userNameOf.has(key) ? key : null);
 
     const byUser = new Map<string, MappedSession[]>();
     for (const row of sessions) {
+      const key = keyOf(row);
       const mapped = this.mapSession(row, now);
-      const list = byUser.get(row.userId) || [];
+      const list = byUser.get(key) || [];
       list.push(mapped);
-      byUser.set(row.userId, list);
+      byUser.set(key, list);
     }
 
     const rows = [...byUser.entries()]
-      .map(([userId, list]) => ({
-        userId,
-        name: nameOf.get(userId) || userId,
+      .map(([employeeId, list]) => ({
+        employeeId,
+        userId: accountOfKey(employeeId),
+        name: nameOfKey(employeeId),
         // 跨店看板时，每段都要说清是哪家店，否则「在店中」看不出人在哪儿
         storeNames: [...new Set(list.map((item) => storeNameOf.get(item.storeId) || item.storeId))],
         sessions: list,
@@ -725,18 +796,20 @@ export class AttendanceService {
     // 今天还没过完时，「计划了但没打卡」可能只是人还没到，不算异常，所以只看往天
     const plannedOf = new Map<string, { minutes: number; stores: string[] }>();
     for (const shift of plannedShifts) {
-      const entry = plannedOf.get(shift.userId) || { minutes: 0, stores: [] };
+      const key = keyOf(shift);
+      const entry = plannedOf.get(key) || { minutes: 0, stores: [] };
       entry.minutes += shift.endMin - shift.startMin;
       const storeName = storeNameOf.get(shift.storeId) || shift.storeId;
       if (!entry.stores.includes(storeName)) entry.stores.push(storeName);
-      plannedOf.set(shift.userId, entry);
+      plannedOf.set(key, entry);
     }
     // 只排了班、当天一条记录都没有的人：补一行空 sessions，店长才看得见「没人来」
-    for (const [userId, planned] of plannedOf) {
-      if (rows.some((row) => row.userId === userId)) continue;
+    for (const [key, planned] of plannedOf) {
+      if (rows.some((row) => row.employeeId === key)) continue;
       rows.push({
-        userId,
-        name: nameOf.get(userId) || userId,
+        employeeId: key,
+        userId: accountOfKey(key),
+        name: nameOfKey(key),
         storeNames: planned.stores,
         sessions: [],
         minutes: 0,
@@ -747,19 +820,26 @@ export class AttendanceService {
     rows.sort((a, b) => (a.name > b.name ? 1 : a.name < b.name ? -1 : 0));
     const withPlan = rows.map((row) => ({
       ...row,
-      plannedMinutes: plannedOf.get(row.userId)?.minutes ?? 0
+      plannedMinutes: plannedOf.get(row.employeeId)?.minutes ?? 0
     }));
     const pastDate = date < shanghaiDate(now);
     const notClocked = withPlan
       .filter((row) => pastDate && row.plannedMinutes > 0 && row.minutes === 0 && row.liveMinutes === 0)
-      .map((row) => ({ userId: row.userId, name: row.name, storeNames: row.storeNames, plannedMinutes: row.plannedMinutes }));
+      .map((row) => ({
+        employeeId: row.employeeId,
+        userId: row.userId,
+        name: row.name,
+        storeNames: row.storeNames,
+        plannedMinutes: row.plannedMinutes
+      }));
 
     const unresolvedList = rows.flatMap((row) =>
       row.sessions
         .filter((item) => ['open', 'pending_close', 'lapsed'].includes(item.status))
         .map((item) => ({
           sessionId: item.id,
-          userId: row.userId,
+          employeeId: row.employeeId,
+          userId: item.userId,
           name: row.name,
           storeName: storeNameOf.get(item.storeId) || item.storeId,
           status: item.status,
@@ -787,6 +867,7 @@ export class AttendanceService {
         .map((row) => {
           const current = row.sessions.find((item) => item.status === 'open')!;
           return {
+            employeeId: row.employeeId,
             userId: row.userId,
             name: row.name,
             storeName: storeNameOf.get(current.storeId) || current.storeId,
@@ -811,18 +892,30 @@ export class AttendanceService {
 
   // ---------- 内部校验 ----------
 
+  /** 账号绑定的员工档案；没有档案返回 null（老账号继续按账号计时）。 */
+  private async employeeOf(userId: string, storeId: string) {
+    return this.prisma.employee.findUnique({
+      where: { userId },
+      include: { stores: { where: { storeId } } }
+    });
+  }
+
   /** 同一人的时段不得重叠：段求和的口径下，重叠等于重复计费。 */
   private async assertNoOverlap(
-    db: Pick<Prisma.TransactionClient, 'workSession'>,
-    userId: string,
+    db: Pick<Prisma.TransactionClient, 'workSession'> | PrismaService,
+    who: { userId?: string | null; employeeId?: string | null },
     start: Date,
     end: Date,
     excludeId: string | null
   ) {
-    if (!userId) return;
+    const or = [
+      ...(who.userId ? [{ userId: who.userId }] : []),
+      ...(who.employeeId ? [{ employeeId: who.employeeId }] : [])
+    ];
+    if (!or.length) return;
     const rows = await db.workSession.findMany({
       where: {
-        userId,
+        OR: or,
         status: { in: ['open', 'pending_close', 'closed'] },
         clockInAt: { lt: end },
         ...(excludeId ? { id: { not: excludeId } } : {})

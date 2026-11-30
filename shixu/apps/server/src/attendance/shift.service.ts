@@ -27,6 +27,7 @@ import {
   segmentFilled
 } from './shift.plan';
 import { ScheduleSettingsService } from './schedule-settings.service';
+import { employeeDisplayName } from '../employees/employees.util';
 
 export { addDays, dayCount, isDateText, monthEnd, weekStartOf, weekdayOf } from './shift.dates';
 export { minuteText } from './shift.plan';
@@ -63,8 +64,12 @@ export type DayStat = {
 };
 
 export type ShiftRow = {
-  userId: string;
+  employeeId: string;
+  /** 绑定账号；未绑定时为 null（排班只认员工，不认账号） */
+  userId: string | null;
   name: string;
+  /** active | suspended | left | review：灰行仍显示历史，但不进可选名单 */
+  status: string;
   /** 该员工在范围内没有在岗关系时（调店/离职）也要能显示，故与「门店员工」分开判断 */
   cells: ShiftCell[];
   plannedMinutes: number;
@@ -136,7 +141,13 @@ export class ShiftService {
     }
     if (!store) throw badRequest('没有可排班的门店');
 
-    const [people, shifts, sessions, hourRows] = await Promise.all([
+    const [people, boundUsers, shifts, sessions, hourRows] = await Promise.all([
+      // 排班名单只认在职员工；暂挂/离职如果有历史班次，会在下方以灰行补出来。
+      this.prisma.employee.findMany({
+        where: { status: 'active', stores: { some: { storeId: store.id } } },
+        orderBy: { realName: 'asc' }
+      }),
+      // 兜底：极少数还没建员工档案的历史账号，先按账号显示，避免班表凭空少人
       this.prisma.user.findMany({
         where: { active: true, userStores: { some: { storeId: store.id } } },
         orderBy: { name: 'asc' }
@@ -154,11 +165,18 @@ export class ShiftService {
       this.prisma.storeBusinessHour.findMany({ where: { storeId: store.id } })
     ]);
 
-    const shiftOf = new Map(shifts.map((row) => [`${row.userId}|${row.businessDate}`, row]));
+    const employeeByUser = await this.employeeByUserMap([
+      ...shifts.map((row) => row.userId),
+      ...sessions.map((row) => row.userId)
+    ]);
+    const keyOf = (row: { employeeId: string | null; userId: string | null }): string =>
+      row.employeeId ?? employeeByUser.get(row.userId ?? '')?.id ?? row.userId ?? row.employeeId ?? '';
+
+    const shiftOf = new Map(shifts.map((row) => [`${keyOf(row)}|${row.businessDate}`, row]));
     const actualOf = new Map<string, number>();
     for (const row of sessions) {
       if (!isClosed(row)) continue;
-      const key = `${row.userId}|${row.businessDate}`;
+      const key = `${keyOf(row)}|${row.businessDate}`;
       actualOf.set(key, (actualOf.get(key) ?? 0) + minutesBetween(row.clockInAt, row.clockOutAt!));
     }
 
@@ -191,11 +209,11 @@ export class ShiftService {
         gapSegments
       };
     });
-    const buildRow = (userId: string, name: string): ShiftRow => {
+    const buildRow = (employeeId: string, userId: string | null, name: string, status: string): ShiftRow => {
       const cells = days.map((businessDate) => {
-        const shift = shiftOf.get(`${userId}|${businessDate}`) || null;
+        const shift = shiftOf.get(`${employeeId}|${businessDate}`) || null;
         const plannedMinutes = shift ? shift.endMin - shift.startMin : 0;
-        const actualMinutes = actualOf.get(`${userId}|${businessDate}`) ?? 0;
+        const actualMinutes = actualOf.get(`${employeeId}|${businessDate}`) ?? 0;
         return {
           businessDate,
           shift: shift ? this.mapShift(shift) : null,
@@ -205,22 +223,48 @@ export class ShiftService {
         };
       });
       return {
+        employeeId,
         userId,
         name,
+        status,
         cells,
         plannedMinutes: cells.reduce((sum, cell) => sum + cell.plannedMinutes, 0),
         actualMinutes: cells.reduce((sum, cell) => sum + cell.actualMinutes, 0)
       };
     };
 
-    const rows = people.map((person) => buildRow(person.id, person.name));
-    // 有班次但已不在门店员工列表里的人（调店、停用）：不排进来会让人以为班次丢了
-    const known = new Set(rows.map((row) => row.userId));
-    const orphans = [...new Set(shifts.map((row) => row.userId))].filter((userId) => !known.has(userId));
+    const rows = people.map((person) => buildRow(person.id, person.userId, employeeDisplayName(person), person.status));
+    const boundUserIds = new Set(people.map((person) => person.userId).filter((id): id is string => Boolean(id)));
+    for (const user of boundUsers) {
+      if (boundUserIds.has(user.id)) continue;
+      // 还没建员工档案的账号：按账号补一行，避免排班页无故少人
+      rows.push(buildRow(user.id, user.id, user.name, 'active'));
+    }
+
+    // 有班次但已不在门店员工列表里的人（调店、停用、离职）：不排进来会让人以为班次丢了
+    const known = new Set(rows.map((row) => row.employeeId));
+    const orphans = [...new Set([...shifts.map(keyOf), ...sessions.map(keyOf)])].filter(
+      (key) => key && !known.has(key)
+    );
     if (orphans.length) {
-      const users = await this.prisma.user.findMany({ where: { id: { in: orphans } } });
-      const nameOf = new Map(users.map((user) => [user.id, user.name]));
-      for (const userId of orphans) rows.push(buildRow(userId, nameOf.get(userId) || userId));
+      const employees = await this.prisma.employee.findMany({ where: { id: { in: orphans } } });
+      const employeeOf = new Map(employees.map((item) => [item.id, item]));
+      const missingUserIds = orphans.filter((key) => !employeeOf.has(key));
+      const users = missingUserIds.length
+        ? await this.prisma.user.findMany({ where: { id: { in: missingUserIds } } })
+        : [];
+      const userNameOf = new Map(users.map((user) => [user.id, user.name]));
+      for (const key of orphans) {
+        const employee = employeeOf.get(key);
+        rows.push(
+          buildRow(
+            key,
+            employee?.userId ?? (userNameOf.has(key) ? key : null),
+            employee ? employeeDisplayName(employee) : userNameOf.get(key) || key,
+            employee?.status ?? 'left'
+          )
+        );
+      }
     }
     rows.sort((a, b) => (a.name > b.name ? 1 : a.name < b.name ? -1 : 0));
 
@@ -248,13 +292,23 @@ export class ShiftService {
   /** 排一整天的一段班：同一人同一天同店只有一条，重复提交就是改。 */
   async save(
     staff: StaffContext,
-    input: { storeId: string; userId: string; businessDate: string; startMin: number; endMin: number; note?: string }
+    input: {
+      storeId: string;
+      employeeId?: string;
+      /** 兼容旧客户端：只传账号时按绑定关系找员工 */
+      userId?: string;
+      businessDate: string;
+      startMin: number;
+      endMin: number;
+      note?: string;
+    }
   ) {
     const storeId = String(input.storeId || '').trim();
+    const employeeId = String(input.employeeId || '').trim();
     const userId = String(input.userId || '').trim();
     const businessDate = String(input.businessDate || '').trim();
     if (!storeId) throw badRequest('请选择门店');
-    if (!userId) throw badRequest('请选择员工');
+    if (!employeeId && !userId) throw badRequest('请选择员工');
     if (!DATE_RE.test(businessDate)) throw badRequest('日期格式应为 YYYY-MM-DD');
 
     const today = shanghaiDate();
@@ -274,24 +328,36 @@ export class ShiftService {
     const store = await this.prisma.store.findUnique({ where: { id: storeId } });
     if (!store) throw notFound('门店不存在');
     assertStoreAccess(staff, storeId);
-    const person = await this.prisma.user.findUnique({
-      where: { id: userId },
-      include: { userStores: { where: { storeId } } }
-    });
-    if (!person) throw notFound('员工不存在');
+    const person = employeeId
+      ? await this.prisma.employee.findUnique({
+          where: { id: employeeId },
+          include: { stores: { where: { storeId } } }
+        })
+      : await this.prisma.employee.findUnique({
+          where: { userId },
+          include: { stores: { where: { storeId } } }
+        });
+    if (!person) throw notFound(employeeId ? '员工不存在' : '这个账号还没有绑定员工，请先在员工管理里绑定');
+    if (person.status !== 'active') {
+      throw badRequest(`${employeeDisplayName(person)} 当前不是在职状态（${person.status}），不能排班`);
+    }
     // 只允许给「在这家店有岗」的人排班：跨店排班看着能用，实际会让人去错店
-    if (!person.userStores.length) throw badRequest(`${person.name} 不属于 ${store.name}，请先调整门店归属`);
+    if (!person.stores.length) {
+      throw badRequest(`${employeeDisplayName(person)} 不属于 ${store.name}，请先调整门店归属`);
+    }
 
     const image = `${minuteText(startMin)}–${minuteText(endMin)}`;
     const previous = await this.prisma.plannedShift.findUnique({
-      where: { storeId_userId_businessDate: { storeId, userId, businessDate } }
+      where: { storeId_employeeId_businessDate: { storeId, employeeId: person.id, businessDate } }
     });
     const shift = await this.prisma.plannedShift.upsert({
-      where: { storeId_userId_businessDate: { storeId, userId, businessDate } },
+      where: { storeId_employeeId_businessDate: { storeId, employeeId: person.id, businessDate } },
       create: {
         id: newId('PS'),
         storeId,
-        userId,
+        // 同时写账号：旧报表/回滚路径仍能按 user_id 读
+        userId: person.userId,
+        employeeId: person.id,
         businessDate,
         startMin,
         endMin,
@@ -300,14 +366,14 @@ export class ShiftService {
         source: 'manual',
         createdBy: staff.id
       },
-      update: { startMin, endMin, note, source: 'manual', createdBy: staff.id }
+      update: { startMin, endMin, note, source: 'manual', createdBy: staff.id, userId: person.userId }
     });
 
     await logAction(this.prisma, {
       actorId: staff.id,
       actorName: staff.name,
       action: previous ? '修改班表' : '新增班表',
-      detail: `${store.name}｜${businessDate}｜${person.name}：${
+      detail: `${store.name}｜${businessDate}｜${employeeDisplayName(person)}：${
         previous ? `${minuteText(previous.startMin)}–${minuteText(previous.endMin)} → ` : ''
       }${image}${note ? `｜${note}` : ''}${previous?.source === 'auto' ? '（预排已定为最终版）' : ''}`,
       type: 'attendance',
@@ -318,29 +384,45 @@ export class ShiftService {
   }
 
   /** 清空某一天的班：按业务键删，前端不必先拿 id。 */
-  async remove(staff: StaffContext, input: { storeId: string; userId: string; businessDate: string }) {
+  async remove(
+    staff: StaffContext,
+    input: { storeId: string; employeeId?: string; userId?: string; businessDate: string }
+  ) {
     const businessDate = String(input.businessDate || '').trim();
     if (!DATE_RE.test(businessDate)) throw badRequest('日期格式应为 YYYY-MM-DD');
     const storeId = String(input.storeId || '').trim();
+    const employeeId = String(input.employeeId || '').trim();
     const userId = String(input.userId || '').trim();
-    if (!storeId || !userId) throw badRequest('请选择门店与员工');
+    if (!storeId || (!employeeId && !userId)) throw badRequest('请选择门店与员工');
     assertStoreAccess(staff, storeId);
 
-    const existing = await this.prisma.plannedShift.findUnique({
-      where: { storeId_userId_businessDate: { storeId, userId, businessDate } }
-    });
+    const person = employeeId
+      ? await this.prisma.employee.findUnique({ where: { id: employeeId } })
+      : await this.prisma.employee.findUnique({ where: { userId } });
+    // 还没建员工档案的历史账号只传了 userId：退回旧复合键，避免清不掉老数据
+    const existing = person
+      ? await this.prisma.plannedShift.findUnique({
+          where: { storeId_employeeId_businessDate: { storeId, employeeId: person.id, businessDate } }
+        })
+      : userId
+        ? await this.prisma.plannedShift.findUnique({
+            where: { storeId_userId_businessDate: { storeId, userId, businessDate } }
+          })
+        : null;
     if (!existing) throw notFound('这一天没有班次');
 
-    const [store, person] = await Promise.all([
-      this.prisma.store.findUnique({ where: { id: storeId } }),
-      this.prisma.user.findUnique({ where: { id: userId } })
-    ]);
+    const store = await this.prisma.store.findUnique({ where: { id: storeId } });
+    const name = person
+      ? employeeDisplayName(person)
+      : existing.userId
+        ? (await this.prisma.user.findUnique({ where: { id: existing.userId } }))?.name
+        : null;
     await this.prisma.plannedShift.delete({ where: { id: existing.id } });
     await logAction(this.prisma, {
       actorId: staff.id,
       actorName: staff.name,
       action: '清空班表',
-      detail: `${store?.name || storeId}｜${businessDate}｜${person?.name || userId}：${minuteText(
+      detail: `${store?.name || storeId}｜${businessDate}｜${name || employeeId || userId}：${minuteText(
         existing.startMin
       )}–${minuteText(existing.endMin)}`,
       type: 'attendance',
@@ -376,7 +458,7 @@ export class ShiftService {
 
     const config = await this.settings.planConfig(storeId);
     if (!config.people.length) {
-      throw badRequest(`${store.name} 还没有在岗员工，先到「账号管理」把人挂到这家店`);
+      throw badRequest(`${store.name} 还没有在职员工，先到「员工管理」把人挂到这家店`);
     }
     const hoursOf = hoursLookup(config.hoursRows);
 
@@ -394,9 +476,17 @@ export class ShiftService {
       }),
       this.prisma.plannedShift.findMany({
         where: { storeId, businessDate: { gte: addDays(from, -14), lt: from } },
-        select: { userId: true, businessDate: true }
+        select: { employeeId: true, userId: true, businessDate: true }
       })
     ]);
+
+    // 预排算法只认一个字符串键；这里统一成员工 id，历史只有 user_id 的行先换算出员工
+    const employeeByUser = await this.employeeByUserMap([
+      ...manualRows.map((row) => row.userId),
+      ...recentRows.map((row) => row.userId)
+    ]);
+    const keyOf = (row: { employeeId: string | null; userId: string | null }): string =>
+      row.employeeId ?? employeeByUser.get(row.userId ?? '')?.id ?? row.userId ?? '';
 
     let plan;
     try {
@@ -406,12 +496,12 @@ export class ShiftService {
         people: config.people,
         quotas: config.quotas,
         fixed: manualRows.map((row) => ({
-          userId: row.userId,
+          userId: keyOf(row),
           date: row.businessDate,
           startMin: row.startMin,
           endMin: row.endMin
         })),
-        recent: recentRows.map((row) => ({ userId: row.userId, date: row.businessDate }))
+        recent: recentRows.map((row) => ({ userId: keyOf(row), date: row.businessDate }))
       });
     } catch (error) {
       throw badRequest((error as Error).message);
@@ -448,6 +538,11 @@ export class ShiftService {
     };
 
     if (!input.dryRun) {
+      const assigned = await this.prisma.employee.findMany({
+        where: { id: { in: plan.assignments.map((row) => row.userId) } },
+        select: { id: true, userId: true }
+      });
+      const accountOf = new Map(assigned.map((row) => [row.id, row.userId]));
       await this.prisma.$transaction(async (tx) => {
         // 只清预排：manual 行一条都不碰
         await tx.plannedShift.deleteMany({
@@ -458,7 +553,8 @@ export class ShiftService {
             data: plan.assignments.map((row) => ({
               id: newId('PS'),
               storeId,
-              userId: row.userId,
+              employeeId: row.userId,
+              userId: accountOf.get(row.userId) ?? null,
               businessDate: row.date,
               startMin: row.startMin,
               endMin: row.endMin,
@@ -524,6 +620,21 @@ export class ShiftService {
       });
     }
     return { updated: result.count };
+  }
+
+  /** 历史行只有 user_id：按绑定关系换回员工，读侧才不至于把同一个人拆成两行。 */
+  private async employeeByUserMap(userIds: Array<string | null>) {
+    const ids = [...new Set(userIds.filter((id): id is string => Boolean(id)))];
+    if (!ids.length) return new Map<string, { id: string }>();
+    const employees = await this.prisma.employee.findMany({
+      where: { userId: { in: ids } },
+      select: { id: true, userId: true }
+    });
+    return new Map(
+      employees
+        .filter((row) => row.userId)
+        .map((row) => [row.userId as string, { id: row.id }])
+    );
   }
 
   private mapShift(row: PlannedShift) {

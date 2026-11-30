@@ -3,8 +3,9 @@ import { AttendanceService } from './attendance.service';
 import { shanghaiDate } from './attendance.time';
 
 const STORE = 'sh';
-const LAT = 31.176;
-const LNG = 121.459;
+// 与门店坐标（GCJ-02）一致：测试机门店已按 11-25 现场取点更新，旧坐标会一律判成范围外
+const LAT = 31.16678;
+const LNG = 121.461834;
 
 describe('在店时段与补签', () => {
   let h: Harness;

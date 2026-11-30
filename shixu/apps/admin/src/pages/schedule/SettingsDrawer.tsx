@@ -27,7 +27,7 @@ export function SettingsDrawer({
   const notify = useToast();
   const [data, setData] = useState<ScheduleSettings | null>(null);
   const [hours, setHours] = useState<BusinessHourRow[]>([]);
-  const [rules, setRules] = useState<Array<{ userId: string; restDaysPerWeek: number }>>([]);
+  const [rules, setRules] = useState<Array<{ employeeId: string; restDaysPerWeek: number }>>([]);
   const [error, setError] = useState<string | null>(null);
   const [savingHours, setSavingHours] = useState(false);
   const [savingRules, setSavingRules] = useState(false);
@@ -43,7 +43,7 @@ export function SettingsDrawer({
         if (!alive) return;
         setData(next);
         setHours(next.businessHours);
-        setRules(next.restRules.map((row) => ({ userId: row.userId, restDaysPerWeek: row.restDaysPerWeek })));
+        setRules(next.restRules.map((row) => ({ employeeId: row.employeeId, restDaysPerWeek: row.restDaysPerWeek })));
       })
       .catch((err) => alive && setError(err instanceof ApiError ? err.message : '读取规则失败，请稍后重试'));
     return () => {
@@ -78,9 +78,9 @@ export function SettingsDrawer({
       const result = await api.attendanceSaveRestRules({
         storeId: data.storeId,
         rules: rules.map((row) => ({
-          userId: row.userId,
+          employeeId: row.employeeId,
           restDaysPerWeek: row.restDaysPerWeek,
-          maxConsecutiveDays: data.restRules.find((item) => item.userId === row.userId)?.maxConsecutiveDays ?? 6
+          maxConsecutiveDays: data.restRules.find((item) => item.employeeId === row.employeeId)?.maxConsecutiveDays ?? 6
         }))
       });
       setData({ ...data, restRules: result.restRules, feasibility: result.feasibility });
@@ -182,20 +182,20 @@ export function SettingsDrawer({
 
           <h4 className="drawer-sub">每人每周休息</h4>
           {!rules.length ? (
-            <p className="muted small">这家店还没有在岗员工，先到「账号管理」分配门店。</p>
+            <p className="muted small">这家店还没有在岗员工，先到「员工管理」完成入职并分配门店。</p>
           ) : (
             <div className="rest-grid">
               {rules.map((row) => {
-                const person = data.restRules.find((item) => item.userId === row.userId);
+                const person = data.restRules.find((item) => item.employeeId === row.employeeId);
                 return (
-                  <div key={row.userId} className="rest-row">
-                    <span className="rest-name">{person?.name || row.userId}</span>
+                  <div key={row.employeeId} className="rest-row">
+                    <span className="rest-name">{person?.name || row.employeeId}</span>
                     <Segmented
                       value={String(row.restDaysPerWeek)}
                       onChange={(next) =>
                         setRules((current) =>
                           current.map((item) =>
-                            item.userId === row.userId ? { ...item, restDaysPerWeek: Number(next) } : item
+                            item.employeeId === row.employeeId ? { ...item, restDaysPerWeek: Number(next) } : item
                           )
                         )
                       }

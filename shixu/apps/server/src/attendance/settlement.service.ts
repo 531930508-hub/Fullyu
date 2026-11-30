@@ -25,6 +25,7 @@ import {
   shanghaiDate,
   shanghaiTimeText
 } from './attendance.time';
+import { employeeDisplayName } from '../employees/employees.util';
 
 /** 单价上限：¥100/分钟（¥6000/小时），超过必然是填错了单位（元/时 vs 分/分）。 */
 export const MAX_LABOR_RATE_CENTS = 10_000;
@@ -141,18 +142,43 @@ export class SettlementsService {
     });
 
     const groups = new Map<string, WorkSession[]>();
+    const userIds = [...new Set(sessions.map((row) => row.userId).filter((id): id is string => Boolean(id)))];
+    const boundEmployees = userIds.length
+      ? await this.prisma.employee.findMany({
+          where: { userId: { in: userIds } },
+          select: { id: true, userId: true }
+        })
+      : [];
+    const employeeByUser = new Map(boundEmployees.map((row) => [row.userId as string, row.id]));
+    const keyOf = (row: WorkSession): string =>
+      row.employeeId ?? employeeByUser.get(row.userId ?? '') ?? row.userId ?? '';
     for (const row of sessions) {
-      const key = `${row.storeId}|${row.userId}`;
+      const key = `${row.storeId}|${keyOf(row)}`;
       const list = groups.get(key) || [];
       list.push(row);
       groups.set(key, list);
     }
 
+    const employeeIds = [...new Set([...groups.keys()].map((key) => key.split('|')[1]))];
+    const employees = employeeIds.length
+      ? await this.prisma.employee.findMany({ where: { id: { in: employeeIds } } })
+      : [];
+    const employeeOf = new Map(employees.map((row) => [row.id, row]));
+    const legacyUserIds = employeeIds.filter((id) => !employeeOf.has(id));
+    const legacyUsers = legacyUserIds.length
+      ? await this.prisma.user.findMany({ where: { id: { in: legacyUserIds } }, select: { id: true, name: true } })
+      : [];
+    const legacyNameOf = new Map(legacyUsers.map((user) => [user.id, user.name]));
+
     let created = 0;
     let updated = 0;
     let skipped = 0;
     for (const [key, rows] of groups) {
-      const [storeId, userId] = key.split('|');
+      const [storeId, personKey] = key.split('|');
+      const employee = employeeOf.get(personKey);
+      const employeeName = employee ? employeeDisplayName(employee) : legacyNameOf.get(personKey) || personKey;
+      // 老数据以 userId 为键：即使账号档案已删，也保留原键，否则重算会对不上历史单据
+      const userId = employee ? employee.userId : personKey;
       const closed = rows.filter(isClosedWithOut);
       const minutes = closed.reduce((sum, row) => sum + minutesBetween(row.clockInAt, row.clockOutAt!), 0);
       const unclosedCount = rows.filter((row) =>
@@ -173,8 +199,17 @@ export class SettlementsService {
         minutes: minutesBetween(row.clockInAt, row.clockOutAt!)
       }));
 
-      const existing = await this.prisma.workSettlement.findUnique({
-        where: { storeId_userId_periodStart_periodEnd: { storeId, userId, periodStart: start, periodEnd: end } }
+      const existing = await this.prisma.workSettlement.findFirst({
+        where: {
+          storeId,
+          periodStart: start,
+          periodEnd: end,
+          status: { not: 'voided' },
+          OR: [
+            ...(employee ? [{ employeeId: employee.id }] : []),
+            ...(userId ? [{ userId }] : [])
+          ]
+        }
       });
       if (existing && existing.status !== 'draft') {
         skipped += 1;
@@ -185,6 +220,7 @@ export class SettlementsService {
         minutes,
         ratePerMinCents,
         baseAmountCents,
+        employeeName,
         unclosedCount,
         pendingApprovals,
         linesJson: JSON.stringify(lines)
@@ -201,6 +237,7 @@ export class SettlementsService {
           data: {
             id: newId('WS'),
             storeId,
+            employeeId: employee?.id ?? null,
             userId,
             periodStart: start,
             periodEnd: end,
@@ -248,7 +285,12 @@ export class SettlementsService {
       },
       orderBy: [{ storeId: 'asc' }, { amountCents: 'desc' }]
     });
-    const userIds = [...new Set(rows.map((row) => row.userId))];
+    const employeeIds = [...new Set(rows.map((row) => row.employeeId).filter((id): id is string => Boolean(id)))];
+    const employees = employeeIds.length
+      ? await this.prisma.employee.findMany({ where: { id: { in: employeeIds } } })
+      : [];
+    const employeeOf = new Map(employees.map((row) => [row.id, row]));
+    const userIds = [...new Set(rows.map((row) => row.userId).filter((id): id is string => Boolean(id)))];
     const users = userIds.length
       ? await this.prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, name: true } })
       : [];
@@ -256,12 +298,17 @@ export class SettlementsService {
 
     const mapped = rows.map((row) => {
       const billableMinutes = Math.floor(row.minutes / 60) * 60;
+      const employee = row.employeeId ? employeeOf.get(row.employeeId) : undefined;
       return {
         id: row.id,
         storeId: row.storeId,
         storeName: storeNameOf.get(row.storeId) || row.storeId,
+        employeeId: row.employeeId,
         userId: row.userId,
-        userName: nameOf.get(row.userId) || row.userId,
+        // 优先用出单时的名字快照：账号改名或员工离职不影响历史单据
+        userName:
+          row.employeeName ||
+          (employee ? employeeDisplayName(employee) : nameOf.get(row.userId ?? '') || row.userId || row.employeeId),
         month,
         periodStart: row.periodStart,
         periodEnd: row.periodEnd,
@@ -331,7 +378,12 @@ export class SettlementsService {
     if (amountCents < 0) throw badRequest('调整后金额不能为负');
 
     // 出单之后仍可能出现新的未闭合段/补签申请，入账前按当前数据再算一次，硬阻断不掉链子。
-    const blockers = await this.blockersOf(row.storeId, row.userId, row.periodStart, row.periodEnd);
+    const blockers = await this.blockersOf(
+      row.storeId,
+      { employeeId: row.employeeId, userId: row.userId },
+      row.periodStart,
+      row.periodEnd
+    );
     if (blockers.unclosedCount > 0) {
       throw conflict(
         `还有 ${blockers.unclosedCount} 段未闭合（含待补签），请先补离店或补正后再确认，本张结算单暂不能入账`
@@ -341,7 +393,13 @@ export class SettlementsService {
       throw conflict(`还有 ${blockers.pendingApprovals} 条补签申请在审批中，审批完成后再确认入账`);
     }
 
-    const user = await this.prisma.user.findUnique({ where: { id: row.userId }, select: { name: true } });
+    const user = row.userId
+      ? await this.prisma.user.findUnique({ where: { id: row.userId }, select: { name: true } })
+      : null;
+    const employee = row.employeeId
+      ? await this.prisma.employee.findUnique({ where: { id: row.employeeId } })
+      : null;
+    const workerName = row.employeeName || (employee ? employeeDisplayName(employee) : '') || user?.name || row.userId || '员工';
     const store = await this.prisma.store.findUnique({ where: { id: row.storeId }, select: { name: true } });
     const now = new Date();
 
@@ -359,7 +417,7 @@ export class SettlementsService {
                 category: 'labor',
                 amountCents,
                 at: row.periodEnd,
-                memo: `劳务结算 · ${user?.name || row.userId}（${formatMinutes(fresh.minutes)}，${
+                memo: `劳务结算 · ${workerName}（${formatMinutes(fresh.minutes)}，${
                   fresh.ratePerMinCents
                 } 分/分钟）`,
                 source: 'settlement',
@@ -390,7 +448,7 @@ export class SettlementsService {
         actorId: staff.id,
         actorName: staff.name,
         action: '确认劳务结算',
-        detail: `${store?.name || row.storeId} · ${user?.name || row.userId} · ${month}：基础 ${formatMoney(
+        detail: `${store?.name || row.storeId} · ${workerName} · ${month}：基础 ${formatMoney(
           fresh.baseAmountCents
         )}${adjustmentCents ? `，调整 ${formatMoney(adjustmentCents)}（${adjustmentNote}）` : ''}，入账 ${formatMoney(
           amountCents
@@ -410,9 +468,19 @@ export class SettlementsService {
   // ---------- 内部 ----------
 
   /** 结算周期内的阻断项：未闭合段数 + 审批中的补签数（按当前数据实时算）。 */
-  private async blockersOf(storeId: string, userId: string, start: string, end: string) {
+  private async blockersOf(
+    storeId: string,
+    who: { employeeId?: string | null; userId?: string | null },
+    start: string,
+    end: string
+  ) {
+    const or = [
+      ...(who.employeeId ? [{ employeeId: who.employeeId }] : []),
+      ...(who.userId ? [{ userId: who.userId }] : [])
+    ];
+    if (!or.length) return { unclosedCount: 0, pendingApprovals: 0 };
     const rows = await this.prisma.workSession.findMany({
-      where: { storeId, userId, businessDate: { gte: start, lte: end }, status: { not: 'voided' } },
+      where: { storeId, OR: or, businessDate: { gte: start, lte: end }, status: { not: 'voided' } },
       select: { status: true, pendingApprovalId: true }
     });
     return {

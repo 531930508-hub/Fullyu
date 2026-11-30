@@ -17,17 +17,17 @@ export function MonthGrid({
   data: ShiftMatrix;
   month: string;
   canEditDay: (day: string) => boolean;
-  onPick: (target: { userId: string; name: string; cell: ShiftCell }) => void;
+  onPick: (target: { employeeId: string; name: string; cell: ShiftCell }) => void;
 }) {
   const days = data.days;
   const statOf = new Map<string, DayStat>(data.dayStats.map((item) => [item.date, item]));
   const cellOf = new Map<string, ShiftCell>();
   for (const row of data.rows) {
-    for (const cell of row.cells) cellOf.set(`${row.userId}|${cell.businessDate}`, cell);
+    for (const cell of row.cells) cellOf.set(`${row.employeeId}|${cell.businessDate}`, cell);
   }
 
   const restCount = (row: ShiftRow) =>
-    days.filter((day) => !statOf.get(day)?.closed && !cellOf.get(`${row.userId}|${day}`)?.shift).length;
+    days.filter((day) => !statOf.get(day)?.closed && !cellOf.get(`${row.employeeId}|${day}`)?.shift).length;
 
   return (
     <div className="table-wrap">
@@ -94,13 +94,13 @@ export function MonthGrid({
         </thead>
         <tbody>
           {data.rows.map((row) => (
-            <tr key={row.userId}>
+            <tr key={row.employeeId}>
               <td className="shift-name">
                 <strong>{row.name}</strong>
               </td>
               <td className="num">{restCount(row)}</td>
               {days.map((day) => {
-                const cell = cellOf.get(`${row.userId}|${day}`);
+                const cell = cellOf.get(`${row.employeeId}|${day}`);
                 const stat = statOf.get(day);
                 if (!cell) {
                   return (
@@ -115,7 +115,7 @@ export function MonthGrid({
                       name={row.name}
                       cell={cell}
                       editable={canEditDay(day)}
-                      onPick={() => onPick({ userId: row.userId, name: row.name, cell })}
+                      onPick={() => onPick({ employeeId: row.employeeId, name: row.name, cell })}
                     />
                   </td>
                 );

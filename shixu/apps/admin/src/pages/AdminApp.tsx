@@ -61,6 +61,7 @@ import { MonthGrid } from './schedule/MonthGrid';
 import { GenerateDrawer } from './schedule/GenerateDrawer';
 import { SettingsDrawer } from './schedule/SettingsDrawer';
 import { CellTimeline } from './schedule/CellTimeline';
+import { EmployeesPage } from './EmployeesPage';
 import type {
   Approval,
   Banner,
@@ -113,6 +114,7 @@ type Section =
   | 'products'
   | 'mappings'
   | 'stores'
+  | 'employees'
   | 'staff'
   | 'roles'
   | 'logs';
@@ -133,6 +135,7 @@ const SECTION_TITLE: Record<Section, string> = {
   products: '商品目录',
   mappings: '原料映射',
   stores: '门店配置',
+  employees: '员工管理',
   staff: '账号管理',
   roles: '角色权限',
   logs: '操作记录'
@@ -155,6 +158,7 @@ const SECTION_PERM: Record<Section, string> = {
   products: 'product:view',
   mappings: 'mapping:view',
   stores: 'store:config',
+  employees: 'hr:view',
   staff: 'rbac:view',
   roles: 'rbac:view',
   logs: 'log:view'
@@ -176,6 +180,7 @@ const SECTION_ORDER: Section[] = [
   'products',
   'mappings',
   'stores',
+  'employees',
   'staff',
   'roles',
   'logs'
@@ -361,6 +366,7 @@ export function AdminApp() {
       {allowed && section === 'products' ? <ProductsPage /> : null}
       {allowed && section === 'mappings' ? <MappingsPage /> : null}
       {allowed && section === 'stores' ? <StoresPage /> : null}
+      {allowed && section === 'employees' ? <EmployeesPage /> : null}
       {allowed && section === 'staff' ? <StaffPage /> : null}
       {allowed && section === 'roles' ? <RolesPage /> : null}
       {allowed && section === 'logs' ? <LogsPage /> : null}
@@ -1748,7 +1754,7 @@ function SchedulePage() {
   const [generating, setGenerating] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [finalizing, setFinalizing] = useState(false);
-  const [editing, setEditing] = useState<{ userId: string; name: string; cell: ShiftCell } | null>(null);
+  const [editing, setEditing] = useState<{ employeeId: string; name: string; cell: ShiftCell } | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
@@ -1820,7 +1826,7 @@ function SchedulePage() {
       const cell = row.cells.find((item) => item.businessDate === date);
       const shift = cell?.shift ?? null;
       return {
-        userId: row.userId,
+        employeeId: row.employeeId,
         name: row.name,
         shift: shift ? { startMin: shift.startMin, endMin: shift.endMin } : null
       };
@@ -1834,9 +1840,9 @@ function SchedulePage() {
     );
   };
 
-  const openEditor = (userId: string, name: string, cell: ShiftCell) => {
+  const openEditor = (employeeId: string, name: string, cell: ShiftCell) => {
     setSaveError(null);
-    setEditing({ userId, name, cell });
+    setEditing({ employeeId, name, cell });
   };
 
   const saveShift = async (start: string, end: string, note: string) => {
@@ -1856,7 +1862,7 @@ function SchedulePage() {
     try {
       await api.attendanceSaveShift({
         storeId: data.storeId,
-        userId: editing.userId,
+        employeeId: editing.employeeId,
         businessDate: editing.cell.businessDate,
         startMin,
         endMin,
@@ -1886,7 +1892,7 @@ function SchedulePage() {
     try {
       await api.attendanceClearShift({
         storeId: data.storeId,
-        userId: editing.userId,
+        employeeId: editing.employeeId,
         businessDate: editing.cell.businessDate
       });
       setEditing(null);
@@ -1899,7 +1905,7 @@ function SchedulePage() {
     }
   };
 
-  const cellView = (name: string, userId: string, cell: ShiftCell) => {
+  const cellView = (name: string, employeeId: string, cell: ShiftCell) => {
     const editable = canEditDay(cell.businessDate);
     const reason = !canManage
       ? '当前账号只能查看班表'
@@ -1937,7 +1943,7 @@ function SchedulePage() {
             ? `${name} ${cell.businessDate} ${shiftText(cell.shift.startMin, cell.shift.endMin)}，点击修改`
             : `${name} ${cell.businessDate} 未排班，点击排班`
         }
-        onClick={() => openEditor(userId, name, cell)}
+        onClick={() => openEditor(employeeId, name, cell)}
       >
         {body}
       </button>
@@ -2089,14 +2095,14 @@ function SchedulePage() {
           <EmptyState
             icon="users"
             title="这家店还没有可排班的员工"
-            description="先到「账号管理」把员工挂到这家店，再回来排班。"
+            description="先到「员工管理」完成入职并分配门店，再回来排班。"
           />
         ) : view === 'month' ? (
           <MonthGrid
             data={data}
             month={month}
             canEditDay={canEditDay}
-            onPick={({ userId, name, cell }) => openEditor(userId, name, cell)}
+            onPick={({ employeeId, name, cell }) => openEditor(employeeId, name, cell)}
           />
         ) : (
           <div className="table-wrap">
@@ -2118,7 +2124,7 @@ function SchedulePage() {
               </thead>
               <tbody>
                 {data.rows.map((row) => (
-                  <tr key={row.userId}>
+                  <tr key={row.employeeId}>
                     <td className="shift-name">
                       <strong>{row.name}</strong>
                       <small className="sub-cell">
@@ -2127,7 +2133,7 @@ function SchedulePage() {
                     </td>
                     {row.cells.map((cell) => (
                       <td key={cell.businessDate} className={cell.businessDate === data.today ? 'is-today' : ''}>
-                        {cellView(row.name, row.userId, cell)}
+                        {cellView(row.name, row.employeeId, cell)}
                       </td>
                     ))}
                     <td className="num">{row.plannedMinutes ? durationText(row.plannedMinutes) : '—'}</td>
@@ -2197,7 +2203,7 @@ function ShiftEditor({
 }: {
   open: boolean;
   storeName: string;
-  editing: { userId: string; name: string; cell: ShiftCell } | null;
+  editing: { employeeId: string; name: string; cell: ShiftCell } | null;
   saving: boolean;
   error: string | null;
   onClose: () => void;
@@ -2602,7 +2608,7 @@ function AttendanceReportPage() {
   const active = data.rows.filter(
     (row) => row.plannedMinutes > 0 || row.actualMinutes > 0 || row.unresolvedCount > 0
   );
-  const picked = active.find((row) => row.userId === personId) ?? null;
+  const picked = active.find((row) => row.employeeId === personId) ?? null;
   const detail = (picked ? [picked] : active)
     .flatMap((row) =>
       row.days
@@ -2744,7 +2750,7 @@ function AttendanceReportPage() {
                 {active.map((row) => {
                   const rowDiff = row.actualMinutes - row.plannedMinutes;
                   return (
-                    <tr key={row.userId}>
+                    <tr key={row.employeeId}>
                       <td>
                         {row.name}
                         {!row.plannedMinutes ? <span className="tiny muted"> · 未排班</span> : null}
@@ -2772,9 +2778,9 @@ function AttendanceReportPage() {
                         <button
                           type="button"
                           className="btn btn-sm btn-ghost"
-                          onClick={() => setPersonId(picked?.userId === row.userId ? '' : row.userId)}
+                          onClick={() => setPersonId(picked?.employeeId === row.employeeId ? '' : row.employeeId)}
                         >
-                          {picked?.userId === row.userId ? '收起明细' : '看明细'}
+                          {picked?.employeeId === row.employeeId ? '收起明细' : '看明细'}
                         </button>
                       </td>
                     </tr>
@@ -2794,7 +2800,7 @@ function AttendanceReportPage() {
             <select value={personId} onChange={(event) => setPersonId(event.target.value)} aria-label="员工">
               <option value="">全部员工</option>
               {active.map((row) => (
-                <option key={row.userId} value={row.userId}>
+                <option key={row.employeeId} value={row.employeeId}>
                   {row.name}
                 </option>
               ))}
@@ -2830,7 +2836,7 @@ function AttendanceReportPage() {
                 {detail.map(({ row, day }) => {
                   const target = REPORT_TARGET[day.state] ?? { label: day.state, tone: 'neutral' as const };
                   return (
-                    <tr key={`${row.userId}|${day.businessDate}`}>
+                    <tr key={`${row.employeeId}|${day.businessDate}`}>
                       <td>
                         {day.businessDate}
                         <span className="tiny muted"> {weekdayText(day.businessDate)}</span>

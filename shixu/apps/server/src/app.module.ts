@@ -5,7 +5,10 @@ import { AuthModule } from './auth/auth.module';
 import { HardwareModule } from './hardware/hardware.module';
 import { PrismaModule } from './common/prisma.module';
 import { ApiModule } from './api/api.module';
-import { jwtSecret } from './config/config';
+import { employeePiiSecret, jwtSecret } from './config/config';
+
+// 生产环境缺主密钥就不许启动：员工证件/银行卡不能以无密钥状态写入。
+employeePiiSecret();
 
 @Module({
   imports: [

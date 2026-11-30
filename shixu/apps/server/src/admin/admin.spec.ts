@@ -13,12 +13,14 @@ describe('账号、角色、门店配置与操作记录', () => {
     await h.close();
   });
 
-  it('权限目录包含 38 个权限点，内置角色齐全', async () => {
+  it('权限目录包含 41 个权限点，内置角色齐全', async () => {
     const permissions = await h.api('get', '/admin/permissions', superToken);
     expect(permissions.status).toBe(200);
-    expect(permissions.body.codes).toHaveLength(38);
+    expect(permissions.body.codes).toHaveLength(41);
     expect(permissions.body.codes).toContain('pos:use');
     expect(permissions.body.codes).toContain('attendance:clock');
+    expect(permissions.body.codes).toContain('hr:view');
+    expect(permissions.body.codes).toContain('hr:sensitive');
     expect(permissions.body.modules.length).toBeGreaterThanOrEqual(10);
 
     const roles = await h.api('get', '/admin/roles', superToken);
