@@ -184,3 +184,15 @@
 **2026-11-30 事故与纠正：时叙生产后台 admin dist 被 18:32「桌签防呆」发布整包覆盖回 13:00 旧版（`74aa69e`），员工管理等 4 项已上功能从生产消失；19:39 已从 `origin/main` `43c0c16` 干净重打恢复。**
 
 原因/事实：`f878e3c` 发布记录写明「从 main `74aa69e` 干净重打、未夹带 main 上之后合入的其他功能」——静态 SPA 整包替换 dist 无法只发单个功能，等于把 16:10/16:40/17:45 已上生产的员工管理/入职邀请（`67b5679`）、灵活用工文案（`366b91c`）、帮点单两栏滚动修复（`dec9f4b`）、合作者资料编辑（`d749ce7`）一并回退。证据：生产旧包 `index-CF1Bd8HH.js` 全文无「合作者管理 / onboard / hr:view / 编辑资料 / ops-main-pos」；后端 `/api/onboard` 410、`/api/admin/employees` 401 一直正常，测试环境同功能正常。纠正：从 `origin/main` `43c0c16` 构建（`tsc --noEmit && vite build`，产物 `index-D3cf3zRm.js` / `index-CXamBmXS.css`，与 17:43 已验收产物同哈希），备份 `/root/backups/shixu-admin-dist-20261130-193937-pre-restore.tar.gz` 后覆盖 `/opt/teahour/app/apps/admin/dist`，保留独立验证文件 `tSw8RyOofT.txt` 与 `img/`；探针：新 bundle 功能标记齐全、`/onboard/:token` 加载新包、`/api` health 200 / onboard 410 / employees 401。教训：禁止为「只发一个功能」从旧 commit 重打整包覆盖线上 dist；发布产物必须来自 `origin/main` 最新 commit，发布后按功能清单探针（菜单/入口/近期修复标记），不能只验本次改动。另：本地 `main` 与 `origin/main` 已分叉（缺 `d749ce7`/`bae0f40`/`f878e3c`/`730903a`/`43c0c16`，多一条重复的补签修复 `d523590`），下次发布前先 `merge --no-ff origin/main`。回滚：解包上述备份 tar 覆盖 dist。
+
+---
+
+**2026-11-30 决定：时叙 20 款茶（醒/松/庆/眠 × 馥愈花园/柚子汽水/天竺之愈/奇愈森林/雾岭月白）的描述与标签按成分表重写，中英同步，生产 RDS `teahour` 与测试库 `teahour_test` 已更新。**
+
+原因：旧文案的香气意象（如醒·馥愈花园写"白花/蜂蜜/佛手"）与实际成分（祁红×玫瑰×粉红胡椒）不符；用户定稿去掉款名前缀、不写 GABA（成分格未列，避免无依据表述）。仅改 `desc_zh/desc_en/tag_zh/tag_en`，名称、价格、状态不动；9 款 archived 一并更新但仍不显示。回滚：121.40 `/root/backups/sql-20261130-tea-copy-v2/rollback.sql`（20 条 UPDATE），快照同目录 `products-before-20261130.sql`；测试库快照 8.133 `/root/teahour-products-before-20261130.sql`。
+
+---
+
+**2026-11-30 决定/复盘：时叙 admin「下划没反应」两处根因已修（commit `91d55f9`），测试与生产已发布。**
+
+事实：① 侧栏 `.sidebar-nav` 自 11-10 菜单增至 21 项后带 `overscroll-behavior: contain`，滚轮/触摸滚到菜单尽头即被截断、不带动页面（headless Chromium 复现：菜单滚到底后页面 scrollY 仍 0；去掉 contain 后同手势页面滚 2287px）。② Modal/Drawer/窄屏侧栏各自「存旧值→置 hidden→恢复旧值」，多浮层非后进先出关闭时互相覆盖，`body{overflow:hidden}` 残留 → 整页滚不动。修复：新增 `src/lib/scrollLock.ts` 引用计数锁（任意顺序关闭、最后一个才恢复）+ Esc 只关最上层；侧栏去掉 contain，POS 两栏的 contain 保留。验证：单测 63/63（含新增 3 条）、`tsc --noEmit`、`vite build` 产物 `index-BRgXZ7ur.js` / `index-CJpok7NR.css`。发布：测试 8.133 `/opt/teahour-test/app/apps/admin/dist`、生产 121.40 `/opt/teahour/app/apps/admin/dist`；覆盖前备份 `test-shixu-admin-dist-20261130-2006.tar.gz` 与 `shixu-admin-dist-20261130-2006-pre-91d55f9.tar.gz`，不加 `--delete`，`tSw8RyOofT.txt`/`img/` 保留；tag `test-shixu-20261130-2006` / `prod-shixu-20261130-2006`。探针：两环境首页均指向新 bundle，JS/CSS sha256 与本地构建一致（`1c4b5d27…` / `53292ef4…`），CSS 中 overscroll-behavior 由 3 处降为 2 处（仅 POS），`/api/health` 200，`/staff`、`/login` 深链 200。回滚：解对应备份 tar 覆盖 dist 即可（纯静态包，无需重启）。
