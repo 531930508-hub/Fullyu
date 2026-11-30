@@ -166,3 +166,9 @@
 **2026-11-30 决定：轻疗小程序分享卡统一落首页，旧邀请落地页保留「回到首页」出口；已上传开发版 `1.0.24`，未设体验版（commit `55072d6`）。**
 
 原因：好友点开邀请/订单/预约分享卡会落到没有底部导航、没有返回的邀请页，旧卡无法退出；推荐有礼邀请卡落登录页后，已登录用户点「暂不登录」也因页面栈只有一页退不出去。现在邀请、订单、预约三类分享卡一律落 `/pages/index/index`，推荐有礼的邀请码经本地暂存（`pendingInvitationCode`）到真正登录时再提交，登录成功即清除；旧卡仍会打开 `appointment-share` / `get-share`，两页底部补「回到首页」；登录页无上一页时回首页。礼品卡分享保持落领取页。产物 1,207,520 B，发布门禁通过（release=生产 / trial·develop=测试）；真机右上角菜单分享此前未生效是因为 11-24 的分享修复包一直未切体验版。回滚：体验版切回上一开发版，代码回退本提交即可。
+
+---
+
+**2026-11-30 事故与纠正：时叙生产后台 admin dist 被 18:32「桌签防呆」发布整包覆盖回 13:00 旧版（`74aa69e`），员工管理等 4 项已上功能从生产消失；19:39 已从 `origin/main` `43c0c16` 干净重打恢复。**
+
+原因/事实：`f878e3c` 发布记录写明「从 main `74aa69e` 干净重打、未夹带 main 上之后合入的其他功能」——静态 SPA 整包替换 dist 无法只发单个功能，等于把 16:10/16:40/17:45 已上生产的员工管理/入职邀请（`67b5679`）、灵活用工文案（`366b91c`）、帮点单两栏滚动修复（`dec9f4b`）、合作者资料编辑（`d749ce7`）一并回退。证据：生产旧包 `index-CF1Bd8HH.js` 全文无「合作者管理 / onboard / hr:view / 编辑资料 / ops-main-pos」；后端 `/api/onboard` 410、`/api/admin/employees` 401 一直正常，测试环境同功能正常。纠正：从 `origin/main` `43c0c16` 构建（`tsc --noEmit && vite build`，产物 `index-D3cf3zRm.js` / `index-CXamBmXS.css`，与 17:43 已验收产物同哈希），备份 `/root/backups/shixu-admin-dist-20261130-193937-pre-restore.tar.gz` 后覆盖 `/opt/teahour/app/apps/admin/dist`，保留独立验证文件 `tSw8RyOofT.txt` 与 `img/`；探针：新 bundle 功能标记齐全、`/onboard/:token` 加载新包、`/api` health 200 / onboard 410 / employees 401。教训：禁止为「只发一个功能」从旧 commit 重打整包覆盖线上 dist；发布产物必须来自 `origin/main` 最新 commit，发布后按功能清单探针（菜单/入口/近期修复标记），不能只验本次改动。另：本地 `main` 与 `origin/main` 已分叉（缺 `d749ce7`/`bae0f40`/`f878e3c`/`730903a`/`43c0c16`，多一条重复的补签修复 `d523590`），下次发布前先 `merge --no-ff origin/main`。回滚：解包上述备份 tar 覆盖 dist。
