@@ -5957,6 +5957,8 @@ function StoreCard({
   const [seatInput, setSeatInput] = useState('');
   const [seatTag, setSeatTag] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // 桌签二维码按位置名生成：未保存就导出会与线上门店配置不一致，必须先落库。
+  const seatsDirty = JSON.stringify(positions) !== JSON.stringify(store.positions);
 
   const addSeat = () => {
     const next = seatInput.trim();
@@ -6027,7 +6029,14 @@ function StoreCard({
       };
     });
 
+  const ensureSeatsSaved = () => {
+    if (!seatsDirty) return true;
+    notify('取餐位置有未保存的改动，请先点「保存门店配置」，再导出桌签', 'danger');
+    return false;
+  };
+
   const printTags = (seats: string[]) => {
+    if (!ensureSeatsSaved()) return;
     try {
       printSeatTags(store.name, seatTags(seats));
     } catch (err) {
@@ -6036,6 +6045,7 @@ function StoreCard({
   };
 
   const downloadTags = (seats: string[]) => {
+    if (!ensureSeatsSaved()) return;
     try {
       downloadSeatTagsPng(store.name, seatTags(seats));
       notify(`已下载 ${seats.length} 张桌签 PNG，可直接交给打印店`, 'ok');
@@ -6045,6 +6055,7 @@ function StoreCard({
   };
 
   const downloadTag = (seat: string) => {
+    if (!ensureSeatsSaved()) return;
     try {
       downloadSeatTagPng(store.name, seatTags([seat])[0]);
       notify(`已下载「${seat}」桌签 PNG`, 'ok');
@@ -6226,12 +6237,17 @@ function StoreCard({
         </div>
       ) : null}
       <div className="row-gap" style={{ marginTop: 8 }}>
-        <button type="button" className="btn btn-sm btn-ghost" disabled={!positions.length} onClick={() => printTags(positions)}>
+        <button type="button" className="btn btn-sm btn-ghost" disabled={!positions.length || seatsDirty} onClick={() => printTags(positions)}>
           打印 / 导出全部桌签（可另存 PDF）
         </button>
-        <button type="button" className="btn btn-sm btn-ghost" disabled={!positions.length} onClick={() => downloadTags(positions)}>
+        <button type="button" className="btn btn-sm btn-ghost" disabled={!positions.length || seatsDirty} onClick={() => downloadTags(positions)}>
           下载全部桌签 PNG
         </button>
+        {seatsDirty ? (
+          <span className="faint tiny" style={{ color: '#b45309' }}>
+            位置有未保存的改动，先点「保存门店配置」再导出，否则桌签会和线上不一致
+          </span>
+        ) : null}
       </div>
 
       {editable ? (
