@@ -7,7 +7,7 @@ const ts = require('typescript')
 const vue = require('vue')
 const { parse, compileScript, compileTemplate } = require('vue/compiler-sfc')
 const read = page => fs.readFileSync(path.join(__dirname, 'src/pages', page, 'index.vue'), 'utf8')
-const names = ['course', 'loading', 'loadError', 'canBook', 'loadDetail', 'handleBook', 'confirmBook', 'closeBooking', 'bookingVisible', 'currentQuote', 'slotDiscount', 'busy', 'pendingOrderId', 'handleWaitlist', 'confirmWaitlist', 'waitlistQuote', 'waitlistVisible', 'toYuan', 'syllabus', 'formatRefundTime', 'trainer', 'loadTrainer', 'reviewsError', 'load', 'stats', 'todaySchedule']
+const names = ['course', 'loading', 'loadError', 'canBook', 'loadDetail', 'handleBook', 'confirmBook', 'closeBooking', 'bookingVisible', 'currentQuote', 'slotDiscount', 'busy', 'pendingOrderId', 'refundAgreed', 'handleWaitlist', 'confirmWaitlist', 'waitlistQuote', 'waitlistVisible', 'toYuan', 'syllabus', 'formatRefundTime', 'trainer', 'loadTrainer', 'reviewsError', 'load', 'stats', 'todaySchedule']
 function mount(page = 'course-detail', overrides = {}) {
   const calls = { quote: 0, enroll: 0, pay: 0, waitQuote: 0, join: 0, workspace: 0, modals: [], tabs: [] }
   const course = { id: 'c1', title: '真实课程', status: 'PUBLISHED', startDate: '2099-12-20', startTime: '19:00', endTime: '20:00', currentEnrolled: 2, maxCapacity: 10, originalPrice: '16000', priceTiers: [], waitlistEnabled: true, trainer: { id: 't1', displayName: '真实导师' } }
@@ -18,6 +18,8 @@ function mount(page = 'course-detail', overrides = {}) {
     quoteEnroll: async () => { calls.quote++; return quote },
     enrollCourse: async () => { calls.enroll++; return { orderId: 'o1', actualPaid: 8850, expireInSeconds: 600 } },
     payOrder: async () => { calls.pay++ },
+    requestSubscribeMessage: async () => {},
+    isOrderPaid: async () => false,
     quoteWaitlist: async () => { calls.waitQuote++; return { courseId: 'c1', lockedPrice: 12345, seatType: 'MEMBER', position: 7, memberSeatsLeft: 0 } },
     joinWaitlist: async () => { calls.join++; return { orderId: 'w1', lockedPrice: 12345 } },
     getActiveCard: async () => null,
@@ -32,7 +34,7 @@ function mount(page = 'course-detail', overrides = {}) {
     exports: {}, console, setTimeout, clearTimeout,
     getCurrentPages: () => [],
     uni: { showModal: o => calls.modals.push(o), showToast() {}, switchTab: o => calls.tabs.push(o.url), navigateBack() {}, navigateTo() {}, previewImage() {}, pageScrollTo() {} },
-    require: id => id === 'vue' ? vue : id.includes('uni-app') ? { onLoad() {}, onShow() {} } : id.includes('stores/user') ? { useUserStore: () => store } : id.includes('locale') ? { t: key => key, tr: zh => zh, isEnglish: () => false } : id.includes('utils/capsule') ? { readCapsuleLayout: () => ({ statusBarHeight: 0, headerTop: 16, capsuleRight: 0, navBarHeight: 44, hasCapsule: false }) } : id.includes('utils/share') ? { brandShareMessage: title => ({ title }), registerShareHandler: () => {} } : id.endsWith('.vue') ? {} : api,
+    require: id => id === 'vue' ? vue : id.includes('uni-app') ? new Proxy({}, { get: () => () => {} }) : id.includes('stores/user') ? { useUserStore: () => store } : id.includes('locale') ? { t: key => key, tr: zh => zh, isEnglish: () => false } : id.includes('utils/capsule') ? { readCapsuleLayout: () => ({ statusBarHeight: 0, headerTop: 16, capsuleRight: 0, navBarHeight: 44, hasCapsule: false }) } : id.includes('utils/share') ? { brandShareMessage: title => ({ title }), brandShareTimeline: title => ({ title }), registerShareHandler: () => {} } : id.endsWith('.vue') ? {} : api,
   }
   const state = vm.runInNewContext(js + '\n;({' + names.map(n => `${n}:typeof ${n} === 'undefined' ? undefined : ${n}`).join(',') + '})', ctx)
   return { state, calls, course, quote, store }
@@ -89,7 +91,7 @@ test('确认弹层只展示真实询价，并发点击只询价一次，取消�
 
 test('确认报名防重复并保留 quote→enroll→pay 流程', async () => {
   const { state: s, calls } = mount()
-  await s.loadDetail('c1'); await s.handleBook()
+  await s.loadDetail('c1'); await s.handleBook(); s.refundAgreed.value = true
   assert.equal(typeof s.confirmBook, 'function')
   await Promise.all([s.confirmBook(), s.confirmBook()])
   assert.deepEqual([calls.quote, calls.enroll, calls.pay], [1, 1, 1])
@@ -98,7 +100,7 @@ test('确认报名防重复并保留 quote→enroll→pay 流程', async () => {
 
 test('创建订单失败不误报支付失败', async () => {
   const { state: s, calls } = mount('course-detail', { enrollCourse: async () => { throw new Error('create failed') } })
-  await s.loadDetail('c1'); await s.handleBook()
+  await s.loadDetail('c1'); await s.handleBook(); s.refundAgreed.value = true
   assert.equal(typeof s.confirmBook, 'function')
   await s.confirmBook()
   assert.equal(calls.pay, 0)
@@ -108,7 +110,7 @@ test('创建订单失败不误报支付失败', async () => {
 
 test('支付失败保留订单，引导我的预约且不再重复下单', async () => {
   const { state: s, calls } = mount('course-detail', { payOrder: async () => { throw new Error('cancelled') } })
-  await s.loadDetail('c1'); await s.handleBook()
+  await s.loadDetail('c1'); await s.handleBook(); s.refundAgreed.value = true
   assert.equal(typeof s.confirmBook, 'function')
   await s.confirmBook()
   assert.equal(s.pendingOrderId.value, 'o1')
@@ -121,7 +123,7 @@ test('支付失败保留订单，引导我的预约且不再重复下单', async
 
 test('下单金额变动不静默支付新金额，转我的预约核对', async () => {
   const { state: s, calls } = mount('course-detail', { enrollCourse: async () => ({ orderId: 'o2', actualPaid: 9999 }) })
-  await s.loadDetail('c1'); await s.handleBook()
+  await s.loadDetail('c1'); await s.handleBook(); s.refundAgreed.value = true
   assert.equal(typeof s.confirmBook, 'function')
   await s.confirmBook()
   assert.equal(calls.pay, 0)
@@ -144,6 +146,7 @@ test('候补询价使用真实金额与席位，不假定排名；重复确认�
   assert.equal(s.waitlistQuote.value.position, 7)
   assert.equal(s.waitlistQuote.value.memberSeatsLeft, 0)
   assert.equal(s.toYuan(s.waitlistQuote.value.lockedPrice), '123.45')
+  s.refundAgreed.value = true
   await Promise.all([s.confirmWaitlist(), s.confirmWaitlist()])
   assert.equal(calls.join, 1)
   assert.equal(calls.pay, 1)
@@ -152,7 +155,7 @@ test('候补询价使用真实金额与席位，不假定排名；重复确认�
 test('候补支付失败同样转我的预约', async () => {
   const { state: s, calls, course } = mount('course-detail', { payOrder: async () => { throw new Error('cancelled') } })
   course.currentEnrolled = 10
-  await s.loadDetail('c1'); await s.handleWaitlist(); await s.confirmWaitlist()
+  await s.loadDetail('c1'); await s.handleWaitlist(); s.refundAgreed.value = true; await s.confirmWaitlist()
   assert.match(calls.modals[0].content, /我的预约/)
 })
 
