@@ -8,7 +8,7 @@ export const PERMISSION_MODULES = [
   { key: 'approval', name: '审批' },
   { key: 'coupon', name: '会员与券' },
   { key: 'attendance', name: '在店与工时' },
-  { key: 'hr', name: '员工与入职' },
+  { key: 'hr', name: '灵活用工' },
   { key: 'rbac', name: '账号与权限' },
   { key: 'log', name: '操作记录' }
 ] as const;
@@ -50,8 +50,8 @@ export const PERMISSIONS = [
   { code: 'attendance:manage', name: '维护计划班次', module: 'attendance', level: 'ACTION' },
   { code: 'attendance:approve', name: '审批补签与直接补正（敏感）', module: 'attendance', level: 'ACTION' },
   { code: 'attendance:settle', name: '劳务结算出账与入账（敏感）', module: 'attendance', level: 'ACTION' },
-  { code: 'hr:view', name: '员工名册与入职', module: 'hr', level: 'MENU' },
-  { code: 'hr:edit', name: '邀请入职与员工维护', module: 'hr', level: 'ACTION' },
+  { code: 'hr:view', name: '合作者名册与合作登记', module: 'hr', level: 'MENU' },
+  { code: 'hr:edit', name: '邀请合作与资料维护', module: 'hr', level: 'ACTION' },
   { code: 'hr:sensitive', name: '查看证件与银行卡（敏感）', module: 'hr', level: 'FIELD' },
   { code: 'rbac:view', name: '权限管理', module: 'rbac', level: 'MENU' },
   { code: 'rbac:edit', name: '维护账号与角色', module: 'rbac', level: 'ACTION' },

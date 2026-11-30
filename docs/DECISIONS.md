@@ -142,3 +142,9 @@
 **2026-11-30 决定：时叙员工管理已上测试与生产（commit `26340d2`，tag `prod-shixu-20261130-1610`），DDL 均手工执行，生产 PII 密钥已生成并归档。**
 
 原因/事实：① 测试 `test-teahour.fullyu.cn`（8.133，库 `teahour_test`）先备份（`/root/backups/shixu-test-db-20261130-155531.sql.gz` 等），再执行 `20261130120000_employee_management/migration.sql`（MySQL 方言，禁止走 prisma migrate），回填 3 名员工、13 条班次；实测新入职提交 201、身份证/银行卡落库为密文、证件照入 `private-uploads`，冒烟数据已删除。② 生产 `teahour.fullyu.cn`（121.40，RDS `teahour`）备份 38 表（`shixu-prod-db-20261130-160811.sql.gz`，RDS 账号无 RELOAD，dump 需 `--skip-lock-tables --no-tablespaces`），env 备份 `shixu-prod-api-env-20261130-160729.bak`；写入 `EMPLOYEE_PII_KEY`（32 字节 base64）并归档 `~/.fullyu-secrets/shixu-employee-pii-key-prod-20261130.txt`；DDL 回填 4 名员工、62 条班次。③ 两台都需同步新 `schema.prisma` 后跑 `prisma generate`，否则运行时没有 employee 模型；`prisma generate` 以 root 跑会把 query engine 留成 `751 root:root`，`teahour` 用户 dlopen 报 Permission denied（生产首启崩过），需 `chown teahour` + `chmod 755`。④ 测试环境（NODE_ENV=staging）继续用内置开发 PII 密钥；若日后给测试配正式 key，旧的测试密文会解不开。回滚只回 dist + schema.prisma 并重启即可——本次 DDL 全部是新增表/可空列，旧代码不受影响。
+
+---
+
+**2026-11-30 决定：时叙员工模块面向用户的文案统一改「灵活用工」口径，内部标识不动。**
+
+映射：员工→合作者；入职→合作登记/合作邀请；在职→合作中；暂挂→暂停合作；离职→已结束合作；工资→服务费；入职日期→加入日期。覆盖后台菜单/页面/统计/CSV 表头、H5 合作登记页、服务端提示、操作记录 action 与共享权限名称（模块「灵活用工」，权限「合作者名册与合作登记 / 邀请合作与资料维护」）。不改：`employees` 表、`Employee*` 类型、`EMPLOYEE_PII_KEY`、接口路径、测试用例名；`expense.ts` 中 `['人力','人工','工资','薪酬','员工',…]` 别名保留，仅用于旧数据归类，不出现在界面。原因：伙伴均为灵活用工，雇佣类词汇有合规风险。

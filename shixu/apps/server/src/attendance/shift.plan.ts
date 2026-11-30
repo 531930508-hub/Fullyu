@@ -293,7 +293,7 @@ export function planMonth(input: PlanInput): PlanOutput {
       endMin: segment.endMin,
       reason:
         input.people.length === 0
-          ? '这家店还没有在岗员工'
+          ? '这家店还没有可排班的合作者'
           : input.people.length === 1
             ? '店里只有 1 人，一天两段无法都由同一人承担'
             : '当天已经人人有班，仍缺这一段'

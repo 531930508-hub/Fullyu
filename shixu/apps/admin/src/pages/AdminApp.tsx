@@ -135,7 +135,7 @@ const SECTION_TITLE: Record<Section, string> = {
   products: '商品目录',
   mappings: '原料映射',
   stores: '门店配置',
-  employees: '员工管理',
+  employees: '合作者管理',
   staff: '账号管理',
   roles: '角色权限',
   logs: '操作记录'
@@ -1739,7 +1739,7 @@ function RefundRulePanel() {
  * 排班表：人 × 天的一格一段，点格子改。
  *
  * 故意不做「模板/批量复制」：门店一周只有几十格，逐格改反而不会错；
- * 班表也不参与打卡校验，它只在看板上提示计划 vs 实际，工资仍按实际工时结算。
+ * 班表也不参与打卡校验，它只在看板上提示计划 vs 实际，服务费仍按实际工时结算。
  */
 function SchedulePage() {
   const { can } = useStaffAuth();
@@ -1955,7 +1955,7 @@ function SchedulePage() {
       <PageHead
         eyebrow="品牌总部 · 门店"
         title="排班表"
-        description="按门店排「几点该来」。周一起算；可以让系统按营业时间和休息规则整月预排，再手改个别格子。班表只作计划 vs 实际的对照，不拦打卡、不参与工资计算。"
+        description="按门店排「几点该来」。周一起算；可以让系统按营业时间和休息规则整月预排，再手改个别格子。班表只作计划 vs 实际的对照，不拦打卡、不参与服务费计算。"
         actions={
           <div className="row-gap">
             <select
@@ -2094,8 +2094,8 @@ function SchedulePage() {
         {!data.rows.length ? (
           <EmptyState
             icon="users"
-            title="这家店还没有可排班的员工"
-            description="先到「员工管理」完成入职并分配门店，再回来排班。"
+            title="这家店还没有可排班的合作者"
+            description="先到「合作者管理」完成合作登记并分配门店，再回来排班。"
           />
         ) : view === 'month' ? (
           <MonthGrid
@@ -2109,7 +2109,7 @@ function SchedulePage() {
             <table className="tbl shift-grid">
               <thead>
                 <tr>
-                  <th className="shift-name">员工</th>
+                  <th className="shift-name">合作者</th>
                   {data.days.map((day) => (
                     <th key={day} className={`shift-day ${day === data.today ? 'is-today' : ''}`}>
                       <span>{weekdayText(day)}</span>
@@ -2150,7 +2150,7 @@ function SchedulePage() {
         <span>
           班表是「计划」，只用来对照：迟到、早走、临时来帮忙都不会被拦，缺勤/短时也只在看板上提示。
           系统按规则排出的是「预排」（虚框），下次重排会重算；你手改过的格子立刻变成「定稿」（实框），
-          重排永远不动它。工资按实际计时结算，月底出工时结算单时不会用到这一页。
+          重排永远不动它。服务费按实际计时结算，月底出工时结算单时不会用到这一页。
         </span>
       </div>
 
@@ -2421,7 +2421,7 @@ function AttendancePage() {
             <table className="tbl">
               <thead>
                 <tr>
-                  <th>员工</th>
+                  <th>合作者</th>
                   <th>门店</th>
                   <th>到店</th>
                   <th className="num">已计时</th>
@@ -2444,7 +2444,7 @@ function AttendancePage() {
 
       <Panel
         title="未闭合的时段"
-        description="待补签的时段不计工时；员工提交补签后进入审批中心，通过的才会补记。"
+        description="待补签的时段不计工时；合作者提交补签后进入审批中心，通过的才会补记。"
         flush
       >
         {!data.unresolved.length ? (
@@ -2454,7 +2454,7 @@ function AttendancePage() {
             <table className="tbl">
               <thead>
                 <tr>
-                  <th>员工</th>
+                  <th>合作者</th>
                   <th>门店</th>
                   <th>到店</th>
                   <th>状态</th>
@@ -2495,7 +2495,7 @@ function AttendancePage() {
             <table className="tbl">
               <thead>
                 <tr>
-                  <th>员工</th>
+                  <th>合作者</th>
                   <th>门店</th>
                   <th className="num">计划工时</th>
                 </tr>
@@ -2516,7 +2516,7 @@ function AttendancePage() {
 
       <Panel
         title={`按人汇总 · ${data.date}`}
-        description="同一人当天多段会累加；「计划」来自班表，只作对照，工资按实际工时结算。"
+        description="同一人当天多段会累加；「计划」来自班表，只作对照，服务费按实际工时结算。"
         flush
       >
         {!data.rows.length ? (
@@ -2526,7 +2526,7 @@ function AttendancePage() {
             <table className="tbl">
               <thead>
                 <tr>
-                  <th>员工</th>
+                  <th>合作者</th>
                   <th>门店</th>
                   <th className="num">段数</th>
                   <th className="num">计划</th>
@@ -2564,7 +2564,7 @@ function AttendancePage() {
         <Icon name="info" size={15} />
         <span>
           工时按「已结束」的时段累加，跨零点会拆到两天。看板只反映计时情况，
-          工资结算以月底的工时结算单为准。
+          服务费结算以月底的工时结算单为准。
         </span>
       </div>
     </>
@@ -2591,7 +2591,7 @@ function signedMinutesText(minutes: number) {
  * 考勤月报：一个月、一家店、一人一行，月底核对用。
  *
  * 数据和班表同一套口径（服务端算好），页面只负责「按月看汇总 + 按人下钻到天」。
- * 这里不出现金额：工资在「劳务结算」按门店单价出单，混在一起容易把计划工时当成应付工时。
+ * 这里不出现金额：服务费在「劳务结算」按门店单价出单，混在一起容易把计划工时当成应付工时。
  */
 function AttendanceReportPage() {
   const [storeId, setStoreId] = useState('');
@@ -2604,7 +2604,7 @@ function AttendanceReportPage() {
   const data = query.data;
   if (!data) return null;
 
-  // 全员 × 整月会有很多「没班也没工时」的空行，汇总只留有内容的员工
+  // 全员 × 整月会有很多「没班也没工时」的空行，汇总只留有内容的合作者
   const active = data.rows.filter(
     (row) => row.plannedMinutes > 0 || row.actualMinutes > 0 || row.unresolvedCount > 0
   );
@@ -2623,7 +2623,7 @@ function AttendanceReportPage() {
   const exportSummary = () =>
     exportCsv(
       `${fileStem}-汇总.csv`,
-      ['门店', '月份', '员工', '出勤天数', '计划工时(分钟)', '实际工时(分钟)', '差异(分钟)', '缺勤天数', '短时天数', '未闭合段数'],
+      ['门店', '月份', '合作者', '出勤天数', '计划工时(分钟)', '实际工时(分钟)', '差异(分钟)', '缺勤天数', '短时天数', '未闭合段数'],
       active.map((row) => [
         data.storeName,
         data.month,
@@ -2641,7 +2641,7 @@ function AttendanceReportPage() {
   const exportDetail = () =>
     exportCsv(
       `${fileStem}-明细.csv`,
-      ['门店', '月份', '日期', '员工', '班次', '计划(分钟)', '实际(分钟)', '结论', '未闭合段数'],
+      ['门店', '月份', '日期', '合作者', '班次', '计划(分钟)', '实际(分钟)', '结论', '未闭合段数'],
       detail.map(({ row, day }) => [
         data.storeName,
         data.month,
@@ -2660,7 +2660,7 @@ function AttendanceReportPage() {
       <PageHead
         eyebrow="品牌总部 · 门店"
         title="考勤月报"
-        description="按月核对工时：谁出勤了几天、计划与实际差多少、哪天缺勤或短时、还有哪些时段没闭合。工资请到「劳务结算」出单。"
+        description="按月核对工时：谁出勤了几天、计划与实际差多少、哪天缺勤或短时、还有哪些时段没闭合。服务费请到「劳务结算」出单。"
         actions={
           <div className="row-gap">
             <select value={storeId} onChange={(event) => setStoreId(event.target.value)} aria-label="门店">
@@ -2699,7 +2699,7 @@ function AttendanceReportPage() {
         <Stat
           label="实际 − 计划"
           value={signedMinutesText(diffMinutes)}
-          hint="计划只作对照，工资按实际工时结算"
+          hint="计划只作对照，服务费按实际工时结算"
           tone={diffMinutes ? 'soft' : 'plain'}
         />
         <Stat
@@ -2717,7 +2717,7 @@ function AttendanceReportPage() {
 
       <Panel
         title="按人汇总"
-        description="只列本月有排班、有工时或有未闭合时段的员工；点一行可下钻到这个人的人×天明细。"
+        description="只列本月有排班、有工时或有未闭合时段的合作者；点一行可下钻到这个人的人×天明细。"
         actions={
           <button type="button" className="btn btn-sm btn-ghost" disabled={!active.length} onClick={exportSummary}>
             <Icon name="download" size={14} /> 导出汇总
@@ -2729,14 +2729,14 @@ function AttendanceReportPage() {
           <EmptyState
             icon="chart"
             title="这个月还没有工时记录"
-            description={`${data.month} 的到店记录会在这里按月汇总；排班只是计划，员工到店确认后才产生实际工时。`}
+            description={`${data.month} 的到店记录会在这里按月汇总；排班只是计划，合作者到店确认后才产生实际工时。`}
           />
         ) : (
           <div className="table-wrap">
             <table className="tbl">
               <thead>
                 <tr>
-                  <th>员工</th>
+                  <th>合作者</th>
                   <th className="num">出勤</th>
                   <th className="num">计划</th>
                   <th className="num">实际</th>
@@ -2797,8 +2797,8 @@ function AttendanceReportPage() {
         description="只列有班、有工时或有未闭合时段的日期；今天不判缺勤，短时/缺勤只看往天。"
         actions={
           <div className="row-gap">
-            <select value={personId} onChange={(event) => setPersonId(event.target.value)} aria-label="员工">
-              <option value="">全部员工</option>
+            <select value={personId} onChange={(event) => setPersonId(event.target.value)} aria-label="合作者">
+              <option value="">全部合作者</option>
               {active.map((row) => (
                 <option key={row.employeeId} value={row.employeeId}>
                   {row.name}
@@ -2824,7 +2824,7 @@ function AttendanceReportPage() {
               <thead>
                 <tr>
                   <th>日期</th>
-                  <th>员工</th>
+                  <th>合作者</th>
                   <th>班次</th>
                   <th className="num">计划</th>
                   <th className="num">实际</th>
@@ -2892,7 +2892,7 @@ const SETTLEMENT_STATUS: Record<string, { label: string; tone: 'ok' | 'warn' | '
 };
 
 /**
- * 劳务结算：一个月一批，按「门店 × 员工」出单。
+ * 劳务结算：一个月一批，按「门店 × 合作者」出单。
  *
  * 页面上三件事按顺序做：先定单价（门店维度），再出单/重算（草稿可反复算），
  * 最后逐张确认入账（写人力费用，金额从此不可变）。阻断项（未闭合时段、审批中的补签）
@@ -2938,7 +2938,7 @@ function SettlementsPage() {
   const exportCurrent = () => {
     exportCsv(
       `劳务结算-${data.month}.csv`,
-      ['门店', '员工', '月份', '计价小时', '计时分钟', '单价（元/小时）', '基础（元）', '调整（元）', '合计（元）', '状态', '未闭合段', '待审批', '调整备注', '入账备注'],
+      ['门店', '合作者', '月份', '计价小时', '计时分钟', '单价（元/小时）', '基础（元）', '调整（元）', '合计（元）', '状态', '未闭合段', '待审批', '调整备注', '入账备注'],
       data.rows.map((row) => [
         row.storeName,
         row.userName,
@@ -2964,7 +2964,7 @@ function SettlementsPage() {
       <PageHead
         eyebrow="品牌总部 · 运营"
         title="劳务结算"
-        description="按「门店 × 员工 × 月」出单：先把门店劳务单价定好，再出单看金额；确认入账会写入一笔人力费用，金额从此不可改。未闭合的时段与审批中的补签只拦确认，不拦出单。"
+        description="按「门店 × 合作者 × 月」出单：先把门店劳务单价定好，再出单看金额；确认入账会写入一笔人力费用，金额从此不可改。未闭合的时段与审批中的补签只拦确认，不拦出单。"
         meta={
           <span>
             {data.month} · {data.rows.length} 张 · 已入账 {data.summary.postedCount} 张
@@ -3035,7 +3035,7 @@ function SettlementsPage() {
             <table className="tbl tbl-compact">
               <thead>
                 <tr>
-                  <th>门店 / 员工</th>
+                  <th>门店 / 合作者</th>
                   <th className="num">计价工时</th>
                   <th className="num">单价</th>
                   <th className="num">基础</th>
@@ -3124,7 +3124,7 @@ function SettlementsPage() {
           <EmptyState
             icon="coin"
             title={`${data.month} 还没有结算单`}
-            description="先在上面点「出单 / 重算」，系统会按当期已结束的时段，为每家店的每位员工生成一张草稿。"
+            description="先在上面点「出单 / 重算」，系统会按当期已结束的时段，为每家店的每位合作者生成一张草稿。"
           />
         )}
       </Panel>

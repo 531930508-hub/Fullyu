@@ -308,7 +308,7 @@ export class ShiftService {
     const userId = String(input.userId || '').trim();
     const businessDate = String(input.businessDate || '').trim();
     if (!storeId) throw badRequest('请选择门店');
-    if (!employeeId && !userId) throw badRequest('请选择员工');
+    if (!employeeId && !userId) throw badRequest('请选择合作者');
     if (!DATE_RE.test(businessDate)) throw badRequest('日期格式应为 YYYY-MM-DD');
 
     const today = shanghaiDate();
@@ -337,9 +337,9 @@ export class ShiftService {
           where: { userId },
           include: { stores: { where: { storeId } } }
         });
-    if (!person) throw notFound(employeeId ? '员工不存在' : '这个账号还没有绑定员工，请先在员工管理里绑定');
+    if (!person) throw notFound(employeeId ? '合作者不存在' : '这个账号还没有绑定合作者，请先在「合作者管理」里绑定');
     if (person.status !== 'active') {
-      throw badRequest(`${employeeDisplayName(person)} 当前不是在职状态（${person.status}），不能排班`);
+      throw badRequest(`${employeeDisplayName(person)} 当前不是合作中状态（${person.status}），不能排班`);
     }
     // 只允许给「在这家店有岗」的人排班：跨店排班看着能用，实际会让人去错店
     if (!person.stores.length) {
@@ -393,7 +393,7 @@ export class ShiftService {
     const storeId = String(input.storeId || '').trim();
     const employeeId = String(input.employeeId || '').trim();
     const userId = String(input.userId || '').trim();
-    if (!storeId || (!employeeId && !userId)) throw badRequest('请选择门店与员工');
+    if (!storeId || (!employeeId && !userId)) throw badRequest('请选择门店与合作者');
     assertStoreAccess(staff, storeId);
 
     const person = employeeId
@@ -458,7 +458,7 @@ export class ShiftService {
 
     const config = await this.settings.planConfig(storeId);
     if (!config.people.length) {
-      throw badRequest(`${store.name} 还没有在职员工，先到「员工管理」把人挂到这家店`);
+      throw badRequest(`${store.name} 还没有可排班的合作者，先到「合作者管理」把人分配到这家店`);
     }
     const hoursOf = hoursLookup(config.hoursRows);
 

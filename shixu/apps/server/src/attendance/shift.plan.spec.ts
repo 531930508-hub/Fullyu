@@ -146,7 +146,7 @@ describe('预排算法', () => {
   it('无人可排时不崩，缺口原因说人话', () => {
     const out = planMonth(input([]));
     expect(out.assignments).toEqual([]);
-    expect(out.gaps[0].reason).toContain('还没有在岗员工');
+    expect(out.gaps[0].reason).toContain('还没有可排班的合作者');
   });
 
   it('供需评估：3 人够用、2 人排得满但无法轮休、1 人覆盖不满', () => {

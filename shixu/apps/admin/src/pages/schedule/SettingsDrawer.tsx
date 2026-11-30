@@ -182,7 +182,7 @@ export function SettingsDrawer({
 
           <h4 className="drawer-sub">每人每周休息</h4>
           {!rules.length ? (
-            <p className="muted small">这家店还没有在岗员工，先到「员工管理」完成入职并分配门店。</p>
+            <p className="muted small">这家店还没有可排班的合作者，先到「合作者管理」完成合作登记并分配门店。</p>
           ) : (
             <div className="rest-grid">
               {rules.map((row) => {

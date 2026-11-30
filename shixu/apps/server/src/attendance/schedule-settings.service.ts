@@ -156,7 +156,7 @@ export class ScheduleSettingsService {
     });
     const nameOf = new Map(people.map((person) => [person.id, employeeDisplayName(person)]));
     for (const row of input.rules) {
-      if (!nameOf.has(row.employeeId)) throw badRequest('只能给这家店的员工配置休息规则');
+      if (!nameOf.has(row.employeeId)) throw badRequest('只能给这家店的合作者配置休息规则');
     }
 
     const before = await this.restRulesOf(store.id);

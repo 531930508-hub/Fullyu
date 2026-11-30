@@ -37,7 +37,7 @@ export function employeePiiSecret(env: NodeJS.ProcessEnv = process.env): string 
   const value = (env.EMPLOYEE_PII_KEY || '').trim();
   if (isProduction(env)) {
     if (!value || /change-me|dev-only/i.test(value)) {
-      throw new Error('[config] 生产环境必须配置 EMPLOYEE_PII_KEY（32 字节 base64），用于员工证件与银行卡加密');
+      throw new Error('[config] 生产环境必须配置 EMPLOYEE_PII_KEY（32 字节 base64），用于合作者证件与银行卡加密');
     }
     if (Buffer.from(value, 'base64').length !== 32) {
       throw new Error('[config] EMPLOYEE_PII_KEY 必须是 32 字节的 base64 字符串');

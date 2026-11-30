@@ -26,9 +26,9 @@ export const statusRank = (status: string): number => {
 export const statusLabel = (status: string): string => {
   const labels: Record<string, string> = {
     review: '待审核',
-    active: '在职',
-    suspended: '暂挂',
-    left: '离职',
+    active: '合作中',
+    suspended: '暂停合作',
+    left: '已结束合作',
     rejected: '未通过'
   };
   return labels[status] || status;

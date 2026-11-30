@@ -399,7 +399,7 @@ export class SettlementsService {
     const employee = row.employeeId
       ? await this.prisma.employee.findUnique({ where: { id: row.employeeId } })
       : null;
-    const workerName = row.employeeName || (employee ? employeeDisplayName(employee) : '') || user?.name || row.userId || '员工';
+    const workerName = row.employeeName || (employee ? employeeDisplayName(employee) : '') || user?.name || row.userId || '合作者';
     const store = await this.prisma.store.findUnique({ where: { id: row.storeId }, select: { name: true } });
     const now = new Date();
 

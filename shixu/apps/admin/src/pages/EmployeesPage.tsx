@@ -33,9 +33,9 @@ import type {
 
 const STATUS_META: Record<EmployeeStatus, { label: string; tone: 'ok' | 'warn' | 'danger' | 'neutral' }> = {
   review: { label: '待审核', tone: 'warn' },
-  active: { label: '在职', tone: 'ok' },
-  suspended: { label: '暂挂', tone: 'warn' },
-  left: { label: '离职', tone: 'neutral' },
+  active: { label: '合作中', tone: 'ok' },
+  suspended: { label: '暂停合作', tone: 'warn' },
+  left: { label: '已结束合作', tone: 'neutral' },
   rejected: { label: '已驳回', tone: 'danger' }
 };
 
@@ -73,22 +73,22 @@ export function EmployeesPage() {
     [status, storeId, keyword]
   );
 
-  if (query.loading && !query.data) return <Spinner label="正在读取员工名册" />;
+  if (query.loading && !query.data) return <Spinner label="正在读取合作者名册" />;
   if (query.error && !query.data) return <InlineError message={query.error} />;
   const data = query.data;
   if (!data) return null;
 
   const remove = async (row: EmployeeRow) => {
     const ok = await confirm({
-      title: '驳回并删除这份入职资料？',
-      message: `${row.displayName} 的资料与证件照会一起删除，之后需要重新发邀请。已入职员工不能删除，请改为离职。`,
+      title: '驳回并删除这份合作资料？',
+      message: `${row.displayName} 的资料与证件照会一起删除，之后需要重新发邀请。已审核通过的合作者不能删除，请改为结束合作。`,
       confirmText: '删除',
       tone: 'danger'
     });
     if (!ok) return;
     try {
       await api.adminRemoveEmployee(row.id);
-      notify('入职资料已删除');
+      notify('合作资料已删除');
       await query.reload({ silent: true });
     } catch (err) {
       notify(err instanceof ApiError ? err.message : '删除失败，请稍后重试', 'danger');
@@ -98,29 +98,29 @@ export function EmployeesPage() {
   const tabs: Array<{ value: StatusFilter; label: string; count?: number }> = [
     { value: 'all', label: '全部', count: data.summary.total },
     { value: 'review', label: '待审核', count: data.summary.review },
-    { value: 'active', label: '在职', count: data.summary.active },
-    { value: 'suspended', label: '暂挂', count: data.summary.suspended },
-    { value: 'left', label: '离职', count: data.summary.left }
+    { value: 'active', label: '合作中', count: data.summary.active },
+    { value: 'suspended', label: '暂停合作', count: data.summary.suspended },
+    { value: 'left', label: '已结束', count: data.summary.left }
   ];
 
   return (
     <>
       <PageHead
         eyebrow="品牌总部 · 组织"
-        title="员工管理"
-        description="员工是排班、工时与结算的主数据；账号只负责登录，可以一对一绑定。只有「在职」员工参与排班与到店确认。"
-        meta={<span>{data.summary.total} 位员工 · 在职 {data.summary.active} 人</span>}
+        title="合作者管理"
+        description="合作者是排班、工时与结算的主数据；登录账号只负责登录，可以一对一绑定。只有「合作中」的合作者参与排班与到店确认。"
+        meta={<span>{data.summary.total} 位合作者 · 合作中 {data.summary.active} 人</span>}
         actions={
           canEdit ? (
             <button type="button" className="btn btn-sm btn-primary" onClick={() => setInviteOpen(true)}>
-              <Icon name="qr" size={14} /> 生成入职邀请
+              <Icon name="qr" size={14} /> 生成合作邀请
             </button>
           ) : null
         }
       />
 
       <div className="stat-grid">
-        <Stat label="在职" value={data.summary.active} hint="可排班、可到店确认" icon="users" />
+        <Stat label="合作中" value={data.summary.active} hint="可排班、可到店确认" icon="users" />
         <Stat
           label="待审核"
           value={data.summary.review}
@@ -129,17 +129,17 @@ export function EmployeesPage() {
           icon="alert"
         />
         <Stat
-          label="暂挂"
+          label="暂停合作"
           value={data.summary.suspended}
           hint="不参与排班；账号仍可登录"
           tone={data.summary.suspended ? 'soft' : 'plain'}
           icon="clock"
         />
-        <Stat label="离职" value={data.summary.left} hint="不可恢复，需重新走入职" icon="list" />
+        <Stat label="已结束合作" value={data.summary.left} hint="不可恢复，需重新发起合作邀请" icon="list" />
       </div>
 
       <Panel
-        title="员工名册"
+        title="合作者名册"
         description="敏感信息只显示脱敏值；查看明文与证件照会写操作日志。"
         flush
       >
@@ -161,7 +161,7 @@ export function EmployeesPage() {
             onKeyDown={(event) => {
               if (event.key === 'Enter') setKeyword(keywordDraft.trim());
             }}
-            aria-label="搜索员工"
+            aria-label="搜索合作者"
           />
           <button type="button" className="btn btn-sm" onClick={() => setKeyword(keywordDraft.trim())}>
             <Icon name="search" size={14} /> 搜索
@@ -183,11 +183,11 @@ export function EmployeesPage() {
         {!data.rows.length ? (
           <EmptyState
             icon="users"
-            title="没有符合条件的员工"
+            title="没有符合条件的合作者"
             description={
               data.summary.total
                 ? '换个状态、门店或关键词再试试。'
-                : '先「生成入职邀请」，把链接或二维码发给员工，手机填完资料后在这里审核。'
+                : '先「生成合作邀请」，把链接或二维码发给合作者，手机填完资料后在这里审核。'
             }
           />
         ) : (
@@ -195,7 +195,7 @@ export function EmployeesPage() {
             <table className="tbl">
               <thead>
                 <tr>
-                  <th>员工</th>
+                  <th>合作者</th>
                   <th>花名英文</th>
                   <th>手机号</th>
                   <th>门店</th>
@@ -254,8 +254,8 @@ export function EmployeesPage() {
       </Panel>
 
       <p className="page-foot-note">
-        入职邀请 7 天内有效、只认邀请手机号；提交后进入「待审核」，审核通过才生成可排班的在职员工。
-        离职会停用绑定账号并可选清空未来班次，离职状态不可恢复。
+        合作邀请 7 天内有效、只认邀请手机号；提交后进入「待审核」，审核通过才生成可排班的合作者。
+        结束合作会停用绑定账号并可选清空未来班次，结束合作不可恢复。
       </p>
 
       <InviteDrawer
@@ -326,7 +326,7 @@ function InviteDrawer({
         expiresInDays: Number(days)
       });
       setCreated(result);
-      notify('邀请已生成，发给员工填写');
+      notify('邀请已生成，发给合作者填写');
       invitesQ.reload({ silent: true }).catch(() => undefined);
       onChanged();
     } catch (err) {
@@ -358,8 +358,8 @@ function InviteDrawer({
   return (
     <Drawer
       open={open}
-      title="员工入职邀请"
-      subtitle="发给员工的 H5 链接：本人填资料、传身份证，提交后进入待审核"
+      title="合作邀请"
+      subtitle="发给合作者的 H5 链接：本人填资料、传身份证，提交后进入待审核"
       onClose={busy ? () => undefined : onClose}
       footer={
         <>
@@ -373,7 +373,7 @@ function InviteDrawer({
       }
     >
       <div className="form-grid">
-        <Field label="员工手机号" hint="必须是员工本人微信/手机号，提交时校验一致">
+        <Field label="合作者手机号" hint="必须是合作者本人微信/手机号，提交时校验一致">
           <input
             value={phone}
             maxLength={11}
@@ -392,7 +392,7 @@ function InviteDrawer({
           </select>
         </Field>
         <div className="span-2">
-          <div className="cust-sheet-label">入职门店</div>
+          <div className="cust-sheet-label">合作门店</div>
           <div className="perm-list">
             {stores.map((store) => (
               <label className="perm-check" key={store.id}>
@@ -415,7 +415,7 @@ function InviteDrawer({
           <div className="flex" style={{ alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
             <img
               src={qrDataUrl(link)}
-              alt="入职邀请二维码"
+              alt="合作邀请二维码"
               width={132}
               height={132}
               style={{ background: '#fff', borderRadius: 8 }}
@@ -527,7 +527,7 @@ function EmployeeDrawer({
     setError(null);
     try {
       await api.adminApproveEmployee(employeeId, body);
-      notify('入职审核已通过');
+      notify('合作资料已审核通过');
       await refresh();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '审核失败，请稍后重试');
@@ -542,7 +542,7 @@ function EmployeeDrawer({
     setError(null);
     try {
       await api.adminEmployeeStatus(employeeId, { status: 'active' });
-      notify('已恢复在职');
+      notify('已恢复合作');
       await refresh();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '操作失败，请稍后重试');
@@ -561,7 +561,7 @@ function EmployeeDrawer({
         reason: input.reason,
         clearFutureShifts: input.clear
       });
-      notify(input.status === 'left' ? '已办理离职' : '已转暂挂');
+      notify(input.status === 'left' ? '已结束合作' : '已暂停合作');
       setNoticeOpen(null);
       await refresh();
     } catch (err) {
@@ -589,7 +589,7 @@ function EmployeeDrawer({
   const remove = async () => {
     if (!employeeId || !detail) return;
     const ok = await confirm({
-      title: '驳回并删除这份入职资料？',
+      title: '驳回并删除这份合作资料？',
       message: `${detail.displayName} 的资料与证件照会一起删除，之后需要重新发邀请。`,
       confirmText: '删除',
       tone: 'danger'
@@ -598,7 +598,7 @@ function EmployeeDrawer({
     setBusy(true);
     try {
       await api.adminRemoveEmployee(employeeId);
-      notify('入职资料已删除');
+      notify('合作资料已删除');
       onChanged();
       onClose();
     } catch (err) {
@@ -611,7 +611,7 @@ function EmployeeDrawer({
   return (
     <Drawer
       open={!!employeeId}
-      title={detail ? `${detail.displayName} · ${detail.realName}` : '员工详情'}
+      title={detail ? `${detail.displayName} · ${detail.realName}` : '合作者详情'}
       subtitle={detail ? `${STATUS_META[detail.status].label}｜${detail.stores.map((s) => s.name).join('、') || '未分配门店'}` : undefined}
       onClose={busy ? () => undefined : onClose}
       footer={
@@ -620,7 +620,7 @@ function EmployeeDrawer({
         </button>
       }
     >
-      {query.loading && !detail ? <Spinner label="正在读取员工资料" /> : null}
+      {query.loading && !detail ? <Spinner label="正在读取合作者资料" /> : null}
       <InlineError message={query.error || error} />
       {detail ? (
         <>
@@ -766,21 +766,21 @@ function ProfileSection({
         <Field label="衣服尺码">
           <input value={detail.uniformSize || '—'} readOnly />
         </Field>
-        <Field label="入职日期">
+        <Field label="加入日期">
           <input value={detail.hireDate || '—'} readOnly />
         </Field>
         {detail.status === 'left' ? (
           <>
-            <Field label="离职日期">
+            <Field label="结束日期">
               <input value={detail.leaveDate || '—'} readOnly />
             </Field>
-            <Field label="离职原因">
+            <Field label="结束原因">
               <input value={detail.leaveReason || '—'} readOnly />
             </Field>
           </>
         ) : null}
         {detail.status === 'suspended' ? (
-          <Field label="暂挂原因" className="span-2">
+          <Field label="暂停原因" className="span-2">
             <input value={detail.suspendReason || '—'} readOnly />
           </Field>
         ) : null}
@@ -867,23 +867,23 @@ function ProfileSection({
 
       {canEdit && (detail.status === 'active' || detail.status === 'suspended') ? (
         <>
-          <h4 className="drawer-sub">在职状态</h4>
+          <h4 className="drawer-sub">合作状态</h4>
           <div className="flex" style={{ gap: 8, flexWrap: 'wrap' }}>
             {detail.status === 'active' ? (
               <button type="button" className="btn btn-sm" disabled={busy} onClick={onSuspend}>
-                转暂挂
+                暂停合作
               </button>
             ) : (
               <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={onResume}>
-                恢复在职
+                恢复合作
               </button>
             )}
             <button type="button" className="btn btn-sm btn-danger" disabled={busy} onClick={onLeave}>
-              办理离职
+              结束合作
             </button>
           </div>
           <p className="muted small">
-            {detail.openSessions ? `还有 ${detail.openSessions} 段未闭合时段，需先在「在店看板」处理才能离职。` : '暂挂不参与排班，但账号仍可登录；离职会停用账号且不可恢复。'}
+            {detail.openSessions ? `还有 ${detail.openSessions} 段未闭合时段，需先在「在店看板」处理才能结束合作。` : '暂停合作期间不参与排班，但账号仍可登录；结束合作会停用账号且不可恢复。'}
           </p>
         </>
       ) : null}
@@ -967,7 +967,7 @@ function ReviewForm({
     <>
       <div className="notice">
         <Icon name="alert" size={15} />
-        <span>待审核：核对证件照与身份证号后选择入职日期、门店与账号。审核通过后才会出现在排班表里。</span>
+        <span>待审核：核对证件照与身份证号后选择加入日期、门店与账号。审核通过后才会出现在排班表里。</span>
       </div>
 
       <h4 className="drawer-sub">提交资料</h4>
@@ -1053,10 +1053,10 @@ function ReviewForm({
 
       <h4 className="drawer-sub">审核</h4>
       <div className="form-grid">
-        <Field label="入职日期">
+        <Field label="加入日期">
           <input type="date" value={hireDate} onChange={(event) => setHireDate(event.target.value)} />
         </Field>
-        <Field label="绑定账号" hint="可选；没有账号也能先入职，之后再绑定">
+        <Field label="绑定账号" hint="可选；没有账号也能先登记，之后再绑定">
           <select value={accountId} onChange={(event) => setAccountId(event.target.value)}>
             <option value="">不绑定</option>
             {accountsFree.map((account) => (
@@ -1067,7 +1067,7 @@ function ReviewForm({
           </select>
         </Field>
         <div className="span-2">
-          <div className="cust-sheet-label">入职门店</div>
+          <div className="cust-sheet-label">合作门店</div>
           <div className="perm-list">
             {detail.stores.map((store) => (
               <label className="perm-check" key={store.id}>
@@ -1100,7 +1100,7 @@ function ReviewForm({
           驳回并删除
         </button>
       </div>
-      {!canSensitive ? <p className="muted small">当前账号缺少「敏感信息查看」权限，不能审核入职。</p> : null}
+      {!canSensitive ? <p className="muted small">当前账号缺少「敏感信息查看」权限，不能审核合作资料。</p> : null}
     </>
   );
 }
@@ -1134,11 +1134,11 @@ function StatusReasonModal({
   return (
     <Modal
       open={!!mode}
-      title={isLeave ? `办理离职 · ${employeeName}` : `转暂挂 · ${employeeName}`}
+      title={isLeave ? `结束合作 · ${employeeName}` : `暂停合作 · ${employeeName}`}
       description={
         isLeave
-          ? '离职不可恢复；绑定账号会被停用，历史工时与结算保留。'
-          : '暂挂期间不参与排班与到岗，账号仍可登录。'
+          ? '结束合作不可恢复；绑定账号会被停用，历史工时与结算保留。'
+          : '暂停合作期间不参与排班与到店，账号仍可登录。'
       }
       onClose={busy ? () => undefined : onClose}
       footer={
@@ -1158,7 +1158,7 @@ function StatusReasonModal({
               onSubmit(reason.trim(), clear);
             }}
           >
-            {busy ? '提交中…' : isLeave ? '确认离职' : '确认暂挂'}
+            {busy ? '提交中…' : isLeave ? '确认结束合作' : '确认暂停合作'}
           </button>
         </>
       }
@@ -1171,7 +1171,7 @@ function StatusReasonModal({
             setReason(event.target.value);
             setError(null);
           }}
-          placeholder={isLeave ? '例如：个人原因离职' : '例如：长期病假'}
+          placeholder={isLeave ? '例如：个人原因结束合作' : '例如：长期病假'}
         />
       </Field>
       {isLeave ? (

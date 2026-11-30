@@ -21,9 +21,9 @@ const EMPTY_FORM = {
 };
 
 /**
- * 员工自助入职（公开页）。
+ * 合作信息自助登记（公开页）。
  *
- * 链接本身就是凭证：只认邀请手机号，提交后进入待审核，不在这里暴露任何员工资料。
+ * 链接本身就是凭证：只认邀请手机号，提交后进入待审核，不在这里暴露任何合作者资料。
  * 图片在手机上压到长边 1600px 再上传，避免 4–8MB 的原图把 6MB 请求体撑爆。
  */
 export function OnboardPage() {
@@ -113,9 +113,9 @@ export function OnboardPage() {
       <div style={{ maxWidth: 560, margin: '0 auto' }}>
         <header style={{ marginBottom: 16 }}>
           <div className="tiny muted">Full愈 · 时叙</div>
-          <h1 style={{ margin: '6px 0', fontSize: 24 }}>员工入职登记</h1>
+          <h1 style={{ margin: '6px 0', fontSize: 24 }}>合作信息登记</h1>
           <p className="muted small" style={{ margin: 0 }}>
-            请本人如实填写。提交后由店长审核，审核通过才算正式入职。
+            请本人如实填写。提交后由店长审核，审核通过后正式开始合作。
           </p>
         </header>
 
@@ -238,7 +238,7 @@ export function OnboardPage() {
 
             <h3 style={{ fontSize: 16, margin: '18px 0 8px' }}>身份证照片</h3>
             <p className="muted small" style={{ marginTop: 0 }}>
-              只用于入职核验，文件存私有目录，仅审核人员可查看。
+              只用于身份核验，文件存私有目录，仅审核人员可查看。
             </p>
             <div className="flex" style={{ gap: 12, flexWrap: 'wrap' }}>
               <PhotoPicker
@@ -261,7 +261,7 @@ export function OnboardPage() {
                 onChange={(event) => patch({ consent: event.target.checked })}
               />
               <span className="small">
-                我同意公司为入职、排班、发薪与用工管理采集并使用上述个人信息（含身份证与银行卡），
+                我同意 Full愈 为合作登记、实名核验、排班与服务费结算采集并使用上述个人信息（含身份证与银行卡），
                 并知悉资料仅限授权人员查看。
               </span>
             </label>
@@ -275,7 +275,7 @@ export function OnboardPage() {
               disabled={busy}
               onClick={submit}
             >
-              {busy ? '提交中…' : '提交入职资料'}
+              {busy ? '提交中…' : '提交合作资料'}
             </button>
           </div>
         )}

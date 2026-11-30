@@ -134,7 +134,7 @@ export class OrdersService {
   }
 
   private assertStaffStore(user: StaffContext | undefined, storeId: string): void {
-    if (!user) throw forbidden('需要员工身份');
+    if (!user) throw forbidden('需要合作者身份');
     assertStoreAccess(user, storeId);
   }
 

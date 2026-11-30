@@ -35,7 +35,7 @@ export function MonthGrid({
         <thead>
           <tr>
             <th className="shift-name" rowSpan={2}>
-              员工
+              合作者
             </th>
             <th className="num month-rest" rowSpan={2}>
               本月休

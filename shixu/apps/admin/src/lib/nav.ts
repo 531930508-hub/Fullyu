@@ -57,8 +57,8 @@ export const OPS_NAV: OpsNavItem[] = [
   { key: 'admin/products', label: '商品目录', icon: 'tray', perm: 'product:view', group: '商品与门店' },
   { key: 'admin/mappings', label: '原料映射', icon: 'box', perm: 'mapping:view', group: '商品与门店' },
   { key: 'admin/stores', label: '门店配置', icon: 'store', perm: 'store:config', group: '商品与门店' },
-  // 员工是排班/工时/结算的主数据，账号只是登录方式：员工管理排在账号管理之前。
-  { key: 'admin/employees', label: '员工管理', icon: 'users', perm: 'hr:view', group: '组织与权限' },
+  // 合作者是排班/工时/结算的主数据，账号只是登录方式：合作者管理排在账号管理之前。
+  { key: 'admin/employees', label: '合作者管理', icon: 'users', perm: 'hr:view', group: '组织与权限' },
   { key: 'admin/staff', label: '账号管理', icon: 'users', perm: 'rbac:view', group: '组织与权限' },
   { key: 'admin/roles', label: '角色权限', icon: 'sliders', perm: 'rbac:view', group: '组织与权限' },
   // 操作记录只保留一个入口：后端按账号门店范围自动过滤，门店账号看到的就是本店记录。

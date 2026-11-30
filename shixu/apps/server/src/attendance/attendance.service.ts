@@ -205,7 +205,7 @@ export class AttendanceService {
     // 账号绑定员工后，打卡先过员工状态与门店归属；未建档案的老账号保持原行为
     const me = await this.employeeOf(staff.id, store.id);
     if (me && me.status !== 'active') {
-      throw badRequest(`${employeeDisplayName(me)} 当前不是在职状态，不能打卡`);
+      throw badRequest(`${employeeDisplayName(me)} 当前不是合作中状态，不能打卡`);
     }
     if (me && !me.stores.length) {
       throw badRequest(`${employeeDisplayName(me)} 不属于 ${store.name}，请先调整门店归属`);
@@ -426,7 +426,7 @@ export class AttendanceService {
     }
     const me = await this.employeeOf(staff.id, store.id);
     if (me && me.status !== 'active') {
-      throw badRequest(`${employeeDisplayName(me)} 当前不是在职状态，不能补签`);
+      throw badRequest(`${employeeDisplayName(me)} 当前不是合作中状态，不能补签`);
     }
     await this.assertNoOverlap(
       this.prisma,

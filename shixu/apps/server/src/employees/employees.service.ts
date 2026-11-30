@@ -1,8 +1,8 @@
 /**
- * 员工名册：入职邀请、自助提交、审核、状态、账号绑定、敏感信息读取。
+ * 合作者名册：合作邀请、自助提交、审核、状态、账号绑定、敏感信息读取。
  *
  * 边界：
- * - 员工是主数据，账号只是登录方式；排班/工时/结算都引用 employeeId；
+ * - 合作者是主数据，账号只是登录方式；排班/工时/结算都引用 employeeId；
  * - 身份证号/银行卡号只在库里存密文，列表只出脱敏值，明文必须 hr:sensitive 且写日志；
  * - 证件照落私有目录，只经鉴权接口流式返回，绝不静态托管。
  */
@@ -122,7 +122,7 @@ export class EmployeesService {
   ): Promise<{ rows: unknown[]; summary: Record<string, number> }> {
     const where: Prisma.EmployeeWhereInput = {};
     if (input.status) {
-      if (!EMPLOYEE_STATUS_VALUES.includes(input.status as EmployeeStatus)) throw badRequest('员工状态不正确');
+      if (!EMPLOYEE_STATUS_VALUES.includes(input.status as EmployeeStatus)) throw badRequest('合作状态不正确');
       where.status = input.status;
     }
     if (input.storeId) {
@@ -172,9 +172,9 @@ export class EmployeesService {
 
   private async accessibleEmployee(staff: StaffContext, id: string): Promise<EmployeeRow> {
     const row = await this.prisma.employee.findUnique({ where: { id }, include: EMPLOYEE_INCLUDE });
-    if (!row) throw notFound('员工不存在');
+    if (!row) throw notFound('合作者不存在');
     const visible = staff.allStores || row.stores.some((item) => staff.storeIds.includes(item.storeId));
-    if (!visible) throw forbidden('当前账号没有该员工的数据权限');
+    if (!visible) throw forbidden('当前账号没有该合作者的数据权限');
     return row;
   }
 
@@ -242,7 +242,7 @@ export class EmployeesService {
       where: { phone, status: { in: ['review', 'active', 'suspended'] } },
       select: { realName: true, status: true }
     });
-    if (existing) throw conflict('该手机号已有员工档案（待审核/在职/暂挂），不能重复邀请');
+    if (existing) throw conflict('该手机号已有合作资料（待审核/合作中/暂停合作），不能重复邀请');
 
     const days = input.expiresInDays ?? 7;
     if (!Number.isInteger(days) || days < 1 || days > 30) throw badRequest('有效期应为 1–30 天');
@@ -267,7 +267,7 @@ export class EmployeesService {
     await logAction(this.prisma, {
       actorId: staff.id,
       actorName: staff.name,
-      action: '生成员工入职邀请',
+      action: '生成合作邀请',
       detail: `${maskPhone(phone)}｜${stores.map((store) => store.name).join('、')}`
     });
     return {
@@ -339,7 +339,7 @@ export class EmployeesService {
     await logAction(this.prisma, {
       actorId: staff.id,
       actorName: staff.name,
-      action: '作废员工入职邀请',
+      action: '作废合作邀请',
       detail: maskPhone(invite.phone)
     });
     return { ok: true };
@@ -354,7 +354,7 @@ export class EmployeesService {
     }
   }
 
-  /* -------------------------------- 手机自助入职 -------------------------------- */
+  /* -------------------------------- 手机自助合作登记 -------------------------------- */
 
   async onboardInfo(token: string) {
     const invite = await this.findUsableInvite(token);
@@ -386,7 +386,7 @@ export class EmployeesService {
     if (input.gender !== 1 && input.gender !== 2) throw badRequest('请选择性别');
     const birthday = input.birthday.trim();
     assertDate(birthday, '生日');
-    if (ageOf(birthday) < 16) throw badRequest('入职年龄需满 16 周岁');
+    if (ageOf(birthday) < 16) throw badRequest('需年满 16 周岁才能登记合作');
     const idNumber = input.idNumber.trim().toUpperCase();
     if (!isValidIdNumber(idNumber)) throw badRequest('身份证号不正确');
     if (birthdayFromIdNumber(idNumber) !== birthday) throw badRequest('生日与身份证号不一致');
@@ -401,13 +401,13 @@ export class EmployeesService {
       where: { phone, status: { notIn: ['left', 'rejected'] } },
       select: { id: true }
     });
-    if (phoneTaken) throw conflict('该手机号已有员工档案，请联系店长');
+    if (phoneTaken) throw conflict('该手机号已有合作资料，请联系店长');
     const idHash = hashPii(idNumber);
     const idTaken = await this.prisma.employeePrivate.findFirst({
       where: { idNumberHash: idHash, employee: { status: { notIn: ['left', 'rejected'] } } },
       select: { employeeId: true }
     });
-    if (idTaken) throw conflict('该身份证号已有员工档案，请联系店长');
+    if (idTaken) throw conflict('该身份证号已有合作资料，请联系店长');
 
     const front = this.decodePhoto(input.idFront, '身份证正面');
     const back = this.decodePhoto(input.idBack, '身份证反面');
@@ -479,7 +479,7 @@ export class EmployeesService {
           data: { employeeId: employee.id }
         });
         await logAction(tx, {
-          action: '员工提交入职资料',
+          action: '提交合作资料',
           detail: `${nickname}｜${storeIds.length} 家门店`
         });
         return employee;
@@ -523,9 +523,9 @@ export class EmployeesService {
   /* ---------------------------------- 审核 ---------------------------------- */
 
   async approve(staff: StaffContext, id: string, input: ApproveInput) {
-    if (!hasPerm(staff, 'hr:sensitive')) throw forbidden('审核入职需要证件查看权限');
+    if (!hasPerm(staff, 'hr:sensitive')) throw forbidden('审核合作资料需要证件查看权限');
     const row = await this.accessibleEmployee(staff, id);
-    if (row.status !== EMPLOYEE_STATUS.review) throw conflict('只有待审核员工需要审核');
+    if (row.status !== EMPLOYEE_STATUS.review) throw conflict('只有待审核的合作资料需要审核');
 
     const storeIds = [...new Set((input.storeIds ?? row.stores.map((item) => item.storeId)).map((item) => item.trim()))];
     if (!storeIds.length) throw badRequest('请至少保留一家门店');
@@ -534,7 +534,7 @@ export class EmployeesService {
     if (stores.length !== storeIds.length) throw badRequest('门店不存在');
 
     const hireDate = (input.hireDate || shanghaiDate()).trim();
-    assertDate(hireDate, '入职日期', true);
+    assertDate(hireDate, '加入日期', true);
 
     let userId: string | null = null;
     if (input.userId) {
@@ -542,7 +542,7 @@ export class EmployeesService {
       if (!user) throw badRequest('账号不存在');
       if (!user.active) throw badRequest('账号已停用，请先启用或换一个账号');
       const bound = await this.prisma.employee.findUnique({ where: { userId: user.id } });
-      if (bound && bound.id !== id) throw conflict('该账号已绑定其他员工');
+      if (bound && bound.id !== id) throw conflict('该账号已绑定其他合作者');
       userId = user.id;
     }
 
@@ -560,7 +560,7 @@ export class EmployeesService {
       await logAction(tx, {
         actorId: staff.id,
         actorName: staff.name,
-        action: '审核通过员工入职',
+        action: '审核通过合作登记',
         detail: `${employeeDisplayName(row)}｜${storeIds.length} 家门店${userId ? '｜已绑定账号' : ''}`
       });
     });
@@ -570,14 +570,14 @@ export class EmployeesService {
   async remove(staff: StaffContext, id: string) {
     const row = await this.accessibleEmployee(staff, id);
     if (!(['review', 'rejected'] as string[]).includes(row.status)) {
-      throw conflict('已入职员工不能删除，请改为离职');
+      throw conflict('已审核通过的合作者不能删除，请改为结束合作');
     }
     await this.prisma.$transaction(async (tx) => {
       await tx.employee.delete({ where: { id } });
       await logAction(tx, {
         actorId: staff.id,
         actorName: staff.name,
-        action: '驳回并删除入职资料',
+        action: '驳回并删除合作资料',
         detail: employeeDisplayName(row)
       });
     });
@@ -587,15 +587,15 @@ export class EmployeesService {
 
   async changeStatus(staff: StaffContext, id: string, input: StatusInput) {
     const row = await this.accessibleEmployee(staff, id);
-    if (row.status === EMPLOYEE_STATUS.review) throw badRequest('待审核员工请先审核通过或驳回');
-    if (row.status === EMPLOYEE_STATUS.left) throw conflict('离职员工不能改回，请重新走入职');
+    if (row.status === EMPLOYEE_STATUS.review) throw badRequest('待审核的合作资料请先审核通过或驳回');
+    if (row.status === EMPLOYEE_STATUS.left) throw conflict('已结束合作的不能改回，请重新发起合作邀请');
     if (input.status === 'active') {
       if (row.status === EMPLOYEE_STATUS.active) return this.detail(staff, id);
       await this.prisma.employee.update({ where: { id }, data: { status: 'active', suspendReason: '' } });
       await logAction(this.prisma, {
         actorId: staff.id,
         actorName: staff.name,
-        action: '恢复员工在职',
+        action: '恢复合作',
         detail: employeeDisplayName(row)
       });
       return this.detail(staff, id);
@@ -613,17 +613,17 @@ export class EmployeesService {
       await logAction(this.prisma, {
         actorId: staff.id,
         actorName: staff.name,
-        action: '员工转暂挂',
+        action: '暂停合作',
         detail: `${employeeDisplayName(row)}｜${reason}`
       });
       return this.detail(staff, id);
     }
 
-    if (input.status !== 'left') throw badRequest('员工状态不正确');
+    if (input.status !== 'left') throw badRequest('合作状态不正确');
     const openSessions = await this.prisma.workSession.count({
       where: { employeeId: id, status: { in: ['open', 'pending_close'] } }
     });
-    if (openSessions > 0) throw conflict('该员工还有未闭合的时段，请先在在店看板处理');
+    if (openSessions > 0) throw conflict('该合作者还有未闭合的时段，请先在在店看板处理');
     const today = shanghaiDate();
     const user = row.userId ? await this.prisma.user.findUnique({ where: { id: row.userId } }) : null;
 
@@ -645,7 +645,7 @@ export class EmployeesService {
       await logAction(tx, {
         actorId: staff.id,
         actorName: staff.name,
-        action: '员工离职',
+        action: '结束合作',
         detail: `${employeeDisplayName(row)}｜${reason}${user ? '｜账号已停用' : ''}${cleared ? `｜清未来班次 ${cleared} 条` : ''}`
       });
     });
@@ -655,7 +655,7 @@ export class EmployeesService {
   async bind(staff: StaffContext, id: string, userId: string | null) {
     const row = await this.accessibleEmployee(staff, id);
     if ((['left', 'rejected'] as string[]).includes(row.status)) {
-      throw conflict('离职或驳回的员工不能绑定账号');
+      throw conflict('已结束合作或已驳回的合作者不能绑定账号');
     }
     const next = (userId || '').trim() || null;
     if (next) {
@@ -663,13 +663,13 @@ export class EmployeesService {
       if (!user) throw badRequest('账号不存在');
       if (!user.active) throw badRequest('账号已停用，请先在账号管理启用');
       const bound = await this.prisma.employee.findUnique({ where: { userId: next } });
-      if (bound && bound.id !== id) throw conflict(`该账号已绑定员工「${employeeDisplayName(bound)}」`);
+      if (bound && bound.id !== id) throw conflict(`该账号已绑定合作者「${employeeDisplayName(bound)}」`);
     }
     await this.prisma.employee.update({ where: { id }, data: { userId: next } });
     await logAction(this.prisma, {
       actorId: staff.id,
       actorName: staff.name,
-      action: next ? '绑定员工与账号' : '解除员工账号绑定',
+      action: next ? '绑定合作者与账号' : '解除合作者账号绑定',
       detail: employeeDisplayName(row)
     });
     return this.detail(staff, id);
@@ -710,12 +710,12 @@ export class EmployeesService {
   async reveal(staff: StaffContext, id: string, field: 'idNumber' | 'bankAccount') {
     if (!hasPerm(staff, 'hr:sensitive')) throw forbidden('当前账号没有查看敏感信息的权限');
     const row = await this.accessibleEmployee(staff, id);
-    if (!row.privacy) throw notFound('该员工没有证件资料');
+    if (!row.privacy) throw notFound('该合作者没有证件资料');
     const value = field === 'bankAccount' ? decryptPii(row.privacy.bankAccountEnc) : decryptPii(row.privacy.idNumberEnc);
     await logAction(this.prisma, {
       actorId: staff.id,
       actorName: staff.name,
-      action: '查看员工敏感信息',
+      action: '查看合作者敏感信息',
       detail: `${employeeDisplayName(row)}｜${sensitiveFieldLabel(field)}`
     });
     return { field, value };
@@ -733,7 +733,7 @@ export class EmployeesService {
     await logAction(this.prisma, {
       actorId: staff.id,
       actorName: staff.name,
-      action: '查看员工证件照',
+      action: '查看合作者证件照',
       detail: `${employeeDisplayName(row)}｜${kind === 'idFront' ? '身份证正面' : '身份证反面'}`
     });
     return {
