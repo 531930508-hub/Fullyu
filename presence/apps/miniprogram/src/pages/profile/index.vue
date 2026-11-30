@@ -11,7 +11,7 @@
             <view class="edit-link"><text>{{ tr('编辑资料', 'Edit profile') }}</text><PresenceIcon name="arrow" :size="26" /></view>
           </button>
         </template>
-        <!-- 访客态：仅头像+提示行，点按弹出屏幕居中的登录弹窗（对齐时叙 center 登录层/轻疗独立登录页） -->
+        <!-- 访客态：仅头像+提示行，点按弹出屏幕居中的登录弹窗 -->
         <button v-else class="user-row" @tap="openSignIn">
           <view class="avatar"><PresenceIcon name="user" :size="52" :color="iconColors.primary" /></view>
           <view class="user-copy"><text class="user-name serif">{{ tr('未登录', 'Not signed in') }}</text><text class="secondary">{{ tr('点击登录，同步预约、会员与积分', 'Tap to sign in and sync bookings, membership and points') }}</text></view>
@@ -99,10 +99,8 @@
       <view v-else class="sheet-copy"><text class="serif about-brand">{{ tr('Full愈 · 在场', 'Full愈 · Presence') }}</text><text>{{ tr('身心在场 · 向内生长', 'Be present · grow inward') }}</text><text class="secondary">{{ tr('正念冥想、声音疗愈与身心整合课程', 'Mindfulness, sound healing and integrative mind-body classes') }}</text></view>
       <template #actions>
         <view v-if="sheet === 'signin'" class="signin-actions">
-          <!-- 授权按钮用静态 open-type：未勾选协议时 usePhoneLogin 先弹协议确认框（系统弹框不会被本弹层遮住），
-               点「同意并登录」即记为已同意并直接继续登录，不再出现旧版「点了没反应」 -->
           <!-- #ifndef H5 -->
-          <button class="primary-button sheet-button signin-button" open-type="getPhoneNumber" :loading="loggingIn" :disabled="loggingIn" @getphonenumber="onGetPhone">{{ loggingIn ? tr('正在登录…', 'Signing in…') : tr('手机号一键登录', 'Continue with phone number') }}</button>
+          <button class="primary-button sheet-button signin-button" :loading="loggingIn" :disabled="loggingIn" @tap="requestLoginConsent">{{ loggingIn ? tr('正在登录…', 'Signing in…') : tr('手机号一键登录', 'Continue with phone number') }}</button>
           <!-- #endif -->
           <!-- #ifdef H5 -->
           <button class="primary-button sheet-button signin-button" :disabled="loggingIn" @tap="onTapDevLogin">{{ loggingIn ? tr('正在登录…', 'Signing in…') : tr('手机号一键登录', 'Continue with phone number') }}</button>
@@ -115,6 +113,22 @@
         <button v-if="sheet === 'about'" class="primary-button sheet-button" @tap="closeSheet">{{ tr('知道了', 'Got it') }}</button>
       </template>
     </BottomSheet>
+    <!-- #ifndef H5 -->
+    <view v-if="sheet === 'signin' && consentOpen" class="consent-mask" @tap="cancelLoginConsent" @touchmove.stop.prevent>
+      <view class="consent-card" role="dialog" aria-modal="true" :aria-label="tr('确认隐私协议', 'Confirm terms and privacy')" @tap.stop>
+        <button class="consent-close" :disabled="loggingIn" :aria-label="tr('关闭协议确认', 'Close terms confirmation')" @tap="cancelLoginConsent"><PresenceIcon name="close" :size="26" :color="iconColors.muted" /></button>
+        <view class="consent-shield"><PresenceIcon name="lock" :size="42" :color="iconColors.primary" /></view>
+        <text class="consent-title serif">{{ tr('登录前确认', 'Before you sign in') }}</text>
+        <text class="consent-copy">{{ tr('登录将使用你的微信手机号创建会员身份。请确认已阅读并同意：', 'Signing in uses your WeChat phone number to create your membership. Please confirm you have read and agree to:') }}</text>
+        <view class="consent-docs">
+          <button class="consent-doc" @tap.stop="openLegal('terms')">{{ tr('《用户协议》', 'Terms of Service') }}</button>
+          <button class="consent-doc" @tap.stop="openLegal('privacy')">{{ tr('《隐私政策》', 'Privacy Policy') }}</button>
+        </view>
+        <button class="primary-button sheet-button consent-primary" open-type="getPhoneNumber" :loading="loggingIn" :disabled="loggingIn" @getphonenumber="onConsentPhone">{{ loggingIn ? tr('正在登录…', 'Signing in…') : tr('同意并登录', 'Agree & sign in') }}</button>
+        <button class="consent-cancel" :disabled="loggingIn" @tap="cancelLoginConsent">{{ tr('暂不', 'Not now') }}</button>
+      </view>
+    </view>
+    <!-- #endif -->
     <FloatingTabBar active="profile" />
   </view>
 </template>
@@ -159,8 +173,9 @@ const brandLoadFailed = ref(false)
 let giftLoginPrompted = false
 const loading = ref(false)
 const loadError = ref(false)
-// 登录相关状态集中在 usePhoneLogin：协议闸门、失败分档与登录页共用同一套行为
+// 登录相关状态集中在 usePhoneLogin：失败分档与登录请求共用同一套行为
 const { agreed, loggingIn, loginError, loginPhone, resetLoginState, toggleAgreement, handlePhoneAuth, handleDevLogin } = usePhoneLogin()
+const consentOpen = ref(false)
 // 门户令牌与学员登录分开存；onShow 里刷新，退出门户后入口文案会恢复
 const portalSignedIn = ref(false)
 const sheet = ref<'' | 'signin' | 'login' | 'contact' | 'about'>('')
@@ -228,10 +243,12 @@ async function loadUserData() {
 function openSignIn() {
   if (loggingIn.value) return
   resetLoginState()
+  consentOpen.value = false
   sheet.value = 'signin'
 }
 /** 登录成功：关弹层、刷新账户数据，并继续被打断的分享/会员码流程 */
 async function onLoginSuccess() {
+  consentOpen.value = false
   sheet.value = ''
   await loadUserData()
   resumePendingShare()
@@ -239,6 +256,20 @@ async function onLoginSuccess() {
 }
 async function onGetPhone(e: any) {
   if (await handlePhoneAuth(e)) await onLoginSuccess()
+}
+function requestLoginConsent() {
+  if (loggingIn.value) return
+  loginError.value = ''
+  consentOpen.value = true
+}
+function cancelLoginConsent() {
+  if (loggingIn.value) return
+  consentOpen.value = false
+}
+async function onConsentPhone(e: any) {
+  agreed.value = true
+  consentOpen.value = false
+  await onGetPhone(e)
 }
 // #ifdef H5
 function onTapDevLogin() {
@@ -315,7 +346,14 @@ function toggleLang() {
   uni.showToast({ title: language.value === 'zh' ? tr('已切换为中文', 'Switched to Chinese') : 'Switched to English', icon: 'none' })
 }
 function showAbout() { sheet.value = 'about' }
-function closeSheet() { if (!loggingIn.value) sheet.value = '' }
+function closeSheet() {
+  if (loggingIn.value) return
+  if (consentOpen.value) {
+    consentOpen.value = false
+    return
+  }
+  sheet.value = ''
+}
 function openLegal(tab: 'terms' | 'privacy') {
   uni.navigateTo({ url: `/pages/legal/index?tab=${tab}` })
 }
@@ -393,6 +431,16 @@ button::after { border: none; }
 .agreement-text { color: var(--c-muted); font-size: 24rpx; line-height: 44rpx; }
 .agreement-docs { display: flex; align-items: center; justify-content: center; gap: 8rpx; min-height: 44rpx; }
 .agreement-link { color: var(--c-brown); text-decoration: underline; font-size: 24rpx; line-height: 44rpx; }
+.consent-mask { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 2100; display: flex; align-items: center; justify-content: center; padding: 32rpx; background: rgba(30, 23, 17, .46); }
+.consent-card { position: relative; width: 100%; max-width: 560rpx; padding: 48rpx 40rpx 36rpx; background: var(--c-card); border-radius: 40rpx; box-shadow: 0 20rpx 60rpx rgba(30, 23, 17, .2); text-align: center; }
+.consent-close { position: absolute; top: 20rpx; right: 20rpx; width: 56rpx; height: 56rpx; padding: 0; display: flex; align-items: center; justify-content: center; background: var(--c-card-2); border-radius: 50%; }
+.consent-shield { width: 88rpx; height: 88rpx; margin: 0 auto 24rpx; display: flex; align-items: center; justify-content: center; background: var(--c-card-2); border-radius: 50%; }
+.consent-title { display: block; font-size: 38rpx; line-height: 1.5; color: var(--c-ink); }
+.consent-copy { display: block; margin-top: 16rpx; color: var(--c-muted); font-size: 26rpx; line-height: 1.8; }
+.consent-docs { display: flex; justify-content: center; gap: 24rpx; margin: 24rpx 0 32rpx; }
+.consent-doc { padding: 0; background: transparent; color: var(--c-brown); font-size: 26rpx; line-height: 1.6; text-decoration: underline; }
+.consent-primary { font-size: 30rpx; }
+.consent-cancel { margin-top: 16rpx; padding: 12rpx 24rpx; background: transparent; color: var(--c-muted); font-size: 26rpx; line-height: 1.7; }
 /* 退出登录：弱化小字，仅登录态显示 */
 .logout-foot { text-align: center; color: var(--c-muted); font-size: 24rpx; padding: 24rpx 0 16rpx; }
 .logout-foot:active { opacity: .7; }
