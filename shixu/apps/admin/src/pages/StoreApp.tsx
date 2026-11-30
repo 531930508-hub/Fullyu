@@ -146,6 +146,7 @@ export function StoreApp() {
       nav={nav}
       active={`store/${section || 'workbench'}`}
       onNavigate={(key) => navigate(`/${key}`)}
+      mainClassName={section === 'assisted' ? 'ops-main-pos' : undefined}
       topbarTitle={
         <>
           <strong>{section ? SECTION_TITLE[section] : '营业台'}</strong> · {store.name}
@@ -1334,6 +1335,7 @@ function AssistedOrder({
       <div className="assisted-layout">
         <div className="stack">
           <Panel
+            className="assisted-menu-panel"
             title="菜单"
             description="仅显示上架且本店可售的鲜酿酒单。"
             actions={

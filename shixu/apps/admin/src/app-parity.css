@@ -468,3 +468,49 @@ table.tbl.tbl-compact td:nth-child(4) { width: 88px; }
 :root { --faint: #68625b; }
 .page-meta { color: var(--muted); }
 .series-tile .t-en, .series-tile .t-qty { opacity: 1; }
+
+/* ---------- POS 点单：一屏两栏，左右各自滚动 ----------
+   右栏原为 position: sticky 且无高度上限：单据一长栏体超过视口，
+   sticky 把栏底（收款键）钉在视口外，整页也滚不到，表现为「卡住滑不下去」。
+   宽屏固定一屏高度，左侧菜单与右侧收银各做滚动容器，互不带动。 */
+@media (min-width: 1081px) {
+  .ops-main-pos {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    overflow: hidden;
+  }
+  .ops-main-pos > .ops-header,
+  .ops-main-pos > .page-head { flex: 0 0 auto; }
+  .ops-main-pos .assisted-layout {
+    flex: 1 1 auto;
+    min-height: 0;
+    grid-template-rows: minmax(0, 1fr);
+    align-items: stretch;
+  }
+  .ops-main-pos .assisted-layout > .stack {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .ops-main-pos .assisted-menu-panel {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .ops-main-pos .assisted-menu-panel > .panel-head { flex: 0 0 auto; }
+  .ops-main-pos .assisted-menu-panel > .panel-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .ops-main-pos .cart-panel {
+    position: static;
+    align-self: start;
+    max-height: 100%;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
