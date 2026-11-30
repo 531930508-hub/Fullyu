@@ -43,7 +43,7 @@ model User {
   pointsRecords    PointsRecord[]
   vouchers         Voucher[]
   /// 我发出邀请换来的买一赠一券（券归属好友，host 为邀请人）
-  hostedVouchers   Voucher[]          @relation("VoucherHost")
+  hostedVouchers   Voucher[]         @relation("VoucherHost")
   reviews          Review[]
   checkIns         CheckIn[]
   trainerProfile   TrainerProfile?
@@ -291,8 +291,8 @@ model Course {
   updatedAt             DateTime     @updatedAt @map("updated_at")
 
   // Relations
-  trainer         TrainerProfile         @relation(fields: [trainerId], references: [id])
-  venue           Venue                  @relation(fields: [venueId], references: [id])
+  trainer         TrainerProfile    @relation(fields: [trainerId], references: [id])
+  venue           Venue             @relation(fields: [venueId], references: [id])
   orders          Order[]
   checkIns        CheckIn[]
   reviews         Review[]
@@ -301,9 +301,9 @@ model Course {
   reservation     VenueReservation?
   wishes          CourseWish[]
   // 复制来源（自关联）：副本指向原往期课程；原课程删除后副本保留
-  sourceCourse    Course?                @relation("CourseCopies", fields: [sourceCourseId], references: [id], onDelete: SetNull)
-  copies          Course[]               @relation("CourseCopies")
-  notifiedWishes  CourseWish[]           @relation("CourseWishNotified")
+  sourceCourse    Course?           @relation("CourseCopies", fields: [sourceCourseId], references: [id], onDelete: SetNull)
+  copies          Course[]          @relation("CourseCopies")
+  notifiedWishes  CourseWish[]      @relation("CourseWishNotified")
 
   @@map("courses")
 }
@@ -317,8 +317,8 @@ model CourseWish {
   notifiedAt       DateTime? @map("notified_at") // 已通知时间（同一心愿只通知一次）
   notifiedCourseId String?   @map("notified_course_id") // 通知时指向的新场次
 
-  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
-  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course         Course  @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  user           User    @relation(fields: [userId], references: [id], onDelete: Cascade)
   // 通知时指向的新场次（副本被删除不影响心愿本身）
   notifiedCourse Course? @relation("CourseWishNotified", fields: [notifiedCourseId], references: [id], onDelete: SetNull)
 
@@ -396,24 +396,24 @@ model MemberTimeDiscountRule {
 
 // 候补队列（预付模式 + 双队列：会员席位 + 普通席位）
 model WaitlistEntry {
-  id          String           @id @default(cuid())
-  courseId    String           @map("course_id")
-  userId      String           @map("user_id")
-  seatType    WaitlistSeatType @map("seat_type")
-  position    Int
-  orderId     String?          @unique @map("order_id")
-  lockedPrice Decimal          @map("locked_price")
-  status      WaitlistStatus   @default(PENDING_PAYMENT)
-  paidAt      DateTime?        @map("paid_at")
-  convertedAt DateTime?        @map("converted_at")
-  refundedAt  DateTime?        @map("refunded_at")
+  id                String           @id @default(cuid())
+  courseId          String           @map("course_id")
+  userId            String           @map("user_id")
+  seatType          WaitlistSeatType @map("seat_type")
+  position          Int
+  orderId           String?          @unique @map("order_id")
+  lockedPrice       Decimal          @map("locked_price")
+  status            WaitlistStatus   @default(PENDING_PAYMENT)
+  paidAt            DateTime?        @map("paid_at")
+  convertedAt       DateTime?        @map("converted_at")
+  refundedAt        DateTime?        @map("refunded_at")
   // 候补自动退款的重试控制：失败次数 / 下次允许重试时间 / 最近一次失败原因。
   // refundAttempts 达到上限后不再自动重试，只留人工处理（避免每 5 分钟无限刷退款流水）。
-  refundAttempts    Int       @default(0) @map("refund_attempts")
-  refundNextRetryAt DateTime? @map("refund_next_retry_at")
-  refundLastError   String?   @map("refund_last_error") @db.Text
-  createdAt   DateTime         @default(now()) @map("created_at")
-  updatedAt   DateTime         @updatedAt @map("updated_at")
+  refundAttempts    Int              @default(0) @map("refund_attempts")
+  refundNextRetryAt DateTime?        @map("refund_next_retry_at")
+  refundLastError   String?          @map("refund_last_error") @db.Text
+  createdAt         DateTime         @default(now()) @map("created_at")
+  updatedAt         DateTime         @updatedAt @map("updated_at")
 
   course Course @relation(fields: [courseId], references: [id])
   user   User   @relation(fields: [userId], references: [id])
@@ -558,48 +558,48 @@ model VenueReservationLog {
 // ========== 订单与支付 ==========
 
 model Order {
-  id                     String          @id @default(cuid())
-  orderNo                String          @unique @default(cuid()) @map("order_no") // 自定义订单号 C/M/W+YYMMDD+5位流水（默认 cuid 兼容旧逻辑）
-  userId                 String          @map("user_id")
-  courseId               String?         @map("course_id")
-  communityId            String?         @map("community_id")
-  orderType              OrderType       @default(COURSE) @map("order_type")
-  originalPrice          Decimal         @map("original_price")
-  discountAmount         Decimal         @default(0) @map("discount_amount")
-  pointsDeduction        Decimal         @default(0) @map("points_deduction")
-  voucherDeduction       Decimal         @default(0) @map("voucher_deduction")
-  actualPaid             Decimal         @map("actual_paid")
-  status                 OrderStatus     @default(PENDING_PAYMENT)
-  paymentId              String?         @map("payment_id") // 微信支付单号
-  paymentTime            DateTime?       @map("payment_time")
-  cancelTime             DateTime?       @map("cancel_time")
-  cancelReason           String?         @map("cancel_reason") @db.Text
-  refundAmount           Decimal?        @map("refund_amount")
-  refundTime             DateTime?       @map("refund_time")
-  voucherId              String?         @map("voucher_id")
+  id                     String      @id @default(cuid())
+  orderNo                String      @unique @default(cuid()) @map("order_no") // 自定义订单号 C/M/W+YYMMDD+5位流水（默认 cuid 兼容旧逻辑）
+  userId                 String      @map("user_id")
+  courseId               String?     @map("course_id")
+  communityId            String?     @map("community_id")
+  orderType              OrderType   @default(COURSE) @map("order_type")
+  originalPrice          Decimal     @map("original_price")
+  discountAmount         Decimal     @default(0) @map("discount_amount")
+  pointsDeduction        Decimal     @default(0) @map("points_deduction")
+  voucherDeduction       Decimal     @default(0) @map("voucher_deduction")
+  actualPaid             Decimal     @map("actual_paid")
+  status                 OrderStatus @default(PENDING_PAYMENT)
+  paymentId              String?     @map("payment_id") // 微信支付单号
+  paymentTime            DateTime?   @map("payment_time")
+  cancelTime             DateTime?   @map("cancel_time")
+  cancelReason           String?     @map("cancel_reason") @db.Text
+  refundAmount           Decimal?    @map("refund_amount")
+  refundTime             DateTime?   @map("refund_time")
+  voucherId              String?     @map("voucher_id")
   /// 买一赠一同席单：好友免费席指向邀请人已支付的课程订单
-  sponsorOrderId         String?         @map("sponsor_order_id")
+  sponsorOrderId         String?     @map("sponsor_order_id")
   /// 社群年费订单使用的邀请/礼遇（对账用）
-  communityInviteId      String?         @map("community_invite_id")
-  communityInviteClaimId String?         @map("community_invite_claim_id")
+  communityInviteId      String?     @map("community_invite_id")
+  communityInviteClaimId String?     @map("community_invite_claim_id")
   /// 平台服务费（分）：按实付金额 10% 计提，免年费为 0
-  platformFee            Decimal         @default(0) @map("platform_fee")
-  hitTimeRuleId          String?         @map("hit_time_rule_id") // 命中的时段折扣规则（对账/排查用）
+  platformFee            Decimal     @default(0) @map("platform_fee")
+  hitTimeRuleId          String?     @map("hit_time_rule_id") // 命中的时段折扣规则（对账/排查用）
   /// 会员价卡类型口径（复用存量 card_type 列；畅练卡下线后不再关联会员卡，
   /// 品牌会员折扣路径目前写入 null，仅为存量单保留展示口径，避免上线加列）
-  memberCardType         String?         @map("card_type")
-  createdAt              DateTime        @default(now()) @map("created_at")
-  updatedAt              DateTime        @updatedAt @map("updated_at")
+  memberCardType         String?     @map("card_type")
+  createdAt              DateTime    @default(now()) @map("created_at")
+  updatedAt              DateTime    @updatedAt @map("updated_at")
 
-  user              User               @relation(fields: [userId], references: [id])
-  course            Course?            @relation(fields: [courseId], references: [id])
-  community         Community?         @relation(fields: [communityId], references: [id])
-  voucher           Voucher?           @relation(fields: [voucherId], references: [id])
+  user          User           @relation(fields: [userId], references: [id])
+  course        Course?        @relation(fields: [courseId], references: [id])
+  community     Community?     @relation(fields: [communityId], references: [id])
+  voucher       Voucher?       @relation(fields: [voucherId], references: [id])
   /// 邀请人订单（仅买一赠一好友席有值）
-  sponsor           Order?             @relation("InviteCompanion", fields: [sponsorOrderId], references: [id])
-  companions        Order[]            @relation("InviteCompanion")
-  refunds           OrderRefund[]
-  waitlistEntry     WaitlistEntry?
+  sponsor       Order?         @relation("InviteCompanion", fields: [sponsorOrderId], references: [id])
+  companions    Order[]        @relation("InviteCompanion")
+  refunds       OrderRefund[]
+  waitlistEntry WaitlistEntry?
 
   @@index([sponsorOrderId])
   @@map("orders")
@@ -2326,4 +2326,411 @@ model PresenceFinancePeriod {
 enum PresencePeriodStatus {
   OPEN
   CLOSED
+}
+
+// ==================== 集团财务中台（全新增，fg_ 前缀） ====================
+
+enum FgDataset {
+  BANK
+  REIMBURSEMENT
+  REIMB_PAYMENT
+  INVOICE_INPUT
+  INVOICE_OUTPUT
+  COA
+  EXCEPTION
+}
+
+enum FgImportStatus {
+  PROCESSING
+  IMPORTED
+  PARTIAL
+  FAILED
+}
+
+enum FgBankDirection {
+  IN
+  OUT
+}
+
+enum FgReimbDirection {
+  EXPENSE
+  PAYMENT
+  ZERO
+}
+
+enum FgMatchStatus {
+  UNMATCHED
+  SUGGESTED
+  CONFIRMED
+  SETTLED
+  DIFF
+}
+
+enum FgPaymentStatus {
+  PAID
+  PARTIAL
+  UNPAID
+  NO_PAYMENT
+  TO_CONFIRM
+}
+
+enum FgInvoiceStatus {
+  MATCHED
+  MISSING
+  PENDING
+}
+
+enum FgMatchType {
+  REIMB_BANK
+  INVOICE_BANK
+  INVOICE_REIMB
+  SUPPLIER_INVOICE
+  INTERNAL
+}
+
+enum FgMatchBatchStatus {
+  SUGGESTED
+  CONFIRMED
+  REJECTED
+}
+
+enum FgSupplierType {
+  RENT
+  PROPERTY
+  LABOR_PLATFORM
+  PLATFORM
+  PROCUREMENT
+  SERVICE
+  LOGISTICS
+  TAX
+  SOCIAL
+  INTERNAL
+  OTHER
+}
+
+enum FgContractStatus {
+  UNKNOWN
+  MISSING
+  SIGNED
+}
+
+enum FgExceptionStatus {
+  OPEN
+  CLOSED
+}
+
+enum FgInvoiceKind {
+  INPUT
+  OUTPUT
+}
+
+model FgImportBatch {
+  id           String         @id @default(cuid())
+  dataset      FgDataset
+  fileName     String         @map("file_name") @db.VarChar(255)
+  fileHash     String         @map("file_hash") @db.VarChar(64)
+  rowsTotal    Int            @default(0) @map("rows_total")
+  rowsImported Int            @default(0) @map("rows_imported")
+  rowsSkipped  Int            @default(0) @map("rows_skipped")
+  rowsError    Int            @default(0) @map("rows_error")
+  amountTotal  Decimal        @default(0) @map("amount_total") @db.Decimal(18, 2)
+  status       FgImportStatus
+  errorJson    Json?          @map("error_json")
+  meta         Json?
+  importedBy   String         @map("imported_by") @db.VarChar(100)
+  importedAt   DateTime       @default(now()) @map("imported_at")
+
+  @@index([dataset, importedAt])
+  @@index([fileHash])
+  @@map("fg_import_batch")
+}
+
+model FgEntity {
+  code   String  @id @db.VarChar(10)
+  name   String  @db.VarChar(100)
+  taxNo  String? @map("tax_no") @db.VarChar(30)
+  type   String? @db.VarChar(20)
+  active Boolean @default(true)
+
+  @@map("fg_entity")
+}
+
+model FgStore {
+  id         String @id @default(cuid())
+  entityCode String @map("entity_code") @db.VarChar(10)
+  name       String @db.VarChar(100)
+
+  @@unique([entityCode, name])
+  @@map("fg_store")
+}
+
+model FgAccount {
+  code             String   @id @db.VarChar(20)
+  name             String   @db.VarChar(100)
+  level            Int
+  isDetail         Boolean  @map("is_detail")
+  direction        String   @db.VarChar(10)
+  category         String   @db.VarChar(50)
+  presetAux        String?  @map("preset_aux") @db.Text
+  suggestedAux     String?  @map("suggested_aux") @db.Text
+  requiredNote     String?  @map("required_note") @db.Text
+  usageNote        String?  @map("usage_note") @db.Text
+  applicableEntity String?  @map("applicable_entity") @db.VarChar(100)
+  fsItem           String?  @map("fs_item") @db.VarChar(100)
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  @@map("fg_account")
+}
+
+model FgSupplier {
+  id             String           @id @default(cuid())
+  name           String           @unique @db.VarChar(255)
+  normalizedName String           @map("normalized_name") @db.VarChar(255)
+  type           FgSupplierType   @default(OTHER)
+  isRelatedParty Boolean          @default(false) @map("is_related_party")
+  contractStatus FgContractStatus @default(UNKNOWN) @map("contract_status")
+  note           String?          @db.Text
+  createdAt      DateTime         @default(now()) @map("created_at")
+  updatedAt      DateTime         @updatedAt @map("updated_at")
+
+  @@index([normalizedName])
+  @@index([type])
+  @@index([isRelatedParty])
+  @@map("fg_supplier")
+}
+
+model FgBankTxn {
+  id                  String          @id @default(cuid())
+  entityCode          String          @map("entity_code") @db.VarChar(10)
+  entityName          String          @map("entity_name") @db.VarChar(100)
+  storeName           String?         @map("store_name") @db.VarChar(100)
+  accountNo           String          @map("account_no") @db.VarChar(40)
+  txnDate             DateTime        @map("txn_date") @db.Date
+  txnTime             String?         @map("txn_time") @db.VarChar(20)
+  direction           FgBankDirection
+  amount              Decimal         @db.Decimal(18, 2)
+  balance             Decimal?        @db.Decimal(18, 2)
+  counterpartyName    String          @map("counterparty_name") @db.VarChar(255)
+  counterpartyAccount String?         @map("counterparty_account") @db.VarChar(60)
+  counterpartyBank    String?         @map("counterparty_bank") @db.VarChar(255)
+  txnType             String?         @map("txn_type") @db.VarChar(100)
+  memo                String?         @db.Text
+  serialNo            String          @unique @map("serial_no") @db.VarChar(80)
+  sourceFile          String          @map("source_file") @db.VarChar(255)
+  sourceRow           Int             @map("source_row")
+  importBatchId       String          @map("import_batch_id") @db.VarChar(30)
+  matchStatus         FgMatchStatus   @default(UNMATCHED) @map("match_status")
+  matchedAmount       Decimal         @default(0) @map("matched_amount") @db.Decimal(18, 2)
+  supplierId          String?         @map("supplier_id") @db.VarChar(30)
+  category            String?         @db.VarChar(50)
+  createdAt           DateTime        @default(now()) @map("created_at")
+  updatedAt           DateTime        @updatedAt @map("updated_at")
+
+  @@index([entityCode, txnDate])
+  @@index([counterpartyName])
+  @@index([matchStatus])
+  @@index([direction])
+  @@index([supplierId])
+  @@map("fg_bank_txn")
+}
+
+model FgReimbursement {
+  id                    String           @id @default(cuid())
+  sourceTable           String           @map("source_table") @db.VarChar(50)
+  sourceNo              String           @map("source_no") @db.VarChar(50)
+  date                  DateTime         @db.Date
+  month                 String           @db.VarChar(7)
+  item                  String           @db.Text
+  handler               String?          @db.VarChar(100)
+  statusRaw             String           @map("status_raw") @db.VarChar(50)
+  payerName             String?          @map("payer_name") @db.VarChar(100)
+  payerCode             String?          @map("payer_code") @db.VarChar(10)
+  expenseEntityName     String?          @map("expense_entity_name") @db.VarChar(100)
+  expenseEntityCode     String?          @map("expense_entity_code") @db.VarChar(10)
+  attributionEntityCode String?          @map("attribution_entity_code") @db.VarChar(10)
+  attributionBasis      String?          @map("attribution_basis") @db.VarChar(50)
+  amountOriginal        Decimal          @map("amount_original") @db.Decimal(18, 2)
+  direction             FgReimbDirection
+  amountAbs             Decimal          @map("amount_abs") @db.Decimal(18, 2)
+  invoiceNo             String?          @map("invoice_no") @db.VarChar(80)
+  sellerName            String?          @map("seller_name") @db.VarChar(255)
+  invoiceDate           DateTime?        @map("invoice_date") @db.Date
+  bankAmount            Decimal?         @map("bank_amount") @db.Decimal(18, 2)
+  bankTime              DateTime?        @map("bank_time") @db.Date
+  bankCounterparty      String?          @map("bank_counterparty") @db.VarChar(255)
+  remark                String?          @db.Text
+  dataFlag              String?          @map("data_flag") @db.VarChar(100)
+  accountOverride       String?          @map("account_override") @db.VarChar(20)
+  accountSuggested      String?          @map("account_suggested") @db.VarChar(20)
+  accountSuggestedName  String?          @map("account_suggested_name") @db.VarChar(100)
+  accountKeyword        String?          @map("account_keyword") @db.VarChar(50)
+  accountConfidence     Float?           @map("account_confidence")
+  paymentStatus         FgPaymentStatus  @default(UNPAID) @map("payment_status")
+  invoiceStatus         FgInvoiceStatus  @default(MISSING) @map("invoice_status")
+  matchStatus           FgMatchStatus    @default(UNMATCHED) @map("match_status")
+  matchedAmount         Decimal          @default(0) @map("matched_amount") @db.Decimal(18, 2)
+  voucherStatus         String           @default("NONE") @map("voucher_status") @db.VarChar(20)
+  importBatchId         String           @map("import_batch_id") @db.VarChar(30)
+  createdAt             DateTime         @default(now()) @map("created_at")
+  updatedAt             DateTime         @updatedAt @map("updated_at")
+
+  @@unique([sourceTable, sourceNo])
+  @@index([month])
+  @@index([handler])
+  @@index([payerCode])
+  @@index([attributionEntityCode])
+  @@index([paymentStatus])
+  @@index([invoiceStatus])
+  @@index([matchStatus])
+  @@map("fg_reimbursement")
+}
+
+model FgReimbursementPayment {
+  id               String        @id @default(cuid())
+  sourceTable      String        @map("source_table") @db.VarChar(50)
+  sourceNo         String        @unique @map("source_no") @db.VarChar(50)
+  date             DateTime      @db.Date
+  month            String        @db.VarChar(7)
+  payerName        String?       @map("payer_name") @db.VarChar(100)
+  payerCode        String?       @map("payer_code") @db.VarChar(10)
+  amount           Decimal       @db.Decimal(18, 2)
+  bankCounterparty String?       @map("bank_counterparty") @db.VarChar(255)
+  bankTime         DateTime?     @map("bank_time") @db.Date
+  remark           String?       @db.Text
+  matchStatus      FgMatchStatus @default(UNMATCHED) @map("match_status")
+  matchedAmount    Decimal       @default(0) @map("matched_amount") @db.Decimal(18, 2)
+  importBatchId    String        @map("import_batch_id") @db.VarChar(30)
+  createdAt        DateTime      @default(now()) @map("created_at")
+
+  @@index([month])
+  @@index([payerCode])
+  @@index([matchStatus])
+  @@map("fg_reimbursement_payment")
+}
+
+model FgInvoice {
+  id            String        @id @default(cuid())
+  kind          FgInvoiceKind
+  dedupeKey     String        @unique @map("dedupe_key") @db.VarChar(191)
+  entityCode    String        @map("entity_code") @db.VarChar(10)
+  entityName    String        @map("entity_name") @db.VarChar(100)
+  yearMonth     String        @map("year_month") @db.VarChar(7)
+  invoiceDate   DateTime      @map("invoice_date") @db.Date
+  invoiceNo     String        @map("invoice_no") @db.VarChar(80)
+  sellerTaxNo   String?       @map("seller_tax_no") @db.VarChar(30)
+  sellerName    String        @map("seller_name") @db.VarChar(255)
+  buyerTaxNo    String?       @map("buyer_tax_no") @db.VarChar(30)
+  buyerName     String        @map("buyer_name") @db.VarChar(255)
+  amount        Decimal       @db.Decimal(18, 2)
+  tax           Decimal       @db.Decimal(18, 2)
+  total         Decimal       @db.Decimal(18, 2)
+  taxRate       Float?        @map("tax_rate")
+  status        String?       @db.VarChar(50)
+  isPositive    Boolean       @default(true) @map("is_positive")
+  invoiceType   String?       @map("invoice_type") @db.VarChar(50)
+  riskLevel     String?       @map("risk_level") @db.VarChar(50)
+  relatedParty  Boolean       @default(false) @map("related_party")
+  checkStatus   String?       @map("check_status") @db.VarChar(50)
+  evidence      String?       @db.Text
+  importBatchId String        @map("import_batch_id") @db.VarChar(30)
+  matchStatus   FgMatchStatus @default(UNMATCHED) @map("match_status")
+  matchedAmount Decimal       @default(0) @map("matched_amount") @db.Decimal(18, 2)
+  createdAt     DateTime      @default(now()) @map("created_at")
+
+  @@index([kind, sellerName])
+  @@index([kind, invoiceNo])
+  @@index([invoiceDate])
+  @@index([entityCode])
+  @@index([matchStatus])
+  @@index([relatedParty])
+  @@map("fg_invoice")
+}
+
+model FgMatchBatch {
+  id          String             @id @default(cuid())
+  type        FgMatchType
+  status      FgMatchBatchStatus @default(SUGGESTED)
+  confidence  Float?
+  note        String?            @db.Text
+  createdBy   String             @map("created_by") @db.VarChar(100)
+  confirmedBy String?            @map("confirmed_by") @db.VarChar(100)
+  confirmedAt DateTime?          @map("confirmed_at")
+  createdAt   DateTime           @default(now()) @map("created_at")
+
+  @@index([type, status])
+  @@index([status, createdAt])
+  @@map("fg_match_batch")
+}
+
+model FgMatchItem {
+  id        String   @id @default(cuid())
+  batchId   String   @map("batch_id") @db.VarChar(30)
+  leftType  String   @map("left_type") @db.VarChar(30)
+  leftId    String   @map("left_id") @db.VarChar(30)
+  rightType String   @map("right_type") @db.VarChar(30)
+  rightId   String   @map("right_id") @db.VarChar(30)
+  amount    Decimal  @db.Decimal(18, 2)
+  note      String?  @db.VarChar(255)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@unique([batchId, leftType, leftId, rightType, rightId])
+  @@index([batchId])
+  @@index([leftType, leftId])
+  @@index([rightType, rightId])
+  @@map("fg_match_item")
+}
+
+model FgAccountRule {
+  id          String  @id @default(cuid())
+  scope       String  @db.VarChar(30)
+  keyword     String  @db.VarChar(100)
+  accountCode String  @map("account_code") @db.VarChar(20)
+  priority    Int     @default(100)
+  active      Boolean @default(true)
+  note        String? @db.VarChar(255)
+
+  @@unique([scope, keyword])
+  @@index([scope, active, priority])
+  @@map("fg_account_rule")
+}
+
+model FgAuditLog {
+  id           String   @id @default(cuid())
+  action       String   @db.VarChar(50)
+  objectType   String   @map("object_type") @db.VarChar(50)
+  objectId     String   @map("object_id") @db.VarChar(50)
+  beforeJson   Json?    @map("before_json")
+  afterJson    Json?    @map("after_json")
+  operatorId   String   @map("operator_id") @db.VarChar(50)
+  operatorName String   @map("operator_name") @db.VarChar(100)
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@index([objectType, objectId])
+  @@index([createdAt])
+  @@map("fg_audit_log")
+}
+
+model FgException {
+  id            String            @id @default(cuid())
+  code          String            @unique @db.VarChar(100)
+  category      String            @db.VarChar(50)
+  objectType    String?           @map("object_type") @db.VarChar(50)
+  objectId      String?           @map("object_id") @db.VarChar(50)
+  count         Int?
+  amount        Decimal?          @db.Decimal(18, 2)
+  fact          String            @db.Text
+  suggestion    String?           @db.Text
+  owner         String?           @db.VarChar(100)
+  dueDate       DateTime?         @map("due_date") @db.Date
+  status        FgExceptionStatus @default(OPEN)
+  result        String?           @db.Text
+  closedBy      String?           @map("closed_by") @db.VarChar(100)
+  closedAt      DateTime?         @map("closed_at")
+  importBatchId String?           @map("import_batch_id") @db.VarChar(30)
+  createdAt     DateTime          @default(now()) @map("created_at")
+  updatedAt     DateTime          @updatedAt @map("updated_at")
+
+  @@index([status, category])
+  @@index([objectType, objectId])
+  @@map("fg_exception")
 }
