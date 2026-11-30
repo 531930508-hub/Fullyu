@@ -115,6 +115,18 @@
 
 ---
 
+**2026-11-30 记录：时叙小程序开发版 `2026.11.30.1` 已上传，线上仍未发布。**
+
+本版从 `origin/main`（`0c9b2df`，mp 源码 tip `0d25714`）干净 worktree 重打，含 11-24 之后未上传的 4 个定位/坐标提交（`85d2307`、`f004cfe`、`12550bb`、`0d25714`）；`env-switch.test.cjs` 5/5、`mp-release-gate` 通过；AppID `wxd9e4e4568d1bc8bb`，953,484 B；产物快照 `~/Desktop/_releases/shixu/20261130-121520-v2026.11.30.1`，上一开发版为 `2026.11.24.1`。仓库记录显示时叙小程序此前各版均「未提审、未发布」；本次同样未设体验版、未提审、未发布线上，需公众平台手动完成体验版 → 提审 → 发布。
+
+---
+
 **2026-11-29 决定：生产 jar 只能从 `main` 重打；分支直发会把 main 上的修复悄悄盖掉。**
 
 原因：11-29 19:27 那次发的是分支 tip `8a7ef0b`（未合 main），它不含 11-24 的 `b6e56b1`，现网结算明细直接退回「基础薪资单价」，而 `servers.md` 只记了"未合 main、未打 tag"，没有任何机制拦住。现在分支已合回 main（`75715a0`，快进无冲突），main tip `63c5a21` 重打并于 23:14 换上生产，jar 内旧词 0 处。另记两条教训：① `pom.xml` 的 `skipTests` 默认 true，`mvn test` 不加 `-DskipTests=false` 是假绿；② `deploy-prod.sh` 在 `set -u` + bash 3.2 下空数组展开会报 unbound，必须带 `PF_DB_HOST=test-cityretreat PF_DB_CNF=/opt/fullyu-mall-test/.rds.cnf` 走库检查，别直接 `--skip-preflight`。
+
+---
+
+**2026-11-30 决定：时叙西岸店取餐位置固定为已印刷桌签的 8 个（吧台01、吧台02、窗边01–06），后台导出/打印桌签前必须先保存门店配置。**
+
+原因：11-28 调整座位后导出了 8 张桌签并已送印，但生产库从未保存过这 8 个位置——当天后台发出了导出却没有发出保存请求（nginx 14 天 PATCH `/api/admin/stores` 为 0 条，`logs` 无「更新门店配置」，11-27～11-30 每日备份里 `stores.sh` 全是 12 个默认值），页面刷新即回到默认列表。桌签二维码内容是「门店ID|位置名」，位置名一变实物码就作废或下单被拒（`orders.service` 校验 seat 必须在本店列表）。现已把生产与测试 `stores.sh.positions_json` 恢复为上述 8 个并补审计日志；后台导出桌签改为「有未保存改动时禁止导出」，`seed-data.ts` 与 `deploy/apply-store-launch-data.cjs` 的西岸店默认位置同步改为 8 个，防止重跑脚本再次冲掉。

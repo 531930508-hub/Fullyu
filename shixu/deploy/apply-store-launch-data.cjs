@@ -29,6 +29,8 @@ const POSITIONS_STANDARD = [
   '吧台01', '吧台02', '吧台03', '吧台04', '吧台05', '吧台06', '吧台07', '吧台08',
   '窗边01', '窗边02', '窗边03', '窗边04'
 ];
+// 西岸店实际桌位：与已印刷桌签一致（吧台 2 个、窗边 6 个）。改名会让实物码失效。
+const POSITIONS_SH = ['吧台01', '吧台02', '窗边01', '窗边02', '窗边03', '窗边04', '窗边05', '窗边06'];
 const POSITIONS_BJ = ['01桌', '02桌', '03桌', '04桌', '吧台01', '吧台02'];
 
 const STORES = [
@@ -49,7 +51,7 @@ const STORES = [
     hours: '10:00–21:00',
     printerStatus: 'online',
     channels: { mini: true, assisted: true, meituan: true, taobao: true },
-    positions: POSITIONS_STANDARD,
+    positions: POSITIONS_SH,
     wait: 8
   },
   {
