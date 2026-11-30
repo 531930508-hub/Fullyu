@@ -1,15 +1,4 @@
-/**
- * 手机号登录的共用逻辑：登录页（pages/login）与「我的」登录弹层都用这一份，行为不能各写一套。
- *
- * 协议闸门（现场反馈「点登录/取消后没反应」的修复）：
- * 旧做法是未勾选时把按钮换成普通按钮、点按只在底部弹层里标一行红字。底部弹层一滚动、
- * 或者顾客根本没注意到那行小字，主观上就是「点了没反应」，随后取消授权也停在原地。
- * 现在的顺序是：
- *   1. 点「手机号一键登录」→ 未勾选协议先弹系统确认框（不会被弹层遮住）；
- *   2. 点「同意并登录」→ 记为已同意，直接继续登录，不需要再点第二次；
- *   3. 点「取消」→ 明确提示「需同意用户协议后才能登录」，而不是静默留在原地。
- * 协议默认不勾选（合规要求），每次登录成功后重置，下一次登录重新征求同意。
- */
+// 协议确认由登录弹层在 getPhoneNumber 前完成；这里只处理取号回调和登录结果。
 import { ref } from 'vue'
 import { useUserStore } from '@/stores/user'
 import { tr } from '@/locale'
@@ -79,10 +68,9 @@ export function usePhoneLogin() {
     }
   }
 
-  /** 微信一键登录：open-type="getPhoneNumber" 的回调，先过协议闸门再换号 */
+  /** 微信一键登录：协议已在第二层确认卡中取得，这里只处理取号回调 */
   async function handlePhoneAuth(event: any): Promise<boolean> {
     if (loggingIn.value) return false
-    if (!(await ensureConsent())) return false
     const auth = readPhoneAuthEvent(event)
     if (!auth.code) {
       // 微信把「用户取消」和「手机号快速验证不可用（隐私指引未声明手机号 / 未开通 / 未认证 / 额度不足）」
