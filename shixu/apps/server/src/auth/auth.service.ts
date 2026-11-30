@@ -95,6 +95,33 @@ export class AuthService {
   }
 
   /**
+   * 自助修改密码：校验原密码后立即生效。
+   * tokenVersion +1 让该账号所有设备上的旧登录（含当前这次）一起失效，必须重新登录。
+   */
+  async changePassword(staffId: string, oldPassword: string, newPassword: string) {
+    const row = await this.prisma.user.findUnique({ where: { id: staffId } });
+    if (!row) throw unauthorized('账号不存在');
+    if (!bcrypt.compareSync(oldPassword, row.passwordHash)) throw badRequest('原密码不正确');
+    if (oldPassword === newPassword) throw badRequest('新密码不能与原密码相同');
+
+    await this.prisma.user.update({
+      where: { id: staffId },
+      data: {
+        passwordHash: bcrypt.hashSync(newPassword, 10),
+        tokenVersion: { increment: 1 }
+      }
+    });
+    await logAction(this.prisma, {
+      actorId: row.id,
+      actorName: row.name,
+      action: '修改密码',
+      detail: '旧登录状态已失效',
+      type: 'auth'
+    });
+    return { ok: true };
+  }
+
+  /**
    * H5 预览 / 隔离测试用的手机号会话：仅 mock 适配层开放，必须带合法手机号。
    * 手机号是顾客唯一身份，同一号码永远回到同一顾客，不会新建空白档案。
    */

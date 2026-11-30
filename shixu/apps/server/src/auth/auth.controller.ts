@@ -14,6 +14,11 @@ const loginSchema = z.object({
   password: z.string().min(1)
 });
 
+const changePasswordSchema = z.object({
+  oldPassword: z.string().min(1, '请填写原密码').max(72, '密码最多 72 位'),
+  newPassword: z.string().min(1, '请填写新密码').max(72, '密码最多 72 位')
+});
+
 const sessionSchema = z.object({
   // SEC-01：会员码不再参与建会话。这里不声明该字段，zod 会直接剥离旧客户端
   // 带来的 memberCode，避免任何「凭会员码恢复他人会话」的路径复活。
@@ -35,6 +40,13 @@ export class AuthController {
   @UseGuards(StaffGuard)
   async me(@Staff() staff: StaffContext) {
     return { staff: mapStaffSummary(staff) };
+  }
+
+  @Post('auth/password')
+  @UseGuards(StaffGuard)
+  async changePassword(@Body() body: unknown, @Staff() staff: StaffContext) {
+    const input = parseInput(changePasswordSchema, body);
+    return this.authService.changePassword(staff.id, input.oldPassword, input.newPassword);
   }
 
   @Post('customer/session')

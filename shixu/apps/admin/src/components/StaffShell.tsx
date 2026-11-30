@@ -2,9 +2,10 @@ import React, { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useStaffAuth } from '../lib/auth';
 import { useApprovalCount } from '../lib/approvalBadge';
+import { api, ApiError } from '../lib/api';
 import { groupNav, groupOf, pinnedNav, type OpsNavItem } from '../lib/nav';
 import { Icon } from './Icons';
-import { Logo } from './ui';
+import { Field, Logo, Modal, useToast } from './ui';
 
 export type NavItem = OpsNavItem & {
   badge?: number;
@@ -33,7 +34,13 @@ export function StaffShell({
   const { staff, logout, can } = useStaffAuth();
   const navigate = useNavigate();
   const location = useLocation();
+  const notify = useToast();
   const [open, setOpen] = useState(false);
+  // 自助改密：保存后 tokenVersion 递增，本账号所有设备（含当前页）都要重新登录。
+  const [pwdOpen, setPwdOpen] = useState(false);
+  const [pwdBusy, setPwdBusy] = useState(false);
+  const [pwdError, setPwdError] = useState<string | null>(null);
+  const [pwdForm, setPwdForm] = useState({ oldPassword: '', newPassword: '', confirmPassword: '' });
   // 宽屏侧栏可以收成 72px 图标栏，状态记在本地，换页/刷新都不弹回来。
   const [collapsed, setCollapsed] = useState(() => {
     try {
@@ -113,6 +120,32 @@ export function StaffShell({
     setCollapsed((value) => !value);
   };
 
+  const openChangePassword = () => {
+    setPwdForm({ oldPassword: '', newPassword: '', confirmPassword: '' });
+    setPwdError(null);
+    setPwdOpen(true);
+  };
+
+  const submitChangePassword = async (event?: React.FormEvent) => {
+    event?.preventDefault();
+    if (!pwdForm.oldPassword) return setPwdError('请输入原密码');
+    if (!pwdForm.newPassword) return setPwdError('请输入新密码');
+    if (pwdForm.newPassword !== pwdForm.confirmPassword) return setPwdError('两次输入的新密码不一致');
+    setPwdBusy(true);
+    setPwdError(null);
+    try {
+      await api.staffChangePassword(pwdForm.oldPassword, pwdForm.newPassword);
+      setPwdOpen(false);
+      logout();
+      notify('密码已修改，请用新密码重新登录', 'ok');
+      navigate('/login', { replace: true });
+    } catch (error) {
+      setPwdError(error instanceof ApiError ? error.message : '修改失败，请稍后重试');
+    } finally {
+      setPwdBusy(false);
+    }
+  };
+
   return (
     <div className="app-shell">
       <div className={`ops-shell ${collapsed ? 'sidebar-collapsed' : ''}`}>
@@ -190,9 +223,12 @@ export function StaffShell({
           </nav>
           <div className="sidebar-user">
             <span>{initials}</span>
-            <div>
+            <div className="who">
               <strong>{staff?.name}</strong>
               <small>{staff?.roles.map((role) => role.name).join(' / ') || '—'}</small>
+              <button type="button" className="who-pwd" onClick={openChangePassword}>
+                修改密码
+              </button>
             </div>
             <button
               type="button"
@@ -232,6 +268,57 @@ export function StaffShell({
         </main>
       </div>
       {open ? <div className="sidebar-scrim" onClick={() => setOpen(false)} /> : null}
+      <Modal
+        open={pwdOpen}
+        title="修改密码"
+        description="保存后，此账号在所有设备上的登录都会立即失效，需要用新密码重新登录。"
+        onClose={() => {
+          if (!pwdBusy) setPwdOpen(false);
+        }}
+        footer={
+          <>
+            <button type="button" className="btn" onClick={() => setPwdOpen(false)} disabled={pwdBusy}>
+              取消
+            </button>
+            <button
+              type="button"
+              className="btn primary"
+              onClick={() => void submitChangePassword()}
+              disabled={pwdBusy}
+            >
+              {pwdBusy ? '保存中…' : '保存'}
+            </button>
+          </>
+        }
+      >
+        <form className="form-grid" onSubmit={submitChangePassword}>
+          <Field label="原密码" className="span-2">
+            <input
+              type="password"
+              autoComplete="current-password"
+              value={pwdForm.oldPassword}
+              onChange={(event) => setPwdForm({ ...pwdForm, oldPassword: event.target.value })}
+            />
+          </Field>
+          <Field label="新密码" className="span-2">
+            <input
+              type="password"
+              autoComplete="new-password"
+              value={pwdForm.newPassword}
+              onChange={(event) => setPwdForm({ ...pwdForm, newPassword: event.target.value })}
+            />
+          </Field>
+          <Field label="确认新密码" className="span-2">
+            <input
+              type="password"
+              autoComplete="new-password"
+              value={pwdForm.confirmPassword}
+              onChange={(event) => setPwdForm({ ...pwdForm, confirmPassword: event.target.value })}
+            />
+          </Field>
+          {pwdError ? <p className="field-error span-2">{pwdError}</p> : null}
+        </form>
+      </Modal>
     </div>
   );
 }

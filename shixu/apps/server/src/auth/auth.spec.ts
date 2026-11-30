@@ -45,6 +45,47 @@ describe('认证与会话', () => {
     expect(missing.status).toBe(401);
   });
 
+  it('后台账号可自助修改密码：旧密码与旧令牌一并失效', async () => {
+    const username = '13900009999';
+    await h.prisma.user.create({
+      data: {
+        id: 'U-test-pwd',
+        name: '改密测试',
+        username,
+        passwordHash: bcrypt.hashSync('old-pass-01', 10)
+      }
+    });
+    const token = await h.login(username, 'old-pass-01');
+
+    const wrong = await h.api('post', '/auth/password', token, {
+      oldPassword: 'wrong-pass',
+      newPassword: 'new-pass-02'
+    });
+    expect(wrong.status).toBe(400);
+
+    const same = await h.api('post', '/auth/password', token, {
+      oldPassword: 'old-pass-01',
+      newPassword: 'old-pass-01'
+    });
+    expect(same.status).toBe(400);
+
+    const ok = await h.api('post', '/auth/password', token, {
+      oldPassword: 'old-pass-01',
+      newPassword: 'new-pass-02'
+    });
+    expect(ok.status).toBe(201);
+    expect(ok.body.ok).toBe(true);
+
+    // 改密后当前令牌（版本号已递增）立即失效。
+    expect((await h.api('get', '/auth/me', token)).status).toBe(401);
+
+    const oldLogin = await h.api('post', '/auth/login', null, { username, password: 'old-pass-01' });
+    expect(oldLogin.status).toBe(401);
+
+    const newLogin = await h.api('post', '/auth/login', null, { username, password: 'new-pass-02' });
+    expect(newLogin.status).toBe(201);
+  });
+
   it('缺少令牌访问后台接口返回 401', async () => {
     const res = await h.api('get', '/admin/me');
     expect(res.status).toBe(401);

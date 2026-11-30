@@ -102,6 +102,8 @@ export const api = {
       token: null
     }),
   staffMe: () => request<{ staff: import('./types').Staff }>('/auth/me'),
+  staffChangePassword: (oldPassword: string, newPassword: string) =>
+    request<{ ok: boolean }>('/auth/password', { method: 'POST', body: { oldPassword, newPassword } }),
 
   customerSession: (body: { memberCode?: string; name?: string; phone?: string } = {}) =>
     request<{ token: string; customer: import('./types').Customer }>('/customer/session', {

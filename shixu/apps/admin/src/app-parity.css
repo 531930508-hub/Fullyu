@@ -325,6 +325,16 @@ table.tbl.tbl-compact td:nth-child(4) { width: 88px; }
 .sidebar-user strong { display: block; font-size: 12px; font-weight: 550; }
 .sidebar-user small { display: block; font-size: 10px; color: var(--muted); }
 .sidebar-user .icon-btn { margin-left: auto; width: 32px; height: 32px; border: 0; background: transparent; }
+.sidebar-user .who-pwd {
+  display: block;
+  margin-top: 2px;
+  padding: 0;
+  font-size: 10px;
+  color: var(--muted);
+  text-align: left;
+  min-height: 0;
+}
+.sidebar-user .who-pwd:hover { color: var(--ink); text-decoration: underline; }
 
 /* Login page keeps its own calm centered card. */
 .login-shell { min-height: 100dvh; display: grid; place-items: center; padding: 32px 18px; }
