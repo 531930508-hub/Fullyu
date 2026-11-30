@@ -29,7 +29,7 @@
 				</view>
 			</view>
 			<view class="pt-7 gap-3 ">
-				<button class=" h-[80rpx] flex justify-center items-center bg-[#584219] text-white text-[28rpx]" >{{ t('一建领取') }}</button>
+				<button class=" h-[80rpx] flex justify-center items-center bg-[#584219] text-white text-[28rpx]" @click="goHome">{{ t('回到首页') }}</button>
 			</view>
 		</view>
 	</view>
@@ -56,6 +56,10 @@
 		onMounted,
 		getCurrentInstance
 	} from 'vue'
+
+	const goHome = () => {
+		uni.switchTab({ url: '/pages/index/index' })
+	}
 	
 </script>
 

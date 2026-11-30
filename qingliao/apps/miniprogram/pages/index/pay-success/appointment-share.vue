@@ -1,7 +1,7 @@
 <template>
 	<view class="min-h-screen  bg-[#F6F4F2] " :class="localeClass()">
 		<!-- :style="{position: '-webkit-sticky',position:'sticky',top:customBar+'px','z-index':'99'}" -->
-		<view class="pb-8">
+		<view class="pb-[220rpx]">
 			<!-- <view class="bg-white h-[120rpx] font-semibold flex items-center pl-5 text-[#584219]">
 				<text>预约成功，Full愈期待您的光临</text>
 			</view> -->
@@ -51,6 +51,9 @@
 						class="w-2/3 h-[80rpx] flex justify-center items-center bg-[#584219] text-white text-[28rpx]">{{ t('一建领取') }}</button>
 				</view>
 
+			</view>
+			<view class="fixed bottom-0 left-0 right-0 px-5 py-4 bg-white border-top safe-bottom">
+				<button class="h-[80rpx] flex justify-center items-center bg-[#584219] text-white text-[28rpx]" @click="goHome">{{ t('回到首页') }}</button>
 			</view>
 		</view>
 	</view>
@@ -165,6 +168,10 @@
 				console.log('打开成功');
 			}
 		})
+	}
+
+	const goHome = () => {
+		uni.switchTab({ url: '/pages/index/index' })
 	}
 
 	const receiveOrder = async () => {

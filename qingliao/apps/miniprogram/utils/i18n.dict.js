@@ -81,6 +81,7 @@ const dict = {
 	'手机号快捷登录': 'Sign in with phone',
 	'微信一键登录': 'Sign in with WeChat',
 	'暂不登录': 'Not now',
+	'回到首页': 'Back to home',
 	'暂未登录': 'Not signed in',
 	'登录查看': 'Sign in to view',
 	'为了给您提供更好的服务请注册登陆': 'Sign in so we can serve you better',
