@@ -238,3 +238,5 @@
 验证：`/api/shop/authorized` 200（重启约 88s 就绪）；新进程 environ 含 9 个键；自签 JWT 调 `/api/adminNotice/status` 返回 `enabled/realDeliveryEnabled/templateConfigured/qrAvailable` 均为 true；公众号模板列表 4 个中含目标模板 ID。未验证：真实扫码绑定与首条审批推送（需管理员个人绑定+关注）。
 
 待人工：公众号「网页授权域名」需含 `cityretreat.fullyu.cn`（服务号最多 2 个，测试域名已占其一），否则扫码回调报 `redirect_uri` 错误。回滚：恢复 `/etc/fullyu/qingliao.env.bak-notice-20261130-2157` 并 `stop-120.sh` + `start-120.sh`。
+
+补记（22:10）：扫码报 10003 后查明 `cityretreat.fullyu.cn` 根路径被 SPA 兜底成首页、未提供 MP_verify 文件。已按 vhost 预留说明在 `qingliao-cityretreat.conf` 加 `MP_verify_mykulC90vaTl9goH.txt` 精确 alias（指向 `/home/www/mall-wp/`），`nginx -t` 通过并 reload；两域名该文件均返回 16 字节 `text/plain` 原文，`/api` 与首页 200。回滚 nginx：恢复 `/root/backups/nginx/cityretreat-20261130-2210.conf` 后 reload。域名仍需在公众号后台手动加入「网页授权域名」。
