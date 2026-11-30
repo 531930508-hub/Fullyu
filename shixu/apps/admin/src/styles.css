@@ -1053,6 +1053,14 @@ button.shift-cell:focus-visible { outline: 2px solid var(--accent); outline-offs
 .shift-presets { margin-top: 14px; }
 .shift-plan-preview { margin-top: 12px; font-size: 11.5px; color: var(--muted); }
 
+/* 补行来的非在职合作者（暂停/结束/待审核）：保留历史行，整行置灰、不可点。 */
+.shift-grid tr.is-inactive td,
+.shift-grid tr.is-inactive td.shift-name { background: #f7f5f1; }
+.shift-grid tr.is-inactive td.shift-name strong { color: var(--muted); }
+.shift-grid tr.is-inactive .shift-cell { color: var(--faint); }
+.shift-grid tr.is-inactive .shift-cell.month-cell { background: transparent; border-color: var(--line-soft); }
+.shift-grid tr.is-inactive .shift-cell .shift-empty { color: #cdc7bd; }
+
 @media (max-width: 720px) {
   .attendance-clock strong { font-size: 32px; }
   .attendance-actions { width: 100%; }

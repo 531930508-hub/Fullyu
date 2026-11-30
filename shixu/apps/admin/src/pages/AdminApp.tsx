@@ -40,6 +40,7 @@ import {
 } from '../lib/format';
 import {
   SESSION_LABEL,
+  SHIFT_ROW_STATUS_LABEL,
   SHIFT_SOURCE_LABEL,
   SHIFT_STATE_LABEL,
   addDaysText,
@@ -1905,13 +1906,15 @@ function SchedulePage() {
     }
   };
 
-  const cellView = (name: string, employeeId: string, cell: ShiftCell) => {
-    const editable = canEditDay(cell.businessDate);
-    const reason = !canManage
-      ? '当前账号只能查看班表'
-      : editable
-        ? ''
-        : `只能修改 ${earliest} 之后、${latest} 之前的班`;
+  const cellView = (name: string, employeeId: string, cell: ShiftCell, lockedLabel: string) => {
+    const editable = canEditDay(cell.businessDate) && !lockedLabel;
+    const reason = lockedLabel
+      ? `${name} ${lockedLabel}，只显示历史，不能再排班`
+      : !canManage
+        ? '当前账号只能查看班表'
+        : editable
+          ? ''
+          : `只能修改 ${earliest} 之后、${latest} 之前的班`;
     const stateText =
       cell.shift && (cell.state === 'done' || cell.state === 'short' || cell.state === 'absent')
         ? SHIFT_STATE_LABEL[cell.state]
@@ -1921,7 +1924,7 @@ function SchedulePage() {
         {cell.shift ? (
           <span className="mono">{shiftText(cell.shift.startMin, cell.shift.endMin)}</span>
         ) : (
-          <span className="shift-empty">{canManage ? '＋' : '—'}</span>
+          <span className="shift-empty">{editable ? '＋' : '—'}</span>
         )}
         {stateText ? <small className={`shift-state tone-${shiftStateTone(cell.state)}`}>{stateText}</small> : null}
       </>
@@ -2123,22 +2126,31 @@ function SchedulePage() {
                 </tr>
               </thead>
               <tbody>
-                {data.rows.map((row) => (
-                  <tr key={row.employeeId}>
-                    <td className="shift-name">
-                      <strong>{row.name}</strong>
-                      <small className="sub-cell">
-                        {row.plannedMinutes ? `计划 ${durationText(row.plannedMinutes)}` : '未排班'}
-                      </small>
-                    </td>
-                    {row.cells.map((cell) => (
-                      <td key={cell.businessDate} className={cell.businessDate === data.today ? 'is-today' : ''}>
-                        {cellView(row.name, row.employeeId, cell)}
+                {data.rows.map((row) => {
+                  // 补出来的非在职行（暂停/结束/待审核）：保留历史，但置灰且不能排
+                  const lockedLabel = row.status === 'active' ? '' : SHIFT_ROW_STATUS_LABEL[row.status] || row.status;
+                  return (
+                    <tr key={row.employeeId} className={lockedLabel ? 'is-inactive' : undefined}>
+                      <td className="shift-name">
+                        <strong>{row.name}</strong>
+                        {lockedLabel ? (
+                          <span className="sub-cell">
+                            <Badge tone={row.status === 'suspended' ? 'warn' : 'neutral'}>{lockedLabel}</Badge>
+                          </span>
+                        ) : null}
+                        <small className="sub-cell">
+                          {row.plannedMinutes ? `计划 ${durationText(row.plannedMinutes)}` : '未排班'}
+                        </small>
                       </td>
-                    ))}
-                    <td className="num">{row.plannedMinutes ? durationText(row.plannedMinutes) : '—'}</td>
-                  </tr>
-                ))}
+                      {row.cells.map((cell) => (
+                        <td key={cell.businessDate} className={cell.businessDate === data.today ? 'is-today' : ''}>
+                          {cellView(row.name, row.employeeId, cell, lockedLabel)}
+                        </td>
+                      ))}
+                      <td className="num">{row.plannedMinutes ? durationText(row.plannedMinutes) : '—'}</td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

@@ -1,6 +1,7 @@
 import React from 'react';
 import type { DayStat, ShiftCell, ShiftMatrix, ShiftRow } from '../../lib/types';
-import { SHIFT_SOURCE_LABEL, monthText, shiftClock, shiftText, weekdayText } from '../../lib/attendance';
+import { SHIFT_ROW_STATUS_LABEL, SHIFT_SOURCE_LABEL, monthText, shiftClock, shiftText, weekdayText } from '../../lib/attendance';
+import { Badge } from '../../components/ui';
 
 /**
  * 月历：人 × 天，整周对齐。
@@ -93,35 +94,44 @@ export function MonthGrid({
           </tr>
         </thead>
         <tbody>
-          {data.rows.map((row) => (
-            <tr key={row.employeeId}>
-              <td className="shift-name">
-                <strong>{row.name}</strong>
-              </td>
-              <td className="num">{restCount(row)}</td>
-              {days.map((day) => {
-                const cell = cellOf.get(`${row.employeeId}|${day}`);
-                const stat = statOf.get(day);
-                if (!cell) {
+          {data.rows.map((row) => {
+            const lockedLabel = row.status === 'active' ? '' : SHIFT_ROW_STATUS_LABEL[row.status] || row.status;
+            return (
+              <tr key={row.employeeId} className={lockedLabel ? 'is-inactive' : undefined}>
+                <td className="shift-name">
+                  <strong>{row.name}</strong>
+                  {lockedLabel ? (
+                    <span className="sub-cell">
+                      <Badge tone={row.status === 'suspended' ? 'warn' : 'neutral'}>{lockedLabel}</Badge>
+                    </span>
+                  ) : null}
+                </td>
+                <td className="num">{restCount(row)}</td>
+                {days.map((day) => {
+                  const cell = cellOf.get(`${row.employeeId}|${day}`);
+                  const stat = statOf.get(day);
+                  if (!cell) {
+                    return (
+                      <td key={day} className={stat?.closed ? 'is-closed' : ''}>
+                        <span className="shift-empty">—</span>
+                      </td>
+                    );
+                  }
                   return (
-                    <td key={day} className={stat?.closed ? 'is-closed' : ''}>
-                      <span className="shift-empty">—</span>
+                    <td key={day} className={`${day === data.today ? 'is-today' : ''} ${stat?.closed ? 'is-closed' : ''}`}>
+                      <MonthCell
+                        name={row.name}
+                        cell={cell}
+                        editable={canEditDay(day)}
+                        lockedLabel={lockedLabel}
+                        onPick={() => onPick({ employeeId: row.employeeId, name: row.name, cell })}
+                      />
                     </td>
                   );
-                }
-                return (
-                  <td key={day} className={`${day === data.today ? 'is-today' : ''} ${stat?.closed ? 'is-closed' : ''}`}>
-                    <MonthCell
-                      name={row.name}
-                      cell={cell}
-                      editable={canEditDay(day)}
-                      onPick={() => onPick({ employeeId: row.employeeId, name: row.name, cell })}
-                    />
-                  </td>
-                );
-              })}
-            </tr>
-          ))}
+                })}
+              </tr>
+            );
+          })}
         </tbody>
       </table>
     </div>
@@ -132,16 +142,20 @@ function MonthCell({
   name,
   cell,
   editable,
+  lockedLabel,
   onPick
 }: {
   name: string;
   cell: ShiftCell;
   editable: boolean;
+  /** 非在职行（暂停/结束/待审核）：只显示历史，不能点开编辑 */
+  lockedLabel: string;
   onPick: () => void;
 }) {
+  const canEdit = editable && !lockedLabel;
   const shift = cell.shift;
   if (!shift) {
-    return editable ? (
+    return canEdit ? (
       <button
         type="button"
         className="shift-cell month-cell"
@@ -151,7 +165,7 @@ function MonthCell({
         <span className="shift-empty">＋</span>
       </button>
     ) : (
-      <div className="shift-cell is-static">
+      <div className="shift-cell is-static" title={lockedLabel ? `${lockedLabel}，只显示历史，不能再排班` : undefined}>
         <span className="shift-empty">—</span>
       </div>
     );
@@ -164,9 +178,11 @@ function MonthCell({
       <small className="month-cell-end">{shiftClock(shift.endMin)}</small>
     </>
   );
-  const title = `${shiftText(shift.startMin, shift.endMin)}｜${source}${shift.note ? `｜${shift.note}` : ''}`;
+  const title = `${shiftText(shift.startMin, shift.endMin)}｜${source}${shift.note ? `｜${shift.note}` : ''}${
+    lockedLabel ? `｜${lockedLabel}，只显示历史，不能再排班` : ''
+  }`;
 
-  if (!editable) {
+  if (!canEdit) {
     return (
       <div className={`shift-cell month-cell is-static ${shift.source === 'auto' ? 'is-auto' : ''}`} title={title}>
         {body}

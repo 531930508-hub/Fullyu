@@ -172,6 +172,13 @@ export const SHIFT_SOURCE_LABEL: Record<string, string> = {
   manual: '定稿'
 };
 
+/** 班表里补出来的非在职行：只展示历史，不参与排班。 */
+export const SHIFT_ROW_STATUS_LABEL: Record<string, string> = {
+  suspended: '暂停合作',
+  left: '已结束合作',
+  review: '待审核'
+};
+
 /**
  * 月历网格：'YYYY-MM' → 整周对齐的日期矩阵，周一开头。
  * 补位日期也一并给出（相邻月的日子），由调用方决定是否灰显。
