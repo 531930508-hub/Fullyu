@@ -294,4 +294,77 @@ describe('员工管理与入职审核', () => {
     const denied = await h.api('delete', `/admin/employees/${active.id}`, superToken);
     expect(denied.status).toBe(409);
   });
+
+  it('管理员可修改合作者资料；身份证/银行卡需敏感权限；重复花名手机被拦下', async () => {
+    const invite = await createInvite('13911116666');
+    const submitted = await submit(
+      invite.body.token,
+      onboardBody({
+        phone: '13911116666',
+        realName: '测试改前',
+        nickname: '阿修',
+        nicknameEn: 'Xiu',
+        idNumber: '310101199505201234',
+        birthday: '1995-05-20',
+        bankAccount: '6222020202020203'
+      })
+    );
+    expect(submitted.status).toBe(201);
+    const id = submitted.body.employeeId as string;
+    const approved = await h.api('post', `/admin/employees/${id}/approve`, financeToken, {
+      hireDate: '2026-11-30',
+      storeIds: ['sh']
+    });
+    expect(approved.status).toBe(201);
+
+    // 店长持 hr:edit：可改基础资料，但改身份证被拒
+    const basic = await h.api('patch', `/admin/employees/${id}`, managerToken, {
+      realName: '测试改后',
+      phone: '13911115556',
+      uniformSize: 'L'
+    });
+    expect(basic.status).toBe(200);
+    expect(basic.body.realName).toBe('测试改后');
+    expect(basic.body.phone).toBe('139****5556');
+    expect(basic.body.uniformSize).toBe('L');
+    const deniedId = await h.api('patch', `/admin/employees/${id}`, managerToken, {
+      idNumber: '310101199505201234'
+    });
+    expect(deniedId.status).toBe(403);
+
+    // 生日与身份证不一致 → 400
+    const mismatch = await h.api('patch', `/admin/employees/${id}`, superToken, {
+      idNumber: '310101199505201234',
+      birthday: '1995-05-21'
+    });
+    expect(mismatch.status).toBe(400);
+
+    // 超管持 hr:edit + hr:sensitive：可改身份证与银行卡；财务（只有查看权限）不能改资料
+    const financeEdit = await h.api('patch', `/admin/employees/${id}`, financeToken, { uniformSize: 'M' });
+    expect(financeEdit.status).toBe(403);
+    const sensitive = await h.api('patch', `/admin/employees/${id}`, superToken, {
+      idNumber: '310101199505201234',
+      birthday: '1995-05-20',
+      bankAccount: '6222020202029999'
+    });
+    expect(sensitive.status).toBe(200);
+    const revealed = await h.api('post', `/admin/employees/${id}/reveal`, financeToken, { field: 'bankAccount' });
+    expect(revealed.body.value).toBe('6222020202029999');
+
+    // 花名/手机号与别人重复 → 409
+    const dupNick = await h.api('patch', `/admin/employees/${id}`, superToken, { nickname: '小测' });
+    expect(dupNick.status).toBe(409);
+    const dupPhone = await h.api('patch', `/admin/employees/${id}`, superToken, { phone: ACCOUNTS.staffSh });
+    expect(dupPhone.status).toBe(409);
+
+    // 门店可调整；改完详情与列表都读到新门店
+    const stores = await h.api('patch', `/admin/employees/${id}`, superToken, { storeIds: ['sh', 'bj'] });
+    expect(stores.status).toBe(200);
+    expect(stores.body.stores.map((store: { id: string }) => store.id).sort()).toEqual(['bj', 'sh']);
+
+    // 已结束合作不能改资料
+    await h.api('patch', `/admin/employees/${id}/status`, superToken, { status: 'left', reason: '测试结束' });
+    const leftEdit = await h.api('patch', `/admin/employees/${id}`, superToken, { realName: '再改' });
+    expect(leftEdit.status).toBe(409);
+  });
 });

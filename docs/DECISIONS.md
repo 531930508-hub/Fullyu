@@ -169,6 +169,18 @@
 
 ---
 
+**2026-11-30 决定：时叙后台支持管理员直接编辑合作者资料，随灵活用工文案一起上测试与生产（commit `d749ce7`，main `bae0f40`，tag `test-shixu-20261130-1743` / `prod-shixu-20261130-1745`）。**
+
+原因：此前合作者资料只能在合作登记时提交一次，手机号/尺码/门店等错了只能重新邀请。现在后台合作者详情页底部有「编辑资料」（`review/active/suspended` 可用），可改真实姓名、花名、花名英文、手机号、性别、生日、衣服尺码、合作门店；身份证号/银行卡在敏感区单独编辑，仅 `hr:sensitive` 可改，只提交发生变化的字段（审计只记字段名）。服务端逐字段校验：生日与身份证号一致、花名/手机号唯一、已结束合作不能改（409）、门店为空拒绝。接口 `PATCH /admin/employees/:id`（`hr:edit`）；店长可改基础资料但改证件 403，财务有敏感查看但无 `hr:edit` 不能改。测试端到端覆盖：jest 真库 MySQL 10/10（含权限/重复/离职后拒改），admin vitest 60/60，两端 tsc/构建绿灯。本次无 schema 变更（相对 `26340d2` prisma 无 diff），无需 DDL/prisma generate。部署：测试备份 `/root/backups/test-teahour-20261130-174305.tar.gz`；生产备份 `/opt/teahour/backups/app-20261130-174518-pre-edit.tar.gz`，覆盖后 `chown -R root:teahour` + `systemctl restart teahour-api`；探针：health 200、服务 bundle `index-D3cf3zRm.js` 含「编辑资料」、服务端含「修改合作者资料」、PATCH 未鉴权 401。回滚=解包上述 tarball 覆盖 dist 并重启。
+
+---
+
+**2026-11-30 记录：时叙管理端 dist 已发布生产（桌签导出防呆 + 西岸店默认位置 8 个）。**
+
+产物从 `main` `74aa69e` 干净重打（`tsc --noEmit && vite build` 通过），包 `admin-dist.tar.gz` SHA-256 `f67a8795453ba88e239ae08628c3ba8c04bd0dcd59fff5276445305a0122b333`，本地留档 `~/Desktop/_releases/shixu/20261130-130127-admin-seat-qr`。部署目标 121.40.119.57 · `teahour.fullyu.cn` · `/opt/teahour/app/apps/admin/dist`，同时更新服务器 `/opt/teahour/app/deploy/apply-store-launch-data.cjs`。部署前备份 `/root/backups/shixu-admin-dist-20261130-183255.tar.gz`。探针：`index.html` 指向 `assets/index-CF1Bd8HH.js`（HTTP 200，651252 B，含「位置有未保存的改动」拦截文案），`/api/health` 返回 ok，顾客端门店列表 `sh` 为吧台01、02 + 窗边01–06。本次只发桌签相关改动，未夹带 main 上之后合入的其他功能。回滚：解回上述备份 tar 覆盖 dist（静态资源，无需重启服务）。
+
+---
+
 **2026-11-30 事故与纠正：时叙生产后台 admin dist 被 18:32「桌签防呆」发布整包覆盖回 13:00 旧版（`74aa69e`），员工管理等 4 项已上功能从生产消失；19:39 已从 `origin/main` `43c0c16` 干净重打恢复。**
 
 原因/事实：`f878e3c` 发布记录写明「从 main `74aa69e` 干净重打、未夹带 main 上之后合入的其他功能」——静态 SPA 整包替换 dist 无法只发单个功能，等于把 16:10/16:40/17:45 已上生产的员工管理/入职邀请（`67b5679`）、灵活用工文案（`366b91c`）、帮点单两栏滚动修复（`dec9f4b`）、合作者资料编辑（`d749ce7`）一并回退。证据：生产旧包 `index-CF1Bd8HH.js` 全文无「合作者管理 / onboard / hr:view / 编辑资料 / ops-main-pos」；后端 `/api/onboard` 410、`/api/admin/employees` 401 一直正常，测试环境同功能正常。纠正：从 `origin/main` `43c0c16` 构建（`tsc --noEmit && vite build`，产物 `index-D3cf3zRm.js` / `index-CXamBmXS.css`，与 17:43 已验收产物同哈希），备份 `/root/backups/shixu-admin-dist-20261130-193937-pre-restore.tar.gz` 后覆盖 `/opt/teahour/app/apps/admin/dist`，保留独立验证文件 `tSw8RyOofT.txt` 与 `img/`；探针：新 bundle 功能标记齐全、`/onboard/:token` 加载新包、`/api` health 200 / onboard 410 / employees 401。教训：禁止为「只发一个功能」从旧 commit 重打整包覆盖线上 dist；发布产物必须来自 `origin/main` 最新 commit，发布后按功能清单探针（菜单/入口/近期修复标记），不能只验本次改动。另：本地 `main` 与 `origin/main` 已分叉（缺 `d749ce7`/`bae0f40`/`f878e3c`/`730903a`/`43c0c16`，多一条重复的补签修复 `d523590`），下次发布前先 `merge --no-ff origin/main`。回滚：解包上述备份 tar 覆盖 dist。

@@ -48,6 +48,21 @@ const INVITE_META: Record<EmployeeInvite['status'], { label: string; tone: 'ok' 
 
 type StatusFilter = 'all' | 'review' | 'active' | 'suspended' | 'left';
 
+type EmployeeEditBody = {
+  realName?: string;
+  nickname?: string;
+  nicknameEn?: string;
+  phone?: string;
+  gender?: 1 | 2;
+  birthday?: string;
+  idNumber?: string;
+  bankAccount?: string;
+  uniformSize?: string;
+  storeIds?: string[];
+};
+
+const UNIFORM_SIZES = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'];
+
 export function EmployeesPage() {
   const { can } = useStaffAuth();
   const notify = useToast();
@@ -268,6 +283,7 @@ export function EmployeesPage() {
         employeeId={selected}
         canEdit={canEdit}
         canSensitive={canSensitive}
+        stores={storesQ.data?.stores || []}
         onClose={() => setSelected(null)}
         onChanged={() => query.reload({ silent: true })}
       />
@@ -492,12 +508,14 @@ function EmployeeDrawer({
   employeeId,
   canEdit,
   canSensitive,
+  stores,
   onClose,
   onChanged
 }: {
   employeeId: string | null;
   canEdit: boolean;
   canSensitive: boolean;
+  stores: Store[];
   onClose: () => void;
   onChanged: () => void;
 }) {
@@ -514,6 +532,9 @@ function EmployeeDrawer({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [noticeOpen, setNoticeOpen] = useState<null | 'suspend' | 'leave'>(null);
+  const [editOpen, setEditOpen] = useState(false);
+  const [editBusy, setEditBusy] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
   const detail = query.data;
 
   const refresh = async () => {
@@ -586,6 +607,27 @@ function EmployeeDrawer({
     }
   };
 
+  useEffect(() => {
+    setEditOpen(false);
+    setEditError(null);
+  }, [employeeId]);
+
+  const saveProfile = async (body: EmployeeEditBody) => {
+    if (!employeeId) return;
+    setEditBusy(true);
+    setEditError(null);
+    try {
+      await api.adminUpdateEmployee(employeeId, body);
+      notify('合作者资料已更新');
+      setEditOpen(false);
+      await refresh();
+    } catch (err) {
+      setEditError(err instanceof ApiError ? err.message : '保存失败，请稍后重试');
+    } finally {
+      setEditBusy(false);
+    }
+  };
+
   const remove = async () => {
     if (!employeeId || !detail) return;
     const ok = await confirm({
@@ -615,9 +657,24 @@ function EmployeeDrawer({
       subtitle={detail ? `${STATUS_META[detail.status].label}｜${detail.stores.map((s) => s.name).join('、') || '未分配门店'}` : undefined}
       onClose={busy ? () => undefined : onClose}
       footer={
-        <button type="button" className="btn btn-ghost" onClick={onClose} disabled={busy}>
-          关闭
-        </button>
+        <div className="flex" style={{ gap: 8 }}>
+          {canEdit && detail && ['review', 'active', 'suspended'].includes(detail.status) ? (
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => {
+                setEditError(null);
+                setEditOpen(true);
+              }}
+              disabled={busy}
+            >
+              编辑资料
+            </button>
+          ) : null}
+          <button type="button" className="btn btn-ghost" onClick={onClose} disabled={busy}>
+            关闭
+          </button>
+        </div>
       }
     >
       {query.loading && !detail ? <Spinner label="正在读取合作者资料" /> : null}
@@ -662,6 +719,19 @@ function EmployeeDrawer({
           })
         }
       />
+
+      {detail ? (
+        <EmployeeEditModal
+          open={editOpen}
+          detail={detail}
+          canSensitive={canSensitive}
+          stores={stores}
+          busy={editBusy}
+          error={editError}
+          onClose={() => (editBusy ? undefined : setEditOpen(false))}
+          onSubmit={saveProfile}
+        />
+      ) : null}
     </Drawer>
   );
 }
@@ -1180,6 +1250,187 @@ function StatusReasonModal({
           <span className="small muted">清空今天之后的计划班次（实际工时不受影响）</span>
         </div>
       ) : null}
+    </Modal>
+  );
+}
+function EmployeeEditModal({
+  open,
+  detail,
+  canSensitive,
+  stores,
+  busy,
+  error,
+  onClose,
+  onSubmit
+}: {
+  open: boolean;
+  detail: EmployeeDetail;
+  canSensitive: boolean;
+  stores: Store[];
+  busy: boolean;
+  error: string | null;
+  onClose: () => void;
+  onSubmit: (body: EmployeeEditBody) => void;
+}) {
+  const emptyDraft = () => ({
+    realName: detail.realName,
+    nickname: detail.nickname,
+    nicknameEn: detail.nicknameEn,
+    phone: '',
+    gender: detail.gender === 1 || detail.gender === 2 ? String(detail.gender) : '',
+    birthday: detail.birthday || '',
+    uniformSize: detail.uniformSize || '',
+    idNumber: '',
+    bankAccount: '',
+    storeIds: detail.stores.map((store) => store.id)
+  });
+  const [form, setForm] = useState(emptyDraft);
+  const [localError, setLocalError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    setForm(emptyDraft());
+    setLocalError(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, detail.id]);
+
+  const patch = (next: Partial<typeof form>) => setForm((current) => ({ ...current, ...next }));
+
+  const storeOptions = [...stores];
+  for (const store of detail.stores) {
+    if (!storeOptions.some((item) => item.id === store.id)) storeOptions.push({ id: store.id, name: store.name } as Store);
+  }
+
+  const submit = () => {
+    const body: EmployeeEditBody = {};
+    const realName = form.realName.trim();
+    const nickname = form.nickname.trim();
+    const nicknameEn = form.nicknameEn.trim();
+    if (realName !== detail.realName) body.realName = realName;
+    if (nickname !== detail.nickname) body.nickname = nickname;
+    if (nicknameEn !== detail.nicknameEn) body.nicknameEn = nicknameEn;
+    if (form.phone.trim()) body.phone = form.phone.trim();
+    const gender = Number(form.gender);
+    if ((gender === 1 || gender === 2) && gender !== detail.gender) body.gender = gender as 1 | 2;
+    if (form.birthday && form.birthday !== (detail.birthday || '')) body.birthday = form.birthday;
+    if (form.uniformSize && form.uniformSize !== detail.uniformSize) body.uniformSize = form.uniformSize;
+    if (form.idNumber.trim()) body.idNumber = form.idNumber.trim().toUpperCase();
+    if (form.bankAccount.trim()) body.bankAccount = form.bankAccount.trim();
+    const current = detail.stores.map((store) => store.id).sort().join(',');
+    const next = [...form.storeIds].sort().join(',');
+    if (current !== next) body.storeIds = form.storeIds;
+    if (!Object.keys(body).length) {
+      setLocalError('没有需要保存的改动');
+      return;
+    }
+    setLocalError(null);
+    onSubmit(body);
+  };
+
+  return (
+    <Modal
+      open={open}
+      title={`编辑资料 · ${detail.displayName}`}
+      description="只提交改动过的字段；身份证号与银行卡号留空表示不修改，改动会写操作日志。"
+      onClose={busy ? () => undefined : onClose}
+      size="lg"
+      footer={
+        <>
+          <button type="button" className="btn btn-ghost" onClick={onClose} disabled={busy}>
+            取消
+          </button>
+          <button type="button" className="btn btn-primary" disabled={busy || !form.realName.trim() || !form.storeIds.length} onClick={submit}>
+            {busy ? '保存中…' : '保存修改'}
+          </button>
+        </>
+      }
+    >
+      <InlineError message={localError || error} />
+      <div className="form-grid">
+        <Field label="真实姓名">
+          <input value={form.realName} maxLength={30} onChange={(event) => patch({ realName: event.target.value })} />
+        </Field>
+        <Field label="花名（两个汉字）">
+          <input value={form.nickname} maxLength={2} onChange={(event) => patch({ nickname: event.target.value })} />
+        </Field>
+        <Field label="花名英文">
+          <input value={form.nicknameEn} maxLength={30} onChange={(event) => patch({ nicknameEn: event.target.value })} />
+        </Field>
+        <Field label="手机号" hint={`留空不修改；当前 ${detail.phone}`}>
+          <input
+            value={form.phone}
+            maxLength={11}
+            inputMode="numeric"
+            onChange={(event) => patch({ phone: event.target.value.replace(/\D/g, '') })}
+          />
+        </Field>
+        <Field label="性别">
+          <select value={form.gender} onChange={(event) => patch({ gender: event.target.value })}>
+            <option value="">不修改</option>
+            <option value="1">男</option>
+            <option value="2">女</option>
+          </select>
+        </Field>
+        <Field label="生日">
+          <input type="date" value={form.birthday} max={todayText()} onChange={(event) => patch({ birthday: event.target.value })} />
+        </Field>
+        <Field label="衣服尺码">
+          <select value={form.uniformSize} onChange={(event) => patch({ uniformSize: event.target.value })}>
+            <option value="">不修改</option>
+            {UNIFORM_SIZES.map((size) => (
+              <option key={size} value={size}>
+                {size}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <div className="span-2">
+          <div className="cust-sheet-label">合作门店</div>
+          <div className="perm-list">
+            {storeOptions.map((store) => (
+              <label className="perm-check" key={store.id}>
+                <input
+                  type="checkbox"
+                  checked={form.storeIds.includes(store.id)}
+                  onChange={() =>
+                    patch({
+                      storeIds: form.storeIds.includes(store.id)
+                        ? form.storeIds.filter((item) => item !== store.id)
+                        : [...form.storeIds, store.id]
+                    })
+                  }
+                />
+                {store.name}
+              </label>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <h4 className="drawer-sub">敏感信息</h4>
+      {canSensitive ? (
+        <div className="form-grid">
+          <Field label="身份证号" hint="留空不修改；生日需与身份证一致">
+            <input
+              value={form.idNumber}
+              maxLength={18}
+              onChange={(event) => patch({ idNumber: event.target.value.toUpperCase() })}
+              placeholder={detail.sensitive.idNumberMasked || '留空不修改'}
+            />
+          </Field>
+          <Field label="银行卡号" hint="留空不修改；16–19 位数字">
+            <input
+              value={form.bankAccount}
+              maxLength={23}
+              inputMode="numeric"
+              onChange={(event) => patch({ bankAccount: event.target.value.replace(/[^\d\s]/g, '') })}
+              placeholder={detail.sensitive.bankAccountMasked || '留空不修改'}
+            />
+          </Field>
+        </div>
+      ) : (
+        <p className="muted small">身份证号与银行卡号需要「敏感信息查看」权限才能修改；其余资料可正常维护。</p>
+      )}
     </Modal>
   );
 }
