@@ -212,3 +212,9 @@
 **2026-11-30 决定：时叙排班保留非在职合作者历史行（整行只读），衬线字体子集重建；admin 已发两环境，小程序开发版已上传。**
 
 提交：`727fdc1` 排班月历/班表把补出来的暂停/结束/待审核行显示徽章并置灰、不可再排（空档不再显「＋」）；`a9940f6` TeaHourSerif.woff2 子集重建 311→474KB，补 `shixu/scripts/build-serif-subset.py` + `font-chars/` 使其可复现；`524f9ab` 文档。验证：单测 63/63、`tsc --noEmit`、`vite build` 通过，产物 `index-ePWa8902.js` / `index-B5lOMtxq.css`（sha256 `1f4728ec…` / `d30151ac…`）。发布：测试 8.133 与生产 121.40 均覆盖 `apps/admin/dist`（备份 `test-shixu-admin-dist-20261130-2108.tar.gz`、`shixu-admin-dist-20261130-2108-pre-524f9ab.tar.gz`，不加 `--delete`）；探针：两环境资源切到新包且 sha256 逐字节一致、JS 含「已结束合作」2 处、CSS 含 `is-inactive`、`/api/health` 与 `/staff` 均 200；tag `test-shixu-20261130-2108` / `prod-shixu-20261130-2108`。小程序：`build:mp-weixin`（发布闸门 OK）后 devtools CLI 上传开发版 `2026.11.30.1`（1,175,868 B，字体以 data URI 内嵌 `app.wxss`）；体验版切换/提审/发布仍在公众平台手动。回滚：admin 解对应备份 tar 覆盖 dist（静态包，无需重启）；小程序在公众平台回指上一开发版，代码回退到 `524f9ab` 之前的 commit。
+
+---
+
+**2026-11-30 决定：轻疗礼品卡收款已发生产（jar + 管理端 dist，`efdf9a3`，tag `prod-qingliao-mall-api-20261130-2156` / `prod-qingliao-mall-web-20261130-2156`）。**
+
+原因：测试环境验收口径确认后按用户当轮授权直接发生产。生产只差该功能一个后端提交；新表 `s_gift_card_payment` 先备份快照（`tou_mall_current-20261130T134943Z`）再幂等建表，换 jar 前再快照一份（`135137Z`）。`deploy-prod.sh` preflight GO、换包 HEALTH_OK、env 29 键齐、三类致命指纹 0、冒烟全 200；前端闸门 17/17、入口 `app.cbb48e86…`、`build-info commit=efdf9a3`。真实生产扫码支付未演练（首次实付建议小额），小程序分享卡 1.0.24 不在本批、待提审。生产根盘 94%，列入清理待办。详见 `qingliao/docs/ops/生产上线手册.md` §23。
