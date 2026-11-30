@@ -40,6 +40,57 @@ describe('CRM 服务：会员、积分调整与审计', () => {
     expect(noToken.status).toBe(401);
   });
 
+  it('后台账号可自助修改密码：旧密码与旧令牌一并失效', async () => {
+    const created = await h.api('post', '/staff', admin, {
+      name: '改密测试',
+      username: 'pwd-change-test',
+      password: 'old-pass-01',
+      roleIds: ['crm-cs']
+    });
+    expect(created.status).toBe(201);
+
+    const login = await h.api('post', '/auth/login', null, {
+      username: 'pwd-change-test',
+      password: 'old-pass-01'
+    });
+    expect(login.status).toBe(200);
+    const token = login.body.token as string;
+
+    const wrong = await h.api('post', '/auth/password', token, {
+      oldPassword: 'wrong-pass',
+      newPassword: 'new-pass-02'
+    });
+    expect(wrong.status).toBe(400);
+
+    const same = await h.api('post', '/auth/password', token, {
+      oldPassword: 'old-pass-01',
+      newPassword: 'old-pass-01'
+    });
+    expect(same.status).toBe(400);
+
+    const ok = await h.api('post', '/auth/password', token, {
+      oldPassword: 'old-pass-01',
+      newPassword: 'new-pass-02'
+    });
+    expect(ok.status).toBe(200);
+    expect(ok.body.ok).toBe(true);
+
+    // 改密后当前令牌（版本号已递增）立即失效。
+    expect((await h.api('get', '/auth/me', token)).status).toBe(401);
+
+    const oldLogin = await h.api('post', '/auth/login', null, {
+      username: 'pwd-change-test',
+      password: 'old-pass-01'
+    });
+    expect(oldLogin.status).toBe(401);
+
+    const newLogin = await h.api('post', '/auth/login', null, {
+      username: 'pwd-change-test',
+      password: 'new-pass-02'
+    });
+    expect(newLogin.status).toBe(200);
+  });
+
   it('会员列表支持姓名/手机号/会员号搜索与业务筛选，并给出余额', async () => {
     const all = await h.api('get', '/members', admin);
     expect(all.status).toBe(200);

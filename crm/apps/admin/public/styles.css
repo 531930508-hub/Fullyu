@@ -179,6 +179,19 @@ tr.picked td { background: #eef6f0; }
 .form-grid .full { grid-column: 1 / -1; }
 .help { font-size: 11px; color: var(--muted); }
 .gift-qr-img { width: 260px; height: 260px; background: #fff; border: 1px solid #e7dfd2; border-radius: 8px; padding: 6px; }
+.modal-backdrop {
+  position: fixed; inset: 0; z-index: 80;
+  display: grid; place-items: center; padding: 20px;
+  background: rgba(36, 28, 21, 0.55);
+}
+.modal-card {
+  width: min(420px, 100%);
+  background: var(--panel); border: 1px solid var(--line); border-radius: 18px;
+  padding: 28px 26px; box-shadow: 0 24px 60px rgba(58, 40, 20, 0.28);
+}
+.modal-card h2 { font-size: 20px; }
+.modal-card .help { margin-top: 8px; }
+.modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
 @media (max-width: 980px) {
   .shell { grid-template-columns: 1fr; }
   .sidebar { position: static; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; }

@@ -19,4 +19,18 @@ export class AuthController {
   me(@Staff() staff: StaffContext) {
     return { staff: this.auth.serialize(staff) };
   }
+
+  @Post('password')
+  @HttpCode(200)
+  @UseGuards(StaffGuard)
+  changePassword(
+    @Body() body: { oldPassword?: unknown; newPassword?: unknown },
+    @Staff() staff: StaffContext
+  ) {
+    return this.auth.changePassword(
+      staff,
+      typeof body?.oldPassword === 'string' ? body.oldPassword : '',
+      typeof body?.newPassword === 'string' ? body.newPassword : ''
+    );
+  }
 }

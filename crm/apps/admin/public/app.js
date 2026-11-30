@@ -496,6 +496,7 @@
           <div class="who">
             <b>${esc(session.staff.name)} · ${esc(session.staff.username)}</b>
             ${(session.staff.perms || []).includes('*') ? '全部权限' : `${(session.staff.perms || []).length} 项权限`}
+            <button class="btn ghost small" id="change-password" style="margin-top:10px;color:#e9ddca;border-color:#5a4735">修改密码</button>
             <button class="btn ghost small" id="logout" style="margin-top:10px;color:#e9ddca;border-color:#5a4735">退出登录</button>
           </div>
         </aside>
@@ -517,9 +518,88 @@
       });
     });
     setNavGroup(openGroup);
+    document.getElementById('change-password').addEventListener('click', openChangePassword);
     document.getElementById('logout').addEventListener('click', () => {
       saveSession(null);
       renderLogin('已退出登录');
+    });
+  }
+
+  /** 自助改密：保存后会话版本递增，本账号所有设备（含当前页）都要重新登录。 */
+  function openChangePassword() {
+    if (document.getElementById('pwd-backdrop')) return;
+    const backdrop = document.createElement('div');
+    backdrop.className = 'modal-backdrop';
+    backdrop.id = 'pwd-backdrop';
+    backdrop.innerHTML = `
+      <form class="modal-card" id="pwd-form">
+        <h2>修改密码</h2>
+        <p class="help">保存后，该账号在所有设备上的登录都会立即失效，需要用新密码重新登录。</p>
+        <div class="field">
+          <label for="pwd-old">原密码</label>
+          <input id="pwd-old" name="oldPassword" type="password" autocomplete="current-password" required />
+        </div>
+        <div class="field">
+          <label for="pwd-new">新密码</label>
+          <input id="pwd-new" name="newPassword" type="password" autocomplete="new-password" required />
+        </div>
+        <div class="field">
+          <label for="pwd-confirm">确认新密码</label>
+          <input id="pwd-confirm" name="confirmPassword" type="password" autocomplete="new-password" required />
+        </div>
+        <div class="note" id="pwd-error" hidden style="margin-top:14px"></div>
+        <div class="modal-actions">
+          <button class="btn ghost" type="button" id="pwd-cancel">取消</button>
+          <button class="btn" type="submit">保存</button>
+        </div>
+      </form>`;
+    document.body.appendChild(backdrop);
+
+    const form = backdrop.querySelector('#pwd-form');
+    const errorEl = backdrop.querySelector('#pwd-error');
+    const showError = (text) => {
+      errorEl.textContent = text;
+      errorEl.hidden = false;
+    };
+    const close = () => {
+      document.removeEventListener('keydown', onKey);
+      backdrop.remove();
+    };
+    const onKey = (event) => {
+      if (event.key === 'Escape') close();
+    };
+    backdrop.addEventListener('mousedown', (event) => {
+      if (event.target === backdrop) close();
+    });
+    backdrop.querySelector('#pwd-cancel').addEventListener('click', close);
+    document.addEventListener('keydown', onKey);
+    backdrop.querySelector('#pwd-old').focus();
+
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const values = formValues(form);
+      errorEl.hidden = true;
+      if (!values.oldPassword) return showError('请输入原密码');
+      if (!values.newPassword) return showError('请填写新密码');
+      if (values.newPassword !== values.confirmPassword) return showError('两次输入的新密码不一致');
+      const button = form.querySelector('button[type="submit"]');
+      await guard(button, async () => {
+        try {
+          await api('/auth/password', {
+            method: 'POST',
+            body: { oldPassword: values.oldPassword, newPassword: values.newPassword }
+          });
+          close();
+          saveSession(null);
+          renderLogin('密码已修改，请用新密码重新登录');
+        } catch (error) {
+          if (error.status === 401) {
+            close();
+            return;
+          }
+          showError(error.message || '修改失败，请稍后重试');
+        }
+      });
     });
   }
 
