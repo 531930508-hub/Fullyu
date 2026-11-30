@@ -167,6 +167,17 @@ export default {
     {label: '线下礼品卡', value: 1},
     {label: '商场礼品卡', value: 2},
   ],
+  giftCardPaymentState: [
+    {label: '待支付', value: 'PENDING'},
+    {label: '已收款', value: 'PAID'},
+    {label: '已取消', value: 'CANCELED'},
+    {label: '待核对', value: 'REVIEW'},
+  ],
+  giftCardPayMethod: [
+    {label: '支付宝', value: 'ALIPAY'},
+    {label: '微信', value: 'WECHAT'},
+    {label: '银行转账', value: 'BANK'},
+  ],
   activityStatus: [
     {label: '已禁用', value: 0},
     {label: '启用中', value: 1},

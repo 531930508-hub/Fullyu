@@ -64,6 +64,55 @@ export default {
       params
     })
   },
+  payCreate(data) {
+    return request({
+      url: '/giftCard/pay/create',
+      method: 'post',
+      data
+    })
+  },
+  bankPay(data) {
+    return request({
+      url: '/giftCard/pay/bank',
+      method: 'post',
+      data
+    })
+  },
+  payStatus(orderSn) {
+    return request({
+      url: '/giftCard/pay/status',
+      method: 'get',
+      params: {orderSn}
+    })
+  },
+  payCancel(orderSn) {
+    return request({
+      url: '/giftCard/pay/cancel',
+      method: 'post',
+      data: {orderSn}
+    })
+  },
+  payMock(orderSn) {
+    return request({
+      url: '/giftCard/pay/mock',
+      method: 'post',
+      data: {orderSn}
+    })
+  },
+  paymentPage(params) {
+    return request({
+      url: '/giftCard/payment/page',
+      method: 'get',
+      params
+    })
+  },
+  paymentVoid(data) {
+    return request({
+      url: '/giftCard/payment/void',
+      method: 'post',
+      data
+    })
+  },
   exportExcel(params) {
     return request({
       url: '/giftCard/export',
