@@ -230,6 +230,22 @@ export function giftCardTypeFilter(value) {
   return '无'
 }
 
+export function giftCardPayStateFilter(value) {
+  const list = constant.giftCardPaymentState
+  if (value && list && list.length) {
+    return (list.find(u => u.value == value) || {label: '未收款'}).label
+  }
+  return '未收款'
+}
+
+export function giftCardPayMethodFilter(value) {
+  const list = constant.giftCardPayMethod
+  if (value && list && list.length) {
+    return (list.find(u => u.value == value) || {label: '—'}).label
+  }
+  return '—'
+}
+
 export function activityStatusFilter(value) {
   const list = constant.activityStatus
   if (list && list.length) {

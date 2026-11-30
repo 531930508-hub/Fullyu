@@ -148,3 +148,9 @@
 **2026-11-30 决定：时叙员工模块面向用户的文案统一改「灵活用工」口径，内部标识不动。**
 
 映射：员工→合作者；入职→合作登记/合作邀请；在职→合作中；暂挂→暂停合作；离职→已结束合作；工资→服务费；入职日期→加入日期。覆盖后台菜单/页面/统计/CSV 表头、H5 合作登记页、服务端提示、操作记录 action 与共享权限名称（模块「灵活用工」，权限「合作者名册与合作登记 / 邀请合作与资料维护」）。不改：`employees` 表、`Employee*` 类型、`EMPLOYEE_PII_KEY`、接口路径、测试用例名；`expense.ts` 中 `['人力','人工','工资','薪酬','员工',…]` 别名保留，仅用于旧数据归类，不出现在界面。原因：伙伴均为灵活用工，雇佣类词汇有合规风险。
+
+---
+
+**2026-11-30 决定：营业台「帮客人点单」改为单屏左右两栏独立滚动，随员工管理版上测试与生产（commit `dec9f4b`，tag `test-shixu-20261130-1640` / `prod-shixu-20261130-1640`）。**
+
+原因：右侧收银 `.cart-panel` 是 `position: sticky` 且高度随菜品数增长，29 个商品时面板比视口高，滚过 top 后被钉住、底部的「收款」按钮永远进不了视口，前台表现为"卡住滑不下去"。修复只在 ≥1081px 生效：`main` 变 `height:100dvh; overflow:hidden` 的 flex 列，菜单面板和收银面板各自 `overflow-y:auto; overscroll-behavior:contain`；≤1080px 维持原单列整页滚动。改动 3 个文件（StoreApp/StaffShell/app-parity.css，+52/-2），无接口与数据变更，服务端不重发。发布产物 `index-DUkHyse-.js`/`index-CXamBmXS.css`，两台覆盖前均已备份 dist（`/root/backups/shixu-admin-dist-20261130-1640.tar.gz`），回滚=解包该 tarball 覆盖回去。
