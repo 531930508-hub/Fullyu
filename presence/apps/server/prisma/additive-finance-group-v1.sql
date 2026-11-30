@@ -135,7 +135,7 @@ CREATE TABLE IF NOT EXISTS `fg_reimbursement` (
     `attribution_entity_code` VARCHAR(10) NULL,
     `attribution_basis` VARCHAR(50) NULL,
     `amount_original` DECIMAL(18, 2) NOT NULL,
-    `direction` ENUM('EXPENSE', 'PAYMENT', 'ZERO') NOT NULL,
+    `direction` ENUM('EXPENSE', 'INCOME', 'PAYMENT', 'ZERO') NOT NULL,
     `amount_abs` DECIMAL(18, 2) NOT NULL,
     `invoice_no` VARCHAR(80) NULL,
     `seller_name` VARCHAR(255) NULL,
@@ -407,3 +407,6 @@ CREATE TABLE IF NOT EXISTS `fg_exception` (
 
 
 
+
+-- 兼容已建表：补充收入方向
+ALTER TABLE `fg_reimbursement` MODIFY `direction` ENUM('EXPENSE', 'INCOME', 'PAYMENT', 'ZERO') NOT NULL;

@@ -2354,6 +2354,7 @@ enum FgBankDirection {
 
 enum FgReimbDirection {
   EXPENSE
+  INCOME
   PAYMENT
   ZERO
 }
