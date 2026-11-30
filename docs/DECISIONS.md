@@ -240,3 +240,15 @@
 待人工：公众号「网页授权域名」需含 `cityretreat.fullyu.cn`（服务号最多 2 个，测试域名已占其一），否则扫码回调报 `redirect_uri` 错误。回滚：恢复 `/etc/fullyu/qingliao.env.bak-notice-20261130-2157` 并 `stop-120.sh` + `start-120.sh`。
 
 补记（22:10）：扫码报 10003 后查明 `cityretreat.fullyu.cn` 根路径被 SPA 兜底成首页、未提供 MP_verify 文件。已按 vhost 预留说明在 `qingliao-cityretreat.conf` 加 `MP_verify_mykulC90vaTl9goH.txt` 精确 alias（指向 `/home/www/mall-wp/`），`nginx -t` 通过并 reload；两域名该文件均返回 16 字节 `text/plain` 原文，`/api` 与首页 200。回滚 nginx：恢复 `/root/backups/nginx/cityretreat-20261130-2210.conf` 后 reload。域名仍需在公众号后台手动加入「网页授权域名」。
+
+---
+
+**2026-11-30 决定：轻疗审批通知的「测试消息」改落免登录页（`notice-approval.html?test=1`），不再回退待办中心；真实审批消息本就免登录。代码已提交，未发布生产。**
+
+原因：用户点开审批消息落到后台登录页。排查：生产 `n_admin_approval_notice` 0 行，尚无真实审批推送；点的是「发送测试消息」——原实现 `link(null)` 恒回退 `https://cityretreat.fullyu.cn/#/todo/index`（SPA 路由需 JWT，被路由到登录页）。真实推送走 `AdminNoticeLinkService.approvalUrl(...)` 签名深链 `/static/notice-approval.html`，`/api/admin/open/admin-notice/link/*` 位于安全白名单，不校验登录。生产实测：`/static/notice-approval.html` 200（8571 B）；合法 HMAC 签名请求返回「审批不存在或链接已失效」（说明验签已过、未被登录拦截），篡改签名返回「链接已失效」。
+
+实现：`AdminNoticeLinkService` 抽出 `pageBase()` 并新增 `testUrl()`；`AdminApprovalNoticeService.sendTest()` 优先用 `testUrl()`，无配置时才回退原 `link(null)`；静态页识别 `test=1` 显示「审批通知通道正常／真实审批消息会直接打开审批页，无需再次登录」。
+
+验证：`mvn -o -pl mall-admin -am -DskipTests compile` BUILD SUCCESS；页面内联脚本 `node --check` 通过。未验证：真机微信点开新测试消息（依赖发布）。
+
+发布状态：未生效，需发布（jar + `tou-mall-admin-web` dist），生产部署需用户当轮明确授权。回滚：revert 本提交；已部署则还原上一版 jar 与 dist。

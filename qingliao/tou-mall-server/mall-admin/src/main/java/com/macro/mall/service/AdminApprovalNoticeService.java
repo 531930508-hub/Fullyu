@@ -115,8 +115,10 @@ public class AdminApprovalNoticeService {
         context.put("remark","这是后台发送的测试消息");
         try{
             List<WxMpTemplateData> data=AdminNoticeTemplate.render(content,context);
+            String url=linkService==null?null:linkService.testUrl();
+            if(url==null)url=link(null);
             String messageId=sender.send(trim(appId),WxMpTemplateMessage.builder()
-                .toUser(openId).templateId(trim(templateId)).url(link(null)).data(data).build());
+                .toUser(openId).templateId(trim(templateId)).url(url).data(data).build());
             bindings.audit(adminId,"TEST_SENT");
             Map<String,Object> result=new LinkedHashMap<>();
             result.put("messageId",messageId);

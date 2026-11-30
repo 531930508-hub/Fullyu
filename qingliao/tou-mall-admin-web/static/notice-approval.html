@@ -128,7 +128,10 @@
       };
     }
 
-    if (!query.approvalId || !query.detailId || !query.adminId || !query.exp || !query.sig) {
+    if (params.get('test') === '1') {
+      app.innerHTML = '<div class="card result"><div class="icon">✅</div><div class="title">审批通知通道正常</div>' +
+        '<div class="tip">真实审批消息会直接打开审批页，可在微信里同意或拒绝，无需再次登录</div></div>';
+    } else if (!query.approvalId || !query.detailId || !query.adminId || !query.exp || !query.sig) {
       finish(false, '链接不完整，请从微信通知重新进入');
     } else {
       fetch(API + '/detail?' + new URLSearchParams(query).toString())
