@@ -19,7 +19,8 @@ export function StaffShell({
   onNavigate,
   topbarTitle,
   actions,
-  children
+  children,
+  mainClassName
 }: {
   nav: NavItem[];
   active: string;
@@ -27,6 +28,7 @@ export function StaffShell({
   topbarTitle?: React.ReactNode;
   actions?: React.ReactNode;
   children: React.ReactNode;
+  mainClassName?: string;
 }) {
   const { staff, logout, can } = useStaffAuth();
   const navigate = useNavigate();
@@ -207,7 +209,7 @@ export function StaffShell({
           </div>
         </aside>
 
-        <main className="ops-main">
+        <main className={`ops-main ${mainClassName || ''}`}>
           {/* 宽屏把侧栏收成图标栏，窄屏把完整菜单以抽屉形式拉出来，按钮全宽度常驻。 */}
           <header className={`ops-header shell-topbar ${actions ? '' : 'shell-topbar-empty'}`}>
             <div className="shell-topbar-left">
