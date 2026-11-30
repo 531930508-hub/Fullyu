@@ -154,3 +154,9 @@
 **2026-11-30 决定：营业台「帮客人点单」改为单屏左右两栏独立滚动，随员工管理版上测试与生产（commit `dec9f4b`，tag `test-shixu-20261130-1640` / `prod-shixu-20261130-1640`）。**
 
 原因：右侧收银 `.cart-panel` 是 `position: sticky` 且高度随菜品数增长，29 个商品时面板比视口高，滚过 top 后被钉住、底部的「收款」按钮永远进不了视口，前台表现为"卡住滑不下去"。修复只在 ≥1081px 生效：`main` 变 `height:100dvh; overflow:hidden` 的 flex 列，菜单面板和收银面板各自 `overflow-y:auto; overscroll-behavior:contain`；≤1080px 维持原单列整页滚动。改动 3 个文件（StoreApp/StaffShell/app-parity.css，+52/-2），无接口与数据变更，服务端不重发。发布产物 `index-DUkHyse-.js`/`index-CXamBmXS.css`，两台覆盖前均已备份 dist（`/root/backups/shixu-admin-dist-20261130-1640.tar.gz`），回滚=解包该 tarball 覆盖回去。
+
+---
+
+**2026-11-30 决定：轻疗后台礼品卡新增「收款」（收款即发放），已发测试环境（commit `89bafa3`，未发生产）。**
+
+原因：礼品卡此前只有发放/失效，实收与预收台账两条线不闭合。现在操作列按收款状态给「收款 / 继续收款 / 补记收款」：金额默认面值可改、只收一次；支付宝/微信走常规订单同一条汇付码链路（R 前缀收款单、`/order/payed/info` 轮询、`wx.html` 落地页），扫码成功自动把「待发放」卡置为「待领取」并写预收台账 `DISTRIBUTE`；银行转账按到账日期（默认今天、可补过去、不可未来）直接落 `PAID`。已发放/已领取的旧卡允许补记收款（只记资金、不改卡状态）；金额不符、卡已失效、同卡重复支付一律转 `REVIEW` 人工核对，不自动退款；待核对只能人工作废。有 `PENDING/REVIEW` 收款时禁止失效卡。测试服 `-Dfullyu.test-mode=true` 下不发起真实支付，前端给「模拟支付成功」按钮；真实小额演练需另授权。新表 `s_gift_card_payment` 只在 `tou_mall_test` 建（sql/2026-11-30-gift-card-payment.sql 带库名守卫），旧代码不读该表，回滚只需恢复 jar/前端、删表可选。测试环境端到端冒烟已过：卡 210（门店1）扫码模拟支付后 1→2 且台账 +1000；卡 272（门店8，已领取）补记收款 1000 且状态不变。
