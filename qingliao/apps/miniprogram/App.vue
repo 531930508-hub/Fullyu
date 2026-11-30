@@ -1,6 +1,7 @@
 <script>
 	import { initUpdateCheck } from './utils/updateCheck'
 	import { initTracking } from './utils/tracking'
+	import { rememberSharedInvitationCode } from './utils/share'
 
 	const onLaunch = function() {
 		// 埋点会话初始化 + 失败队列补发（静默，不阻塞启动）
@@ -22,7 +23,10 @@
 		initUpdateCheck()
 		//#endif
 	}
-	const onShow = function() {}
+	const onShow = function(options) {
+		// 邀请卡已改为落首页，邀请码要在真正登录注册时还能用上
+		rememberSharedInvitationCode(options)
+	}
 	const onHide = function() {}
 	const globalData={
 		indexBanner:0,//首页弹出框0第一次，1标识谈过了

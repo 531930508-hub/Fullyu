@@ -114,7 +114,7 @@
 		onShow,
 		onPageScroll
 	} from "@dcloudio/uni-app"
-	import { defaultShareMessage, registerShareHandler } from '@/utils/share'
+	import { defaultShareMessage, registerShareHandler, homeSharePath } from '@/utils/share'
 	import {
 		ref,
 		computed,
@@ -202,11 +202,9 @@
 		if (res?.from !== 'button') return defaultShareMessage()
 		console.log(res.target.dataset.id)
 		//let data=await orderApi.shareOrder(res.target.dataset.id)
-		let name = cookie.getNickname()
 		return {
 			title: t('邀请好友共同Full愈'), // 卡片标题
-			path: '/pages/index/pay-success/appointment-share?custName=' + name + '&orderId=' + res.target
-				.dataset.id, // 携带参数
+			path: homeSharePath(), // 好友点开直接进首页，旧卡片由 appointment-share 兜底回首页
 			imageUrl: shareImg(shop.value[0] && shop.value[0].coverImageUrls) || constant.shareCardImage
 		}
 	})
