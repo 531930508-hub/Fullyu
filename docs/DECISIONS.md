@@ -136,3 +136,9 @@
 **2026-11-30 决定：员工是排班/工时/结算的主数据，登录账号只是可选绑定；离职即停号且不可恢复。**
 
 原因：此前员工=账号，员工离职只能停号，但历史班次仍指向该账号，店长无法把人从排班里摘掉。现在新增 `employees`（姓名/花名/身份证/银行卡/尺码/证件照/状态）与一次性入职邀请：手机自助填表 → 待审核 → 在职/暂挂/离职。排班、工时、月报、结算优先按 `employeeId`，旧 `userId` 列保留只做历史回退；只有「在职」进入班表，暂挂可登录但不可排班，离职会停用绑定账号并把 `tokenVersion` +1、可选清未来班次，状态不可改回，需重新走入职。审核要能核对证件，权限与「看证件」一致（`hr:sensitive`，财务/超管）；店长持 `hr:edit` 做邀请与状态维护。身份证/银行卡只存 AES-256-GCM 密文并用 HMAC 盲索引查重，列表只出脱敏值；证件照落私有目录，仅经鉴权接口流式返回（`no-store`）。花名全品牌唯一。生产环境启动强制要求 `EMPLOYEE_PII_KEY`（32 字节 base64），部署前必须先写进生产 env 并归档到 `~/.fullyu-secrets`；换 key 会导致存量密文解不开（页面脱敏位留空，不阻塞打开）。
+
+---
+
+**2026-11-30 决定：时叙员工管理已上测试与生产（commit `26340d2`，tag `prod-shixu-20261130-1610`），DDL 均手工执行，生产 PII 密钥已生成并归档。**
+
+原因/事实：① 测试 `test-teahour.fullyu.cn`（8.133，库 `teahour_test`）先备份（`/root/backups/shixu-test-db-20261130-155531.sql.gz` 等），再执行 `20261130120000_employee_management/migration.sql`（MySQL 方言，禁止走 prisma migrate），回填 3 名员工、13 条班次；实测新入职提交 201、身份证/银行卡落库为密文、证件照入 `private-uploads`，冒烟数据已删除。② 生产 `teahour.fullyu.cn`（121.40，RDS `teahour`）备份 38 表（`shixu-prod-db-20261130-160811.sql.gz`，RDS 账号无 RELOAD，dump 需 `--skip-lock-tables --no-tablespaces`），env 备份 `shixu-prod-api-env-20261130-160729.bak`；写入 `EMPLOYEE_PII_KEY`（32 字节 base64）并归档 `~/.fullyu-secrets/shixu-employee-pii-key-prod-20261130.txt`；DDL 回填 4 名员工、62 条班次。③ 两台都需同步新 `schema.prisma` 后跑 `prisma generate`，否则运行时没有 employee 模型；`prisma generate` 以 root 跑会把 query engine 留成 `751 root:root`，`teahour` 用户 dlopen 报 Permission denied（生产首启崩过），需 `chown teahour` + `chmod 755`。④ 测试环境（NODE_ENV=staging）继续用内置开发 PII 密钥；若日后给测试配正式 key，旧的测试密文会解不开。回滚只回 dist + schema.prisma 并重启即可——本次 DDL 全部是新增表/可空列，旧代码不受影响。
