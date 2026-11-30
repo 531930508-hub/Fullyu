@@ -226,3 +226,15 @@
 背景：`1d6e2f6`（11-23）为修「点登录没反应」做了独立登录页 + 冷启动强制跳登录，现场不接受跳页打断。现改为：启动不再 reLaunch，登录入口只在「我的」；第一层登录面板，第二层居中协议确认卡（锁图标 + 用户协议/隐私政策 + 「同意并登录」），点确认才唤起 `getPhoneNumber`；`usePhoneLogin` 不再内置协议闸门。同批修社群详情：加入接口返回成功但刷新失败时不再回退显示「加入」。
 
 提交：`77785c0` 登录改造（删 `pages/login`）、`8b32fbb` 会员/课程详情/社群测试对齐当前契约（HEAD 上这三套原本 18 条红：member 页已下线、课程详情加退款勾选/订阅消息、社群改用值集与 ended 标记）、`ad33806` 社群加入状态；合并提交 `6ff9372`（`--no-ff` 进 main）。验证：8 套 97/97 通过，`build:mp-weixin` + `mp-release-gate` OK，CI「小程序环境门禁」「CI/CD」均 success。产物：AppID `wxa7572dea26f5f4e4`，950.8 KB（973,609 B），快照 `~/Desktop/_releases/presence/20261130-215711-v2026.11.30.1`（216 文件，`app.js` sha256 `81939ab1…`）。回滚：公众平台把体验版/线上回指上一开发版 `2026.11.24.8`；代码 `git revert -m 1 6ff9372`。H5 与后台本次未构建未部署。
+
+---
+
+**2026-11-30 决定：轻疗生产启用待办中心微信审批通知（`/etc/fullyu/qingliao.env` 注入 `FULLYU_NOTICE_*` 后重启 java，不重新构建/发版）。**
+
+原因：生产代码（`efdf9a3` 批次）已含全部通知类、库表 `n_admin_*` 与前端入口齐全，唯独缺 `fullyu.notice.*` 配置，默认关闭导致后台显示「审批通知尚未开启」。按用户当轮授权直接在生产开启，仅配置变更 + 重启进程，产物与代码版本不变。
+
+配置（9 键，`link-secret` 现场生成，不记录明文）：`FULLYU_NOTICE_ENABLED/ADMIN_ENABLED=true`、`MODE=live`、`ADMIN_APP_ID=wx3b4f1e642bda21a1`、`ADMIN_TEMPLATE_ID=hSqK…eJyE`、`ADMIN_OAUTH_CALLBACK=https://cityretreat.fullyu.cn/api/admin/open/admin-notice/oauth/callback`、`ADMIN_WEB_URL=https://cityretreat.fullyu.cn`、`LINK_SECRET=<生成>`、`LINK_TTL_HOURS=168`。副作用：`fullyu.notice.enabled=true` 同时开启客户券到期站内提醒（写 `c_customer_notice`，30 分钟一扫，不真发微信；两表已存在）。
+
+验证：`/api/shop/authorized` 200（重启约 88s 就绪）；新进程 environ 含 9 个键；自签 JWT 调 `/api/adminNotice/status` 返回 `enabled/realDeliveryEnabled/templateConfigured/qrAvailable` 均为 true；公众号模板列表 4 个中含目标模板 ID。未验证：真实扫码绑定与首条审批推送（需管理员个人绑定+关注）。
+
+待人工：公众号「网页授权域名」需含 `cityretreat.fullyu.cn`（服务号最多 2 个，测试域名已占其一），否则扫码回调报 `redirect_uri` 错误。回滚：恢复 `/etc/fullyu/qingliao.env.bak-notice-20261130-2157` 并 `stop-120.sh` + `start-120.sh`。
