@@ -170,6 +170,54 @@ describe('在店时段与补签', () => {
     expect(row.businessDate).toBe(shanghaiDate(row.clockInAt));
   });
 
+  it('同人同店同时间段的补签到店重复提交被挡下，不产生第二条待审', async () => {
+    const inAt = new Date('2026-10-05T10:00:00+08:00').getTime();
+    const outAt = new Date('2026-10-05T12:00:00+08:00').getTime();
+    const first = await h.api('post', '/attendance/requests/backfill', staffToken, {
+      storeId: STORE,
+      clockInAt: inAt,
+      clockOutAt: outAt,
+      reason: '忘了点'
+    });
+    expect(first.status).toBe(201);
+
+    // 双击/网络重试：时间完全一样
+    const again = await h.api('post', '/attendance/requests/backfill', staffToken, {
+      storeId: STORE,
+      clockInAt: inAt,
+      clockOutAt: outAt,
+      reason: '又点了一次'
+    });
+    expect(again.status).toBe(409);
+    expect(again.body.message).toContain('待审批');
+
+    // 改时间重提但没撤回原申请：只要时段有交集也挡
+    const overlap = await h.api('post', '/attendance/requests/backfill', staffToken, {
+      storeId: STORE,
+      clockInAt: inAt + 30 * 60_000,
+      clockOutAt: outAt + 30 * 60_000,
+      reason: '改了离店时间'
+    });
+    expect(overlap.status).toBe(409);
+
+    // 不重叠的另一段可以正常提交
+    const other = await h.api('post', '/attendance/requests/backfill', staffToken, {
+      storeId: STORE,
+      clockInAt: outAt + 60 * 60_000,
+      clockOutAt: outAt + 120 * 60_000,
+      reason: '另一段'
+    });
+    expect(other.status).toBe(201);
+
+    const pending = await h.prisma.approval.findMany({
+      where: { kind: 'ATTENDANCE', status: 'pending', storeId: STORE, requestedBy: 'u-gu' }
+    });
+    expect(pending).toHaveLength(2);
+    await h.prisma.approval.deleteMany({
+      where: { id: { in: [first.body.approvalId as string, other.body.approvalId as string] } }
+    });
+  });
+
   it('补签被驳回时段退回待补签，员工可以改时间重新申报', async () => {
     const created = await h.api('post', '/attendance/clock-in', staffToken, {
       storeId: STORE,

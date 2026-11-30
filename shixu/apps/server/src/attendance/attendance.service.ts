@@ -435,6 +435,7 @@ export class AttendanceService {
       outAt,
       null
     );
+    await this.assertNoPendingBackfill(store.id, staff.id, inAt, outAt);
 
     const reason = input.reason.trim();
     const approval = await this.prisma.approval.create({
@@ -898,6 +899,28 @@ export class AttendanceService {
       where: { userId },
       include: { stores: { where: { storeId } } }
     });
+  }
+
+  /** 同一人在同一门店的同一时段只留一条待审补签到店：重复提交会变成两条待办，且后一条批准时必然与先批的重叠而永远批不进去。 */
+  private async assertNoPendingBackfill(storeId: string, userId: string, start: Date, end: Date) {
+    const rows = await this.prisma.approval.findMany({
+      where: { kind: ATTENDANCE_APPROVAL_KIND, status: 'pending', storeId, requestedBy: userId },
+      select: { payloadJson: true }
+    });
+    for (const row of rows) {
+      let payload: AttendancePayload;
+      try {
+        payload = JSON.parse(row.payloadJson) as AttendancePayload;
+      } catch {
+        continue;
+      }
+      if (payload.mode !== 'backfill') continue;
+      if (payload.clockInAt < end.getTime() && payload.clockOutAt > start.getTime()) {
+        throw conflict(
+          `你在 ${shanghaiDate(start)} ${shanghaiTimeText(start)}–${shanghaiTimeText(end)} 已有同时间段的补签到店申请待审批，请等待结果或先撤回原申请`
+        );
+      }
+    }
   }
 
   /** 同一人的时段不得重叠：段求和的口径下，重叠等于重复计费。 */
