@@ -124,3 +124,45 @@ test('业务页在读取按钮数据或触发后端前先返回菜单统一模�
     }
   }
 })
+
+test('轻疗：邀请、订单、预约分享卡一律落首页，礼品卡仍落领取页', () => {
+  const homeLanding = [
+    'qingliao/apps/miniprogram/pages/user/invitation-reward.vue',
+    'qingliao/apps/miniprogram/pages/user/order/order.vue',
+    'qingliao/apps/miniprogram/pages/index/pay-success/appointment-success.vue',
+  ]
+  for (const page of homeLanding) {
+    const content = source(page)
+    assert.match(content, /homeSharePath\s*\(/, `${page} 分享落点未改首页`)
+    assert.doesNotMatch(content, /path:\s*['"]\/pages\/(?:login|index\/pay-success\/appointment-share)/, `${page} 仍指向旧落地页`)
+  }
+  const gift = source('qingliao/apps/miniprogram/pages/mall/buy-card/buy-card-success.vue')
+  assert.match(gift, /path:\s*['"]\/pages\/mall\/gift\?id=/, '礼品卡分享必须仍落到领取页')
+})
+
+test('轻疗：旧分享落地页与登录页都留了回首页出口', () => {
+  for (const page of [
+    'qingliao/apps/miniprogram/pages/index/pay-success/appointment-share.vue',
+    'qingliao/apps/miniprogram/pages/index/pay-success/get-share.vue',
+    'qingliao/apps/miniprogram/pages/login/login.vue',
+  ]) {
+    const content = source(page)
+    assert.match(content, /switchTab\(\s*\{\s*url:\s*['"]\/pages\/index\/index['"]/, `${page} 缺少回首页兜底`)
+  }
+  for (const page of [
+    'qingliao/apps/miniprogram/pages/index/pay-success/appointment-share.vue',
+    'qingliao/apps/miniprogram/pages/index/pay-success/get-share.vue',
+  ]) {
+    assert.match(source(page), /t\('回到首页'\)/, `${page} 缺少回到首页按钮`)
+  }
+})
+
+test('轻疗：邀请卡落首页时邀请码经本地暂存到登录使用', () => {
+  const invitation = source('qingliao/apps/miniprogram/pages/user/invitation-reward.vue')
+  assert.match(invitation, /homeSharePath\(invitationCode\.value\)/, '邀请卡未携带邀请码')
+  const app = source('qingliao/apps/miniprogram/App.vue')
+  assert.match(app, /rememberSharedInvitationCode\(options\)/, '入口未暂存分享邀请码')
+  const login = source('qingliao/apps/miniprogram/pages/login/login.vue')
+  assert.match(login, /takeSharedInvitationCode\(\)/, '登录未读取暂存邀请码')
+  assert.match(login, /clearSharedInvitationCode\(\)/, '登录后未清除暂存邀请码')
+})

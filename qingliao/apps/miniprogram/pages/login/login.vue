@@ -64,6 +64,7 @@ import cookie from "../../utils/cookieUtil"
 import UniPopup from "../../uni_modules/uni-popup/components/uni-popup/uni-popup.vue";
 import { claimGiftCode, takePendingGift } from "../../api/brandMember";
 import { MEMBER_SYNC, readMemberSummaryCache, setMemberSyncState } from "../../utils/memberSync";
+import { takeSharedInvitationCode, clearSharedInvitationCode } from "../../utils/share";
 
 const {proxy} = getCurrentInstance()
 const vm = proxy
@@ -96,10 +97,19 @@ onLoad((options) => {
   } else {
     invitationCode.value = ''
   }
+  // 邀请卡已改为落首页，邀请码先存在本地，等用户在这里真正登录时再用
+  if (!invitationCode.value) {
+    invitationCode.value = takeSharedInvitationCode()
+  }
 })
 
 const go_back = () => {
-	uni.navigateBack(-1)
+	// 分享卡直接打开登录页时页面栈只有一页，退不出去就回首页
+	if (getCurrentPages().length > 1) {
+		uni.navigateBack(-1)
+	} else {
+		uni.switchTab({ url: '/pages/index/index' })
+	}
 }
 
 const showPopup = () => {
@@ -188,6 +198,8 @@ const login = async (phone) => {
   cookie.updProjectList()
   vm.$Cache.remove('login')
   vm.$Cache.remove('activityCode')
+  // 邀请码已经随本次登录提交给后端，清掉避免以后再次登录时重复归因
+  clearSharedInvitationCode()
 
   // 扫码进入会员页 → 未登录跳到登录 → 登录成功后立即兑换会员码，
   // 返回会员页时 onShow 会重新拉取，直接看到新卡期。
