@@ -286,3 +286,9 @@
 口径：功能=LED 3840×1120 纯媒体轮播 + LCD 2160×3840 课程看板四场景（进行中/即将开始/刚结束/日常媒体+课表插播），播放端免登录 playToken 链接；LCD 绑定场地后场景态只显示该教室课程，日常态显示全部场地。生产库已执行 `additive-screen-player.sql`（3 表 + 2 权限点 + 两块屏，幂等）；SUPER_ADMIN 已授 view/manage；SCREEN-LCD 已绑「在场（云阶店）」。探针：health 200、`/screen/screens` 401、带 `?k=` 的 board/playlist 200。教训：presence 推 main 即自动部署生产（ENABLE_DEPLOY=true），deploy 脚本先换前端 dist、删后端 dist，再跑缺表校验——**加表类改动必须先在生产库执行 additive SQL 再推 main**。回滚：`/tmp/server-dist.bak-20261201-183052.tar.gz` 恢复后端 dist、`/tmp/fullyu-dist-{admin,h5}.bak-20261201-183049.tar.gz` 恢复前端、DB DROP 3 表 + 删 2 权限行。未做：OSS CORS 未验证、双屏真机验收。
 
 测试环境同步（2026-12-01 18:47，commit `22f344d`）：fullyu_test 已执行同一 SQL 并授超管、绑 LCD 云阶店；测试机上传新 schema.prisma 与 shared dist 后原地 `prisma generate`，`deploy/scripts/deploy-test-env.sh presence` 覆盖 dist 并重启 `presence-test`（active）。探针：test-presence health 200、`/screen/screens` 401、带 `?k=` 的 board 返回 STARTING_SOON（今日 19:30 女性瑜伽@在场（云阶店），今日列表同时含 20:00 露台场次，符合「场景按教室过滤、日常列表全场地」）、playlist 200。测试回滚：`/root/backups/test-presence-20261201-184635.tar.gz`（后端 dist）、`presence-schema.prisma.bak-20261201-184619`、`test-presence-shared-20261201-184619.tar.gz`；admin dist 本次脚本未备份（脚本只备后端目录），上一版可用 `/root/backups/presence-test-admin-20261201-180636.tar.gz`。
+
+---
+
+**2026-12-01 决定：时叙 11 款在售鲜酿茶按《FULL愈-组分交接单11月30日复核》重写商品描述与标签，中英同步，生产 RDS `teahour` 已生效；测试库按要求未动。**
+
+映射：柚香小憩→松·柚子汽水、竹影禅径→松·天竺之愈、月白雾棠→松·雾岭月白、柚蜜晚安→眠·柚子汽水、禅径归心→眠·天竺之愈、破晓林线→醒·奇愈森林、夜林絮语→眠·奇愈森林、翠径香桃→醒·天竺之愈、雾岭安梦→眠·雾岭月白、雾岭银针→醒·雾岭月白、柚屿晨汽→醒·柚子汽水。第 12 张「酱香普洱」对应庆系列茶底，5 款均已 archived，本次未改。仅改 `desc_zh/desc_en/tag_zh/tag_en`，名称、价格、状态不动；主要纠正：眠·雾岭月白改云南大白毫+丹桂+茯苓+锡兰肉桂、醒·雾岭月白改大白毫+兰花茶、醒·柚子汽水改单枞+青皮+青花椒、眠·天竺之愈茯神→香茅、眠·奇愈森林酸枣仁→松针，其余补齐甜菊叶/单枞/雪梨/薄荷等。回滚：121.40 `/root/backups/sql-20261201-tea-copy-v3/rollback.sql`（11 条 UPDATE），同目录留 `forward.sql`。探针：生产库回读 11/11；公开菜单 `GET /api/customer/menu?storeId=sh` 命中 6 条新文案标记，11 款均在售可见。测试库 `teahour_test` 仍是旧文案与旧商品名（醒·花园蜜香那套），未同步。
