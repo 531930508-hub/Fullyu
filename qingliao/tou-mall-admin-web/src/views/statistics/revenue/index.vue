@@ -202,11 +202,10 @@ export default {
     dailyExportParams(form) {
       const params = {}
       Object.keys(form || {}).forEach(key => {
-        if (key === 'page' || key === 'size') return
+        if (key === 'page' || key === 'size' || key === 'type') return
         const value = form[key]
         if (value !== undefined && value !== null && value !== '') params[key] = value
       })
-      params.type = '收入'
       return params
     },
     dailyExportError(form) {
@@ -225,7 +224,7 @@ export default {
         this.$message.warning(error)
         return
       }
-      await this.notifyConfirm('将按当前门店、流水类型、渠道等筛选条件，逐日汇总“收入”流水（不扣退款，无收入的日期记 0），是否导出日报？')
+      await this.notifyConfirm('将按当前门店、流水类型、渠道等筛选条件，逐日汇总实际收入（服务收入扣除已退款，不含购券预收和待入账），是否导出日报？')
       this.showFullLoading('正在导出日报', true)
       try {
         await statisticsApi.operatingRevenueDailyExport(this.dailyExportParams(this.searchForm))

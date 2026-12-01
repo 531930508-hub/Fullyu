@@ -396,7 +396,8 @@ public class StatisticsService {
     }
 
     /**
-     * 经营日报导出：沿用经营流水的筛选条件，仅统计“收入”行，按入账日期逐日汇总（无收入日补 0），末行合计。
+     * 经营日报导出：沿用经营流水的筛选条件，按入账日期逐日汇总「实际收入」——
+     * 服务收入扣除已退款/仅退款，不含购券预收，不扣待入账（与顶部实际收入卡片口径一致）。
      */
     public void operatingRevenueDailyExport(OperatingRevenueDto dto) {
         LocalDate start = parseDay(dto.getStartPayTime());
@@ -406,7 +407,6 @@ public class StatisticsService {
         if (java.time.temporal.ChronoUnit.DAYS.between(start, end) + 1 > DailyRevenueReport.MAX_DAYS) {
             throw new BusinessException("日报单次最多导出 " + DailyRevenueReport.MAX_DAYS + " 天");
         }
-        dto.setType("收入");
         List<OperatingRevenueDto> rows = orderService.operatingRevenue(dto);
         ExcelUtil.export(DailyRevenueReport.build(rows, start, end), com.macro.mall.dto.DailyRevenueRow.class, "经营日报.xlsx");
     }
