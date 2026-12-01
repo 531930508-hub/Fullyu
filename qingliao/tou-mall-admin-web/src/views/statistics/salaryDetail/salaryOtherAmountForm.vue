@@ -93,7 +93,12 @@ export default {
         this.form.amount = value.replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1');
     },
 
-    open() {
+    open(prefill) {
+      this.form = {
+        shopId: (prefill && prefill.shopId) || null,
+        massagistId: (prefill && prefill.massagistId) || null,
+        monthCode: (prefill && prefill.monthCode) || null
+      }
       this.dialogVisible = true
     },
     handleShopChange(item) {
