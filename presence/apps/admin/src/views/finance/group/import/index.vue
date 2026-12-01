@@ -8,7 +8,8 @@
       <a-space wrap>
         <a-button @click="router.push('/finance/group/intercompany')">公司间往来</a-button>
         <a-button @click="router.push('/finance/group/vouchers')">凭证中心</a-button>
-        <a-button v-if="canMatch" :loading="suggesting" @click="runSuggest">生成勾稽建议</a-button>
+        <a-button v-if="canMatch" @click="autoOpen = true">运行自动勾稽</a-button>
+        <a-button @click="router.push('/finance/group/match')">勾稽中心</a-button>
         <a-button @click="loadAll">刷新</a-button>
       </a-space>
     </div>
@@ -133,6 +134,8 @@
         <div class="muted">同一供应商同一账期可重复导入不同业务线的账单，系统按明细行去重。</div>
       </a-form>
     </a-modal>
+
+    <AutoMatchModal v-model:open="autoOpen" @done="loadAll" />
   </div>
 </template>
 
@@ -141,6 +144,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import dayjs from 'dayjs'
 import { message } from 'ant-design-vue'
+import AutoMatchModal from '../components/AutoMatchModal.vue'
 import {
   DATASET_HINTS,
   DATASET_NAMES,
@@ -167,7 +171,7 @@ const exceptionLoading = ref(false)
 const exceptionSummary = ref<{ open: number; openAmount: number; byStatus: any[]; byCategory: any[] }>({ open: 0, openAmount: 0, byStatus: [], byCategory: [] })
 const exceptionStatus = ref('OPEN')
 const uploading = ref('')
-const suggesting = ref(false)
+const autoOpen = ref(false)
 const fileInput = ref<HTMLInputElement>()
 const pendingDataset = ref('')
 const pendingMeta = ref<Record<string, string> | undefined>()
@@ -354,17 +358,6 @@ function fileToBase64(file: File): Promise<string> {
     reader.onerror = reject
     reader.readAsArrayBuffer(file)
   })
-}
-
-async function runSuggest() {
-  suggesting.value = true
-  try {
-    const results = await financeGroupApi.autoSuggest({ limit: 50 })
-    const created = results.reduce((s, r: any) => s + (r.created || 0), 0)
-    message.success(`已生成 ${created} 组勾稽建议，请到报销/流水页面确认`)
-  } finally {
-    suggesting.value = false
-  }
 }
 
 onMounted(async () => {

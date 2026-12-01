@@ -244,6 +244,12 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '供应商支付', icon: 'ShopOutlined', module: 'finance', perm: ['finance:group:view'] },
       },
       {
+        path: 'finance/group/match',
+        name: 'FinanceGroupMatch',
+        component: () => import('@/views/finance/group/match/index.vue'),
+        meta: { title: '勾稽中心', icon: 'NodeIndexOutlined', module: 'finance', perm: ['finance:group:view'] },
+      },
+      {
         path: 'finance/group/import',
         name: 'FinanceGroupImport',
         component: () => import('@/views/finance/group/import/index.vue'),

@@ -2,12 +2,16 @@ import { BadRequestException, Body, Controller, Delete, Get, Param, Post, Query,
 import { ApiOperation, ApiTags } from '@nestjs/swagger'
 import { FgMatchType } from '@prisma/client'
 import { AdminAuth } from '../../common/decorators/admin-auth.decorator'
+import { AutoMatchService } from './services/auto-match.service'
 import { MatchingService } from './services/matching.service'
 
 @ApiTags('集团财务-勾稽')
 @Controller('finance/group/matches')
 export class MatchController {
-  constructor(private readonly matchingService: MatchingService) {}
+  constructor(
+    private readonly matchingService: MatchingService,
+    private readonly autoMatchService: AutoMatchService,
+  ) {}
 
   @Get()
   @AdminAuth('finance:group:view')
@@ -21,6 +25,10 @@ export class MatchController {
     @Query('leftId') leftId?: string,
     @Query('rightType') rightType?: string,
     @Query('rightId') rightId?: string,
+    @Query('rule') rule?: string,
+    @Query('keyword') keyword?: string,
+    @Query('confidenceMin') confidenceMin?: string,
+    @Query('createdBy') createdBy?: string,
   ) {
     return this.matchingService.list({
       type,
@@ -31,6 +39,10 @@ export class MatchController {
       leftId,
       rightType,
       rightId,
+      rule,
+      keyword,
+      confidenceMin: confidenceMin == null ? undefined : Number(confidenceMin),
+      createdBy,
     })
   }
 
@@ -73,6 +85,27 @@ export class MatchController {
     return this.matchingService.autoSuggest({ type: body?.type, limit: body?.limit })
   }
 
+  @Post('auto-run')
+  @AdminAuth('finance:group:match')
+  @ApiOperation({ summary: '运行自动勾稽引擎（dryRun 只预览不落库）' })
+  async autoRun(@Body() body: { dryRun?: boolean; replaceSuggestions?: boolean; mode?: FgMatchType | 'ALL' }) {
+    return this.autoMatchService.run({
+      dryRun: body?.dryRun !== false,
+      replaceSuggestions: body?.replaceSuggestions !== false,
+      mode: body?.mode || 'ALL',
+    })
+  }
+
+  @Post('bulk-confirm')
+  @AdminAuth('finance:group:match')
+  @ApiOperation({ summary: '批量确认勾稽建议' })
+  async bulkConfirm(@Request() req: any, @Body() body: { ids: string[] }) {
+    return this.matchingService.bulkConfirm(body?.ids || [], {
+      adminId: req.user?.adminId,
+      username: req.user?.username || 'unknown',
+    })
+  }
+
   @Post()
   @AdminAuth('finance:group:match')
   @ApiOperation({ summary: '手工创建勾稽建议（支持多对多）' })
@@ -110,6 +143,16 @@ export class MatchController {
       adminId: req.user?.adminId,
       username: req.user?.username || 'unknown',
     })
+  }
+
+  @Post(':id/undo')
+  @AdminAuth('finance:group:match')
+  @ApiOperation({ summary: '撤销已确认的勾稽' })
+  async undo(@Request() req: any, @Param('id') id: string, @Body() body: { reason?: string }) {
+    return this.matchingService.undo(id, {
+      adminId: req.user?.adminId,
+      username: req.user?.username || 'unknown',
+    }, body?.reason)
   }
 
   @Delete(':id')

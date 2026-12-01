@@ -8,7 +8,8 @@
       <a-space wrap>
         <a-date-picker v-model:value="monthDate" picker="month" allow-clear @change="load" />
         <a-button @click="load">刷新</a-button>
-        <a-button v-if="canMatch" type="primary" ghost :loading="suggesting" @click="runSuggest">生成勾稽建议</a-button>
+        <a-button v-if="canMatch" type="primary" ghost @click="autoOpen = true">运行自动勾稽</a-button>
+        <a-button @click="go('/finance/group/match')">勾稽中心</a-button>
       </a-space>
     </div>
 
@@ -43,10 +44,10 @@
           </a-card>
         </a-col>
         <a-col :xs="12" :md="8" :xl="4">
-          <a-card class="stat-card">
+          <a-card class="stat-card clickable" @click="go('/finance/group/match')">
             <div class="stat-label">未勾稽流水</div>
             <div class="stat-value orange">{{ data?.cards.bankUnmatched ?? 0 }} 笔</div>
-            <div class="stat-hint">全期间，含历史未匹配</div>
+            <div class="stat-hint">其中系统建议 {{ data?.cards.bankSuggested ?? 0 }} 笔</div>
           </a-card>
         </a-col>
         <a-col :xs="12" :md="8" :xl="4">
@@ -137,6 +138,8 @@
         </a-table>
       </a-card>
     </a-spin>
+
+    <AutoMatchModal v-model:open="autoOpen" @done="load" />
   </div>
 </template>
 
@@ -144,15 +147,15 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import dayjs, { Dayjs } from 'dayjs'
-import { message } from 'ant-design-vue'
 import { useAuthStore } from '@/stores/auth'
+import AutoMatchModal from '../components/AutoMatchModal.vue'
 import { DATASET_NAMES, financeGroupApi, type OverviewResult } from '@/api/finance-group'
 
 const router = useRouter()
 const auth = useAuthStore()
 const canMatch = computed(() => auth.hasPerm('finance:group:match'))
 const loading = ref(false)
-const suggesting = ref(false)
+const autoOpen = ref(false)
 const data = ref<OverviewResult | null>(null)
 const monthDate = ref<Dayjs | null>(null)
 
@@ -199,17 +202,6 @@ async function load() {
     if (!monthDate.value && data.value?.month) monthDate.value = dayjs(`${data.value.month}-01`)
   } finally {
     loading.value = false
-  }
-}
-
-async function runSuggest() {
-  suggesting.value = true
-  try {
-    const results = await financeGroupApi.autoSuggest({ limit: 20 })
-    const created = results.reduce((s, r: any) => s + (r.created || 0), 0)
-    message.success(`已生成 ${created} 组勾稽建议，请到各页面确认`)
-  } finally {
-    suggesting.value = false
   }
 }
 

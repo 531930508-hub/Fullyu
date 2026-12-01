@@ -47,12 +47,28 @@ export class MatchingService {
     leftId?: string
     rightType?: string
     rightId?: string
+    rule?: string
+    keyword?: string
+    confidenceMin?: number
+    createdBy?: string
   }) {
     const page = Math.max(1, Number(params.page) || 1)
     const pageSize = Math.min(100, Math.max(1, Number(params.pageSize) || 20))
     const where: Prisma.FgMatchBatchWhereInput = {}
     if (params.type) where.type = params.type
     if (params.status) where.status = params.status as any
+    if (params.rule) where.note = { contains: params.rule }
+    if (params.createdBy) where.createdBy = params.createdBy
+    if (params.confidenceMin != null && Number.isFinite(Number(params.confidenceMin))) {
+      where.confidence = { gte: Number(params.confidenceMin) }
+    }
+    if (params.keyword) {
+      where.OR = [
+        { note: { contains: params.keyword } },
+        { createdBy: { contains: params.keyword } },
+        { confirmedBy: { contains: params.keyword } },
+      ]
+    }
 
     if (params.leftId || params.rightId) {
       const conditions: Prisma.FgMatchItemWhereInput[] = []
@@ -256,7 +272,7 @@ export class MatchingService {
   async remove(id: string, operator: { adminId: string; username: string }) {
     const batch = await this.prisma.fgMatchBatch.findUnique({ where: { id } })
     if (!batch) throw new NotFoundException('勾稽批次不存在')
-    if (batch.status === 'CONFIRMED') throw new BadRequestException('已确认的勾稽不能直接删除，请驳回后处理')
+    if (batch.status === 'CONFIRMED') throw new BadRequestException('已确认的勾稽不能直接删除，请撤销后处理')
     const items = await this.prisma.fgMatchItem.findMany({ where: { batchId: id } })
     await this.prisma.$transaction([
       this.prisma.fgMatchItem.deleteMany({ where: { batchId: id } }),
@@ -274,6 +290,69 @@ export class MatchingService {
     ])
     await this.recompute(items)
     return { ok: true }
+  }
+
+  async undo(id: string, operator: { adminId: string; username: string }, reason?: string) {
+    const batch = await this.prisma.fgMatchBatch.findUnique({ where: { id } })
+    if (!batch) throw new NotFoundException('勾稽批次不存在')
+    if (batch.status !== 'CONFIRMED') throw new BadRequestException('只有已确认的勾稽可以撤销')
+    const items = await this.prisma.fgMatchItem.findMany({ where: { batchId: id } })
+    const suffix = `\n[撤销] ${operator.username}${reason ? `：${reason}` : ''}`
+    await this.prisma.$transaction([
+      this.prisma.fgMatchBatch.update({
+        where: { id },
+        data: {
+          status: 'REJECTED',
+          note: `${batch.note || ''}${suffix}`.trim(),
+          confirmedBy: operator.username,
+          confirmedAt: new Date(),
+        },
+      }),
+      this.prisma.fgAuditLog.create({
+        data: {
+          action: 'MATCH_UNDO',
+          objectType: 'MATCH_BATCH',
+          objectId: id,
+          beforeJson: { status: batch.status, note: batch.note } as Prisma.InputJsonValue,
+          afterJson: { status: 'REJECTED', reason: reason || '' } as Prisma.InputJsonValue,
+          operatorId: operator.adminId,
+          operatorName: operator.username,
+        },
+      }),
+    ])
+    await this.recompute(items)
+    return this.get(id)
+  }
+
+  async bulkConfirm(ids: string[], operator: { adminId: string; username: string }) {
+    const uniqueIds = [...new Set((ids || []).filter(Boolean))]
+    if (!uniqueIds.length) throw new BadRequestException('请选择要确认的勾稽建议')
+    const batches = await this.prisma.fgMatchBatch.findMany({
+      where: { id: { in: uniqueIds }, status: 'SUGGESTED' },
+      select: { id: true, type: true },
+    })
+    if (!batches.length) return { confirmed: 0 }
+    const batchIds = batches.map((batch) => batch.id)
+    const items = await this.prisma.fgMatchItem.findMany({ where: { batchId: { in: batchIds } } })
+    const now = new Date()
+    await this.prisma.$transaction([
+      this.prisma.fgMatchBatch.updateMany({
+        where: { id: { in: batchIds }, status: 'SUGGESTED' },
+        data: { status: 'CONFIRMED', confirmedBy: operator.username, confirmedAt: now },
+      }),
+      this.prisma.fgAuditLog.create({
+        data: {
+          action: 'MATCH_BULK_CONFIRM',
+          objectType: 'MATCH_BATCH',
+          objectId: 'bulk',
+          afterJson: { count: batchIds.length, ids: batchIds } as Prisma.InputJsonValue,
+          operatorId: operator.adminId,
+          operatorName: operator.username,
+        },
+      }),
+    ])
+    await this.recompute(items)
+    return { confirmed: batchIds.length }
   }
 
   async autoSuggest(params: { type?: FgMatchType; limit?: number }) {
@@ -799,7 +878,7 @@ export class MatchingService {
       .then((rows) => rows.map((r) => this.toInvoiceObject(r)))
   }
 
-  // ===== 确认后回写勾稽状态 =====
+  // ===== 确认/撤销后回写勾稽状态 =====
 
   private async recompute(items: Array<{ leftType: string; leftId: string; rightType: string; rightId: string }>) {
     const byType = new Map<string, Set<string>>()
@@ -809,76 +888,139 @@ export class MatchingService {
         byType.get(type)!.add(id)
       }
     }
+    await this.refreshObjects(byType)
+  }
+
+  async refreshObjects(byType: Map<string, Set<string>>) {
     if (!byType.size) return
 
-    const confirmedBatches = await this.prisma.fgMatchBatch.findMany({
-      where: { status: 'CONFIRMED' },
-      select: { id: true },
-    })
-    const batchIds = confirmedBatches.map((b) => b.id)
     const objectConditions: Prisma.FgMatchItemWhereInput[] = []
     for (const [type, ids] of byType) {
       objectConditions.push({ leftType: type, leftId: { in: [...ids] } })
       objectConditions.push({ rightType: type, rightId: { in: [...ids] } })
     }
-    const confirmedItems = batchIds.length
-      ? await this.prisma.fgMatchItem.findMany({
-          where: { batchId: { in: batchIds }, OR: objectConditions },
-        })
-      : []
-    const sums = new Map<string, number>()
+
+    const confirmedBatches = await this.prisma.fgMatchBatch.findMany({
+      where: { status: 'CONFIRMED' },
+      select: { id: true },
+    })
+    const confirmedBatchIds = confirmedBatches.map((batch) => batch.id)
+    const suggestedBatches = await this.prisma.fgMatchBatch.findMany({
+      where: { status: 'SUGGESTED' },
+      select: { id: true },
+    })
+    const suggestedBatchIds = suggestedBatches.map((batch) => batch.id)
+
+    const [confirmedItems, suggestedItems] = await Promise.all([
+      confirmedBatchIds.length
+        ? this.prisma.fgMatchItem.findMany({
+            where: { batchId: { in: confirmedBatchIds }, OR: objectConditions },
+          })
+        : Promise.resolve([]),
+      suggestedBatchIds.length
+        ? this.prisma.fgMatchItem.findMany({
+            where: { batchId: { in: suggestedBatchIds }, OR: objectConditions },
+          })
+        : Promise.resolve([]),
+    ])
+
+    const confirmedSums = new Map<string, number>()
     for (const item of confirmedItems) {
       for (const [type, id] of [[item.leftType, item.leftId], [item.rightType, item.rightId]] as const) {
         const key = `${type}:${id}`
-        sums.set(key, (sums.get(key) || 0) + Number(item.amount))
+        confirmedSums.set(key, (confirmedSums.get(key) || 0) + Number(item.amount))
       }
+    }
+    const suggestedKeys = new Set<string>()
+    for (const item of suggestedItems) {
+      suggestedKeys.add(`${item.leftType}:${item.leftId}`)
+      suggestedKeys.add(`${item.rightType}:${item.rightId}`)
     }
 
     for (const [type, ids] of byType) {
+      await this.applyObjectStatus(type, [...ids], confirmedSums, suggestedKeys)
+    }
+  }
+
+  private async applyObjectStatus(
+    type: string,
+    ids: string[],
+    confirmedSums: Map<string, number>,
+    suggestedKeys: Set<string>,
+  ) {
+    if (!ids.length) return
+    let rows: Array<{ id: string; total: number }> = []
+    if (type === 'BANK') {
+      const data = await this.prisma.fgBankTxn.findMany({
+        where: { id: { in: ids } },
+        select: { id: true, amount: true },
+      })
+      rows = data.map((row) => ({ id: row.id, total: Number(row.amount) }))
+    } else if (type === 'REIMBURSEMENT') {
+      const data = await this.prisma.fgReimbursement.findMany({
+        where: { id: { in: ids } },
+        select: { id: true, amountAbs: true },
+      })
+      rows = data.map((row) => ({ id: row.id, total: Number(row.amountAbs) }))
+    } else if (type === 'INVOICE') {
+      const data = await this.prisma.fgInvoice.findMany({
+        where: { id: { in: ids } },
+        select: { id: true, total: true },
+      })
+      rows = data.map((row) => ({ id: row.id, total: Number(row.total) }))
+    } else if (type === 'REIMB_PAYMENT') {
+      const data = await this.prisma.fgReimbursementPayment.findMany({
+        where: { id: { in: ids } },
+        select: { id: true, amount: true },
+      })
+      rows = data.map((row) => ({ id: row.id, total: Number(row.amount) }))
+    }
+    if (!rows.length) return
+
+    const full: string[] = []
+    const partial: Array<{ id: string; sum: number }> = []
+    const suggested: string[] = []
+    const unmatched: string[] = []
+    for (const row of rows) {
+      const sum = confirmedSums.get(`${type}:${row.id}`) || 0
+      if (sum > 0.005 && sum >= row.total - EPS) full.push(row.id)
+      else if (sum > 0.005) partial.push({ id: row.id, sum: Math.min(row.total, sum) })
+      else if (suggestedKeys.has(`${type}:${row.id}`)) suggested.push(row.id)
+      else unmatched.push(row.id)
+    }
+
+    if (full.length) await this.setFullStatus(type, full)
+    if (suggested.length) await this.setSimpleStatus(type, suggested, 'SUGGESTED')
+    if (unmatched.length) await this.setSimpleStatus(type, unmatched, 'UNMATCHED')
+    for (const row of partial) {
+      const data = { matchStatus: 'CONFIRMED' as any, matchedAmount: new Prisma.Decimal(row.sum.toFixed(2)) }
+      if (type === 'BANK') await this.prisma.fgBankTxn.update({ where: { id: row.id }, data })
+      else if (type === 'REIMBURSEMENT') await this.prisma.fgReimbursement.update({ where: { id: row.id }, data })
+      else if (type === 'INVOICE') await this.prisma.fgInvoice.update({ where: { id: row.id }, data })
+      else if (type === 'REIMB_PAYMENT') await this.prisma.fgReimbursementPayment.update({ where: { id: row.id }, data })
+    }
+  }
+
+  private async setFullStatus(type: string, ids: string[]) {
+    for (let i = 0; i < ids.length; i += 400) {
+      const chunk = ids.slice(i, i + 400)
       if (type === 'BANK') {
-        const rows = await this.prisma.fgBankTxn.findMany({
-          where: { id: { in: [...ids] } },
-          select: { id: true, amount: true },
-        })
-        for (const row of rows) {
-          await this.writeStatus('BANK', row.id, Number(row.amount), sums.get(`BANK:${row.id}`) || 0)
-        }
+        await this.prisma.$executeRaw`UPDATE fg_bank_txn SET match_status = 'SETTLED', matched_amount = amount WHERE id IN (${Prisma.join(chunk)})`
       } else if (type === 'REIMBURSEMENT') {
-        const rows = await this.prisma.fgReimbursement.findMany({
-          where: { id: { in: [...ids] } },
-          select: { id: true, amountAbs: true },
-        })
-        for (const row of rows) {
-          await this.writeStatus('REIMBURSEMENT', row.id, Number(row.amountAbs), sums.get(`REIMBURSEMENT:${row.id}`) || 0)
-        }
+        await this.prisma.$executeRaw`UPDATE fg_reimbursement SET match_status = 'SETTLED', matched_amount = amount_abs WHERE id IN (${Prisma.join(chunk)})`
       } else if (type === 'INVOICE') {
-        const rows = await this.prisma.fgInvoice.findMany({
-          where: { id: { in: [...ids] } },
-          select: { id: true, total: true },
-        })
-        for (const row of rows) {
-          await this.writeStatus('INVOICE', row.id, Number(row.total), sums.get(`INVOICE:${row.id}`) || 0)
-        }
+        await this.prisma.$executeRaw`UPDATE fg_invoice SET match_status = 'SETTLED', matched_amount = total WHERE id IN (${Prisma.join(chunk)})`
       } else if (type === 'REIMB_PAYMENT') {
-        const rows = await this.prisma.fgReimbursementPayment.findMany({
-          where: { id: { in: [...ids] } },
-          select: { id: true, amount: true },
-        })
-        for (const row of rows) {
-          await this.writeStatus('REIMB_PAYMENT', row.id, Number(row.amount), sums.get(`REIMB_PAYMENT:${row.id}`) || 0)
-        }
+        await this.prisma.$executeRaw`UPDATE fg_reimbursement_payment SET match_status = 'SETTLED', matched_amount = amount WHERE id IN (${Prisma.join(chunk)})`
       }
     }
   }
 
-  private async writeStatus(type: string, id: string, total: number, sum: number) {
-    const matched = Math.min(total, Math.max(0, sum))
-    let status: 'UNMATCHED' | 'CONFIRMED' | 'SETTLED' = 'UNMATCHED'
-    if (matched > 0.005) status = matched >= total - EPS ? 'SETTLED' : 'CONFIRMED'
-    const data = { matchStatus: status as any, matchedAmount: new Prisma.Decimal(matched.toFixed(2)) }
-    if (type === 'BANK') await this.prisma.fgBankTxn.update({ where: { id }, data })
-    else if (type === 'REIMBURSEMENT') await this.prisma.fgReimbursement.update({ where: { id }, data })
-    else if (type === 'INVOICE') await this.prisma.fgInvoice.update({ where: { id }, data })
-    else if (type === 'REIMB_PAYMENT') await this.prisma.fgReimbursementPayment.update({ where: { id }, data })
+  private async setSimpleStatus(type: string, ids: string[], status: 'SUGGESTED' | 'UNMATCHED') {
+    const data = { matchStatus: status as any, matchedAmount: new Prisma.Decimal(0) }
+    if (type === 'BANK') await this.prisma.fgBankTxn.updateMany({ where: { id: { in: ids } }, data })
+    else if (type === 'REIMBURSEMENT') await this.prisma.fgReimbursement.updateMany({ where: { id: { in: ids } }, data })
+    else if (type === 'INVOICE') await this.prisma.fgInvoice.updateMany({ where: { id: { in: ids } }, data })
+    else if (type === 'REIMB_PAYMENT') await this.prisma.fgReimbursementPayment.updateMany({ where: { id: { in: ids } }, data })
   }
 }

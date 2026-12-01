@@ -47,6 +47,7 @@ export class OverviewService {
       reimbUnpaid,
       reimbMissingInvoice,
       bankUnmatched,
+      bankSuggested,
       supplierCount,
       exceptionOpen,
     ] = await Promise.all([
@@ -67,7 +68,8 @@ export class OverviewService {
         where: { month, paymentStatus: { in: ['UNPAID', 'TO_CONFIRM'] } },
       }),
       this.prisma.fgReimbursement.count({ where: { month, invoiceStatus: 'MISSING' } }),
-      this.prisma.fgBankTxn.count({ where: { matchStatus: 'UNMATCHED' } }),
+      this.prisma.fgBankTxn.count({ where: { matchStatus: { in: ['UNMATCHED', 'SUGGESTED'] } } }),
+      this.prisma.fgBankTxn.count({ where: { matchStatus: 'SUGGESTED' } }),
       this.prisma.fgSupplier.count(),
       this.prisma.fgException.count({ where: { status: 'OPEN' } }),
     ])
@@ -88,6 +90,7 @@ export class OverviewService {
         reimbUnpaid,
         reimbMissingInvoice,
         bankUnmatched,
+        bankSuggested,
         supplierCount,
         exceptionOpen,
       },
@@ -159,7 +162,7 @@ export class OverviewService {
             _sum: { total: true },
           }),
           this.prisma.fgBankTxn.count({
-            where: { entityCode: entity.code, matchStatus: 'UNMATCHED', direction: 'OUT' },
+            where: { entityCode: entity.code, matchStatus: { in: ['UNMATCHED', 'SUGGESTED'] }, direction: 'OUT' },
           }),
         ])
         const latest = await this.prisma.fgBankTxn.findFirst({

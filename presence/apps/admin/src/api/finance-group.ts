@@ -249,6 +249,32 @@ export interface MatchListResult extends Paged<MatchBatch> {
   summary: Array<{ type: string; status: string; count: number }>
 }
 
+export interface AutoMatchRuleStat {
+  code: string
+  name: string
+  auto: number
+  suggested: number
+  autoItems: number
+  suggestedItems: number
+  skipped: number
+  samples: Array<Record<string, any>>
+}
+
+export interface AutoMatchResult {
+  dryRun: boolean
+  durationMs: number
+  cleanedSuggestions: number
+  totals: {
+    autoBatches: number
+    autoItems: number
+    suggestedBatches: number
+    suggestedItems: number
+    skipped: number
+  }
+  rules: AutoMatchRuleStat[]
+  notes: string[]
+}
+
 export interface FgException {
   id: string
   code: string
@@ -487,6 +513,7 @@ export interface OverviewResult {
     reimbUnpaid: number
     reimbMissingInvoice: number
     bankUnmatched: number
+    bankSuggested: number
     supplierCount: number
     exceptionOpen: number
   }
@@ -701,6 +728,10 @@ export const financeGroupApi = {
     get<{ anchor: MatchObjectSummary; rightType: string; items: MatchCandidate[] }>('/finance/group/matches/candidates', params),
   autoSuggest: (data?: { type?: string; limit?: number }) =>
     request<any[]>({ method: 'POST', url: '/finance/group/matches/auto-suggest', data: data || {}, timeout: 120000 }),
+  autoRun: (data?: { dryRun?: boolean; replaceSuggestions?: boolean }) =>
+    request<AutoMatchResult>({ method: 'POST', url: '/finance/group/matches/auto-run', data: data || {}, timeout: 300000 }),
+  undoMatch: (id: string, reason?: string) => post<MatchBatch>(`/finance/group/matches/${id}/undo`, { reason }),
+  bulkConfirmMatch: (ids: string[]) => post<{ confirmed: number }>('/finance/group/matches/bulk-confirm', { ids }),
   createMatch: (data: { type: string; note?: string; items: Array<{ leftType: string; leftId: string; rightType: string; rightId: string; amount: number; note?: string }> }) =>
     post<MatchBatch>('/finance/group/matches', data),
   confirmMatch: (id: string) => post<MatchBatch>(`/finance/group/matches/${id}/confirm`),

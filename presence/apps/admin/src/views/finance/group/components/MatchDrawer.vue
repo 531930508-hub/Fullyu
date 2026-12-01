@@ -35,10 +35,13 @@
               <span class="muted">{{ batch.note || '手工勾稽' }}</span>
               <span class="muted">{{ dt(batch.createdAt) }}</span>
             </a-space>
-            <a-space v-if="canMatch && batch.status !== 'CONFIRMED'">
-              <a-button size="small" type="primary" ghost @click="confirmBatch(batch.id)">确认</a-button>
-              <a-button size="small" @click="rejectBatch(batch.id)">驳回</a-button>
-              <a-button size="small" danger type="text" @click="removeBatch(batch.id)">删除</a-button>
+            <a-space v-if="canMatch">
+              <template v-if="batch.status !== 'CONFIRMED'">
+                <a-button size="small" type="primary" ghost @click="confirmBatch(batch.id)">确认</a-button>
+                <a-button size="small" @click="rejectBatch(batch.id)">驳回</a-button>
+                <a-button size="small" danger type="text" @click="removeBatch(batch.id)">删除</a-button>
+              </template>
+              <a-button v-else size="small" danger type="text" @click="undoBatch(batch.id)">撤销</a-button>
             </a-space>
           </div>
           <div v-for="item in batch.items" :key="item.id" class="match-line">
@@ -130,7 +133,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { message } from 'ant-design-vue'
+import { message, Modal } from 'ant-design-vue'
 import dayjs from 'dayjs'
 import { financeGroupApi, MATCH_BATCH_STATUS_NAMES, MATCH_TYPE_NAMES, type MatchBatch, type MatchCandidate, type MatchObjectSummary } from '@/api/finance-group'
 import { useAuthStore } from '@/stores/auth'
@@ -286,6 +289,20 @@ async function removeBatch(id: string) {
   message.success('已删除')
   await load()
   emit('changed')
+}
+async function undoBatch(id: string) {
+  Modal.confirm({
+    title: '撤销已确认勾稽',
+    content: '撤销后相关对象会重新计算勾稽状态，批次保留为已驳回。',
+    okText: '撤销',
+    okType: 'danger',
+    async onOk() {
+      await financeGroupApi.undoMatch(id, '对象页撤销')
+      message.success('已撤销')
+      await load()
+      emit('changed')
+    },
+  })
 }
 </script>
 

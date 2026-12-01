@@ -15,6 +15,7 @@ import { BankService } from './services/bank.service'
 import { ReimbursementService } from './services/reimbursement.service'
 import { SupplierService } from './services/supplier.service'
 import { AccountSuggestService } from './services/account-suggest.service'
+import { AutoMatchService } from './services/auto-match.service'
 import { MatchingService } from './services/matching.service'
 import { ExceptionService } from './services/exception.service'
 import { GlVoucherService } from './services/gl-voucher.service'
@@ -42,6 +43,7 @@ import { PnlService } from './services/pnl.service'
     ReimbursementService,
     SupplierService,
     AccountSuggestService,
+    AutoMatchService,
     MatchingService,
     ExceptionService,
     GlVoucherService,
