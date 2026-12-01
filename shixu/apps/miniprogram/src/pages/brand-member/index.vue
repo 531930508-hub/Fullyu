@@ -208,7 +208,7 @@
         <view v-if="benefitSummary" class="bm-confirm-row"><text>{{ tt('包含', 'Includes') }}</text><text>{{ benefitSummary }}</text></view>
         <view class="bm-confirm-row"><text>{{ tt('卡类型', 'Card type') }}</text><text>{{ tt('服务权益卡（非储值，不可提现）', 'Service benefit card (not stored value, not withdrawable)') }}</text></view>
         <view class="bm-confirm-row"><text>{{ tt('收款方', 'Payee') }}</text><text>{{ tt('时叙（本小程序）', '时叙 (this mini program)') }}</text></view>
-        <view class="bm-mock-note">{{ payError || tt('付款后会员立即生效；若支付成功但页面仍显示未开通，刷新一次即可，款项不会重复扣。服务权益卡非储值，不可提现。', 'Your membership starts right after payment. If it still shows inactive, refresh once — you will not be charged twice. This is a benefit card, not stored value.') }}</view>
+        <view class="bm-mock-note">{{ payError || tt('付款后会员立即生效；若仍显示未开通，刷新一次即可。', 'Your membership starts right after payment. If it still shows inactive, refresh once.') }}</view>
         <button hover-class="none" class="bm-btn primary full" :disabled="paying" @click="confirmPurchase">
           {{ paying ? tt('正在支付…', 'Processing…') : active ? tt('确认续费', 'Confirm renewal') : tt('确认开通', 'Confirm and join') }}
         </button>
@@ -225,16 +225,13 @@
           </view>
         </view>
         <view class="bm-confirm-row"><text>{{ tt('计入范围', 'Scope') }}</text><text>{{ tt('时叙 · 轻疗 · 在场 全门店', '时叙 · 轻疗 · 在场, all stores') }}</text></view>
-        <view class="bm-confirm-row"><text>{{ tt('统计口径', 'Basis') }}</text><text>{{ tt('会员价与原价差额，按订单实付结算', 'Difference between member and list price, per paid order') }}</text></view>
-        <view class="bm-confirm-row"><text>{{ tt('退款订单', 'Refunded orders') }}</text><text>{{ tt('退款后对应节省金额同步扣减', 'Savings are deducted when an order is refunded') }}</text></view>
-        <text class="bm-fine">{{ tt('各店明细与逐笔记录以门店小票为准；需要核对时联系门店店员。', 'Per-store breakdowns and individual records follow the printed receipts; ask in store if you need a check.') }}</text>
         <button hover-class="none" class="bm-btn primary full" @click="closeDetail">{{ tt('知道了', 'Got it') }}</button>
       </view>
     </BottomSheet>
 
     <BottomSheet v-if="giftOpen" :title="tt('兑换会员码', 'Redeem a member code')" @close="closeGift">
       <view class="bm-confirm">
-        <text class="bm-sheet-desc">{{ tt('输入活动卡片或朋友分享的会员码。兑换后会员有效期自动顺延，已开通的从当前到期日起接续。', 'Enter the code from a campaign card or a friend. Your term extends automatically, and active cards continue from the current end date.') }}</text>
+        <text class="bm-sheet-desc">{{ tt('输入活动卡片或朋友分享的会员码', 'Enter the code from a campaign card or a friend') }}</text>
         <input
           class="bm-input"
           :value="giftCode"

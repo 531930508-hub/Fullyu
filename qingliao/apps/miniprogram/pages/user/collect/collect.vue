@@ -24,7 +24,7 @@
 			<view v-if="prefSegment === 'blocked'"
 				class="mx-5 mt-3 px-3 py-[14rpx] rounded-lg text-[#7A736B] text-[24rpx] leading-relaxed"
 				style="background-color:#F0EEEA;">
-				{{ t('暂别的疗愈师不会出现在你的预约和自动分配里，随时可以解除') }}
+				{{ t('已暂别，不会自动分配') }}
 			</view>
 
 			<view class="px-5">
@@ -311,8 +311,8 @@
 			uni.showModal({
 				title: t('暂时不约 TA？'),
 				content: lang.value === 'en'
-					? `Future bookings will skip ${therapist.name}. They will not be notified, and you can restore this anytime.`
-					: `之后预约时会自动避开「${therapist.name}」，TA 不会收到任何通知，随时可以恢复。`,
+					? `Future bookings will skip ${therapist.name}. You can restore this anytime.`
+					: `之后预约将不再安排「${therapist.name}」，可随时恢复。`,
 				confirmText: t('暂时不约'),
 				cancelText: t('再想想'),
 				confirmColor: '#7A736B',

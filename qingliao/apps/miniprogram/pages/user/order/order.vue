@@ -929,7 +929,7 @@
 		const res = await new Promise((resolve) => {
 			uni.showModal({
 				title: t('暂时不约 TA？'),
-				content: `${t('之后预约时会自动避开「')}${massagist.name}${t('」，TA 不会收到任何通知，随时可以恢复。')}`,
+				content: `${t('之后预约将不再安排「')}${massagist.name}${t('」，可随时恢复。')}`,
 				confirmText: t('暂时不约'),
 				cancelText: t('再想想'),
 				confirmColor: '#7A736B',

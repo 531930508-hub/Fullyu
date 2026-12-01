@@ -6,7 +6,6 @@
       <text class="notice-toggle">{{expanded ? t('收起') : t('查看')}}</text>
     </button>
     <view v-if="expanded" class="notice-body">
-      <view class="notice-explanation">{{ t('到期前 5 天、3 天提醒。请以卡券当前状态为准。') }}</view>
       <view v-if="inbox.loading" class="notice-state" role="status">{{ t('正在读取提醒…') }}</view>
       <view v-else-if="inbox.error" class="notice-state">
         <text>{{inbox.error}}</text>
@@ -32,7 +31,7 @@
         </view>
       </view>
       <button class="notice-subscribe" :disabled="subscribing || !configuration" @click="subscribe">{{subscribing ? t('正在记录授权…') : t('开启微信到期提醒')}}</button>
-      <view class="notice-explanation">{{ t('微信提醒需要您的授权；未开启也可在这里查看。') }}</view>
+      <view class="notice-explanation">{{ t('开启后可在微信收到提醒') }}</view>
     </view>
   </view>
 </template>

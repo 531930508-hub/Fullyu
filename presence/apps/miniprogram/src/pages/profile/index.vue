@@ -92,7 +92,6 @@
       <template v-else-if="sheet === 'login'">
         <text class="sheet-label">{{ tr('手机号', 'Phone number') }}</text>
         <input v-model="loginPhone" class="phone-input" type="number" maxlength="11" :placeholder="tr('请输入手机号', 'Enter your phone number')" :disabled="loggingIn" />
-        <text class="secondary">{{ tr('H5 快捷登录仅在服务端开启时可用。', 'H5 quick login is only available when enabled on the server.') }}</text>
         <text v-if="loginError" class="feedback" role="alert">{{ loginError }}</text>
       </template>
       <view v-else-if="sheet === 'contact'" class="sheet-copy"><text>{{ tr('客服热线：', 'Support hotline: ') }}{{ SERVICE_PHONE }}</text><text class="secondary">{{ tr('服务时间：09:00–21:00', 'Service hours: 09:00–21:00') }}</text></view>

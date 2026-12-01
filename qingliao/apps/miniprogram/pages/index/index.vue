@@ -36,7 +36,6 @@
 				<image src="/static/icons/time.png" class="coupon-notice-icon" mode="aspectFit"></image>
 				<view class="coupon-notice-main">
 					<text class="coupon-notice-title">{{ tt('有 ' + couponUnreadText + t(' 条卡券到期提醒'), couponUnreadText + ' coupons expiring soon') }}</text>
-					<text class="coupon-notice-sub">{{ tt('到期前 5 天、3 天提醒，记得安排相愈', 'We remind you 5 and 3 days ahead — plan your visit') }}</text>
 				</view>
 				<text class="coupon-notice-action">{{ tt('去看看', 'View') }}</text>
 			</view>
@@ -1156,8 +1155,8 @@
 		const res = await new Promise((resolve) => {
 			uni.showModal({
 				title: tt('暂时不约 TA？', 'Pause this therapist?'),
-				content: tt(`之后预约时会自动避开「${massagist.name}」，TA 不会收到任何通知，随时可以恢复。`,
-					`Future bookings will automatically skip ${massagist.name}. They will not be notified, and you can resume anytime.`),
+				content: tt(`之后预约将不再安排「${massagist.name}」，可随时恢复。`,
+					`Future bookings will skip ${massagist.name}. You can resume anytime.`),
 				confirmText: tt('暂时不约', 'Pause'),
 				cancelText: tt('再想想', 'Not now'),
 				confirmColor: '#7A736B',

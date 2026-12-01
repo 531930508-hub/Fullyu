@@ -5,7 +5,7 @@
     <PageState v-if="!userStore.isLoggedIn" state="guest" :title="tr('你的在场时刻，都在这里', 'Your Presence moments live here')" :message="tr('登录后查看课程安排和待支付订单。', 'Log in to view your schedule and unpaid orders.')" :action="tr('去登录', 'Log in')" @action="goLogin" />
     <template v-else>
       <PageState v-if="loading && !allOrders.length" state="loading" />
-      <view v-if="loadError" class="error-wrap"><PageState state="error" :title="tr('预约记录暂时未能更新', 'Bookings could not be refreshed')" :message="tr('请检查网络后重试，订单状态以服务端为准。', 'Check your connection and retry. Order status is confirmed by the server.')" :action="tr('重新加载', 'Retry')" @action="loadOrders()" /></view>
+      <view v-if="loadError" class="error-wrap"><PageState state="error" :title="tr('预约记录暂时未能更新', 'Bookings could not be refreshed')" :message="tr('请检查网络后重试。', 'Check your connection and retry.')" :action="tr('重新加载', 'Retry')" @action="loadOrders()" /></view>
       <!-- 待支付置顶于全部分段之前，续付以服务端截止时间为准 -->
       <view v-if="pendingOrders.length" class="pending-wrap">
         <view v-for="o in pendingOrders" :key="o.id" class="pending-card">

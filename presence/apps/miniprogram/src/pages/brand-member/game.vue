@@ -3,7 +3,7 @@
   <view v-else class="game-empty">
     <PresenceIcon name="leaf" :size="72" />
     <text class="game-title serif">{{ tr('愈行之旅', 'Journey of Healing') }}</text>
-    <text class="game-desc">{{ tr('游戏服务地址尚未配置。配置 CRM 的游戏地址后，会员可在这里掷骰、得积分与旅途礼物。', 'The game URL is not configured yet. Once the CRM game URL is set, members can roll dice and collect points and journey gifts here.') }}</text>
+    <text class="game-desc">{{ tr('游戏暂不可用，请稍后再试。', 'The game is unavailable right now. Please try again later.') }}</text>
     <button class="game-back" @tap="goBack">{{ tr('返回品牌会员', 'Back to brand membership') }}</button>
   </view>
 </template>

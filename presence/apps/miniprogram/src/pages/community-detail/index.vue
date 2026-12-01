@@ -52,7 +52,7 @@
 
         <view v-if="community.restricted" class="notice restricted">
           <PresenceIcon name="lock" :size="32" />
-          <text>{{ tr('这是仅限受邀的社群。公开页只展示社群名称与主理人，加入后可查看简介、动态与成员。', 'This is an invite-only community. Only its name and host are public; join to see the intro, posts and members.') }}</text>
+          <text>{{ tr('仅限受邀社群，加入后可查看内容。', 'Invite-only community. Join to see its content.') }}</text>
         </view>
 
         <PageState v-if="membershipError" state="error" :title="tr('加入状态暂不可用', 'Membership status unavailable')" :message="membershipError" :action="tr('重新确认', 'Check again')" @action="loadMembership" />
@@ -91,7 +91,7 @@
             <text class="compose-hint muted">{{ tr('写给同频的人，三两句也可以。', 'A line or two for your people is enough.') }}</text>
           </view>
 
-          <PageState v-if="!joined && !managed" state="guest" :title="tr('加入后可查看社群动态', 'Join to see community posts')" :message="tr('动态仅对成员开放；公开活动仍可在「活动」中浏览。', 'Posts are members-only. Public events are still listed under Events.')" />
+          <PageState v-if="!joined && !managed" state="guest" :title="tr('加入后可查看社群动态', 'Join to see community posts')" :message="tr('动态仅对成员开放。', 'Posts are members-only.')" />
 
           <template v-else>
             <PageState v-if="sectionLoading.feed" state="loading" :title="tr('正在加载动态', 'Loading posts')" />
@@ -157,7 +157,7 @@
           </view>
           <view class="notice">
             <PresenceIcon name="info" :size="30" />
-            <text>{{ tr('活动按实际日期与结束时间排序。公开活动可直接查看；仅成员活动需加入后可见。', 'Events are ordered by real date and end time. Public events are open to all; members-only events require joining.') }}</text>
+            <text>{{ tr('公开活动可直接查看；仅成员活动需加入后可见。', 'Public events are open to all; members-only events require joining.') }}</text>
           </view>
           <PageState v-if="sectionLoading.events" state="loading" :title="tr('正在加载活动', 'Loading events')" />
           <PageState v-else-if="sectionErrors.events" state="error" :title="tr('活动加载失败', 'Failed to load events')" :message="sectionErrors.events" :action="tr('重试', 'Retry')" @action="loadEvents" />
@@ -286,7 +286,6 @@
 
     <!-- 发布动态 -->
     <BottomSheet :show="composeVisible" :title="tr('发布动态', 'Create post')" :busy="postBusy" @close="composeVisible = false">
-      <text class="muted block">{{ tr('分享真实的练习感受，社群成员都会看到。', 'Share how your practice really felt — members will see it.') }}</text>
       <textarea v-model="composeText" class="sheet-textarea" :placeholder="tr('分享此刻的感受…', 'Share how you feel right now…')" :maxlength="1000" :disabled="postBusy" />
       <text class="counter muted">{{ composeText.length }} / 1000</text>
       <text v-if="postError" class="error-text">{{ postError }}</text>
@@ -311,11 +310,11 @@
       <view class="option-list">
         <button class="option" :class="{ active: modAction === 'HIDE' }" @tap="modAction = 'HIDE'">
           <text class="option-title">{{ tr('隐藏', 'Hide') }}</text>
-          <text class="option-desc">{{ tr('成员不可见，可在后台恢复。', 'Hidden from members. Can be restored in admin.') }}</text>
+          <text class="option-desc">{{ tr('成员不可见', 'Hidden from members') }}</text>
         </button>
         <button class="option" :class="{ active: modAction === 'DELETE' }" @tap="modAction = 'DELETE'">
           <text class="option-title">{{ tr('删除', 'Delete') }}</text>
-          <text class="option-desc">{{ tr('仅后台可恢复；请谨慎操作。', 'Only admins can restore. Use with care.') }}</text>
+          <text class="option-desc">{{ tr('删除后不可自行恢复', 'Cannot be undone by you') }}</text>
         </button>
       </view>
       <textarea v-model="modReason" class="sheet-textarea" :maxlength="200" :disabled="modBusy" :placeholder="tr('处理原因（必填，成员不可见）', 'Reason (required, not shown to members)')" />
@@ -598,7 +597,7 @@ const ctaLabel = computed(() => {
 const joinHint = computed(() => {
   const m = membership.value
   if (guest.value) return tr('登录后按社群规则加入', 'Log in and follow the community rules')
-  if (!m) return tr('加入状态以服务端确认为准', 'Membership is confirmed by the server')
+  if (!m) return tr('正在确认加入状态', 'Checking your membership')
   if (m.joinMode === 'INVITE' && !m.inviteAccess) return tr('需要主理人发出的邀请', 'An invitation from the host is required')
   if (m.joinMode === 'APPROVAL' && m.requestStatus === 'PENDING') return tr('主理人审核通过后即可加入', 'You can join once the host approves')
   if (m.expired) return tr('年费已到期，续费后恢复成员权益', 'Your yearly membership expired')

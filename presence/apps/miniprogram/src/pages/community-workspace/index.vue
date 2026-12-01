@@ -28,10 +28,10 @@
         <view v-else class="card quiet-card"><PresenceIcon name="calendar" :size="40" /><view><text>{{ tr('近期暂无活动', 'No upcoming events') }}</text><text class="muted block">{{ tr('可以先发一条动态，与成员保持联系。', 'Post an update to stay in touch with members.') }}</text></view></view>
         <view class="section-heading"><text class="section-title serif">{{ tr('经营数据', 'Performance') }}</text><text class="muted">{{ monthLabel }}</text></view>
         <view class="stats-grid">
-          <view class="card stat-card"><text class="stat-value">{{ stats.memberCount }}</text><text class="muted">{{ tr('成员总数', 'Total members') }}</text><text class="stat-note">{{ tr('当前社群成员', 'Current community members') }}</text></view>
-          <view class="card stat-card"><text class="stat-value">{{ stats.activeToday }}</text><text class="muted">{{ tr('今日活跃', 'Active today') }}</text><text class="stat-note">{{ tr('服务端统计', 'Server-side count') }}</text></view>
+          <view class="card stat-card"><text class="stat-value">{{ stats.memberCount }}</text><text class="muted">{{ tr('成员总数', 'Total members') }}</text></view>
+          <view class="card stat-card"><text class="stat-value">{{ stats.activeToday }}</text><text class="muted">{{ tr('今日活跃', 'Active today') }}</text></view>
           <view class="card stat-card"><text class="stat-value">{{ dataErrors.events ? '—' : stats.monthEvents }}</text><text class="muted">{{ tr('本月活动', 'Events this month') }}</text><text class="stat-note">{{ dataErrors.events ? tr('数据暂不可用', 'Data unavailable') : (isEnglish() ? `${upcomingEvents.length} upcoming` : `${upcomingEvents.length} 场待开始`) }}</text></view>
-          <view class="card stat-card"><text class="stat-value">{{ dataErrors.posts ? '—' : stats.monthPosts }}</text><text class="muted">{{ tr('本月公开动态', 'Public posts this month') }}</text><text class="stat-note">{{ dataErrors.posts ? tr('数据暂不可用', 'Data unavailable') : tr('仅统计已发布内容', 'Published content only') }}</text></view>
+          <view class="card stat-card"><text class="stat-value">{{ dataErrors.posts ? '—' : stats.monthPosts }}</text><text class="muted">{{ tr('本月公开动态', 'Public posts this month') }}</text><text v-if="dataErrors.posts" class="stat-note">{{ tr('数据暂不可用', 'Data unavailable') }}</text></view>
         </view>
         <PageState v-if="dataErrors.posts" state="error" :title="tr('动态统计暂不可用', 'Post stats unavailable')" :message="dataErrors.posts" :action="tr('重试', 'Retry')" @action="load" />
         <view class="section-heading"><text class="section-title serif">{{ tr('快捷操作', 'Quick actions') }}</text><text class="muted">{{ tr('社群日常', 'Daily tasks') }}</text></view>
@@ -51,7 +51,6 @@
       </template>
     </view>
     <BottomSheet :show="composeVisible" :title="tr('发布社群动态', 'Post a community update')" :busy="postBusy" @close="closeCompose">
-      <text class="muted block">{{ tr('发布后立即对社群成员可见，主理人可在动态上隐藏或删除。', 'Your post is visible to members right away; you can hide or delete it later.') }}</text>
       <textarea v-model="composeText" class="compose-textarea" :placeholder="tr('分享一条练习提醒，或最近的感受…', 'Share a practice reminder or a recent reflection…')" :maxlength="500" :disabled="postBusy" />
       <text class="counter muted">{{ composeText.length }} / 500</text>
       <text v-if="postError" class="error-text">{{ postError }}</text>

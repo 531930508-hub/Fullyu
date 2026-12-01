@@ -17,13 +17,13 @@
           <view class="form-row"><text class="row-label">{{ tr('性别', 'Gender') }}</text><picker class="row-picker" mode="selector" :range="genderLabels" :value="form.gender === 2 ? 2 : form.gender === 1 ? 1 : 0" :disabled="saving" @change="onGenderChange"><view class="row-value">{{ form.gender === 1 ? tr('男', 'Male') : form.gender === 2 ? tr('女', 'Female') : tr('未设置', 'Not set') }}</view></picker></view>
           <view class="form-row"><text class="row-label">{{ tr('生日', 'Birthday') }}</text><picker class="row-picker" mode="date" :value="form.birthday || '1990-01-01'" :end="today" :disabled="saving" @change="onBirthdayChange"><view :class="['row-value', { placeholder: !form.birthday }]">{{ form.birthday || tr('未设置', 'Not set') }}</view></picker></view>
           <view class="form-row"><text class="row-label">{{ tr('手机号', 'Phone') }}</text><view class="phone-value"><PresenceIcon name="lock" :size="28" :color="iconColors.muted" /><text>{{ maskedPhone || tr('未提供', 'Not provided') }}</text></view></view>
-          <text class="field-note">{{ tr('手机号不可在此修改，如需更换请联系客服核验身份。', 'The phone number cannot be changed here. Contact support for identity verification to change it.') }}</text>
+          <text class="field-note">{{ tr('手机号需联系客服更换', 'Contact support to change your phone number') }}</text>
         </view>
         <view class="profile-card">
           <view class="card-heading"><PresenceIcon name="user" :size="36" /><text>{{ tr('公开资料', 'Public profile') }}</text></view>
-          <text class="field-note">{{ tr('头像和昵称用于展示；性别和生日用于会员权益与生日礼遇，保存后会同步到会员中心。本页不会修改会员核验照片。', 'Avatar and nickname are for display; gender and birthday drive member perks and birthday gifts and are synced to the member center. Your membership verification photo is not changed here.') }}</text>
+          <text class="field-note">{{ tr('头像与昵称会展示在课程和社群中。', 'Your avatar and nickname appear in classes and communities.') }}</text>
         </view>
-        <view class="privacy-notice"><PresenceIcon name="lock" :size="32" /><text>{{ tr('会员照片仅用于线下签到核验，开卡后有效期内不可在资料页修改。', 'The membership photo is only used for on-site check-in verification and cannot be changed on this page during the card term.') }}</text></view>
+        <view class="privacy-notice"><PresenceIcon name="lock" :size="32" /><text>{{ tr('会员照片仅用于现场核验', 'Your membership photo is used only for on-site verification') }}</text></view>
         <text v-if="saveError" class="feedback" role="alert">{{ saveError }}</text>
         <button class="save-button" :loading="saving" :disabled="saving || choosingAvatar" @tap="handleSave">{{ saving ? tr('保存中', 'Saving') : t('common.save') }}</button>
       </template>

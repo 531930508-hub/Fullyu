@@ -37,14 +37,9 @@
           <text v-else>{{ payload.reason || tr('内容暂不可分享。', 'This item is not shareable right now.') }}</text>
         </view>
 
-        <text class="share-hint">{{ tr('卡片与海报都使用固定的 5:4 视觉，海报右下角附带可扫码进入的小程序码。', 'Card and poster share the same 5:4 artwork. The poster includes a scannable mini-program code.') }}</text>
-
-        <text class="share-hint muted">{{ tr('分享只展示公开信息，扫码后仍需按社群规则加入或登录。', 'Only public information is shared. Joining or logging in is still required on the landing page.') }}</text>
-
         <text v-if="posterError" class="error-text">{{ posterError }}</text>
         <view v-if="posterPath" class="poster-result">
           <image class="poster-image" :src="posterPath" mode="widthFix" @tap="previewPoster" />
-          <text class="share-hint muted">{{ tr('海报已生成，点图片可预览放大。', 'Poster ready. Tap to preview.') }}</text>
         </view>
       </template>
 

@@ -211,7 +211,7 @@
 
     <BottomSheet :show="giftOpen" :title="tr('兑换会员码', 'Redeem a member code')" :busy="claiming" @close="closeGift">
       <view class="confirm">
-        <text class="sheet-desc">{{ tr('输入活动卡片或朋友分享的会员码。兑换后有效期自动顺延，已开通的从当前到期日起接续。', 'Enter a code from an event card or a friend. Your membership extends from the current end date.') }}</text>
+        <text class="sheet-desc">{{ tr('输入活动卡片或朋友分享的会员码', 'Enter a code from an event card or a friend') }}</text>
         <input class="code-input" :value="giftCode" :maxlength="16" :placeholder="tr('例如 WELCOME30', 'e.g. WELCOME30')" placeholder-class="input-ph" confirm-type="done" @input="(e: any) => (giftCode = e.detail.value)" @confirm="confirmGift" />
         <text class="fine">{{ tr('每个会员码有名额与兑换截止日期，以兑换结果为准；同一账号每个码只能兑换一次。', 'Each code has a quota and a deadline. One redemption per account per code.') }}</text>
         <button class="btn primary full" :disabled="claiming" @tap="confirmGift">{{ claiming ? tr('兑换中…', 'Redeeming…') : tr('确认兑换', 'Redeem') }}</button>
@@ -557,7 +557,7 @@ async function openGame() {
     // 每次点击都换新票据：身份页停留超过 5 分钟后旧票据会失效。
     const ticket = await requestGameTicket()
     if (!ticket || !ticket.url) {
-      uni.showToast({ title: tr('游戏服务尚未配置', 'Game service is not configured'), icon: 'none' })
+      uni.showToast({ title: tr('游戏暂不可用，请稍后再试', 'The game is unavailable. Please retry later.'), icon: 'none' })
       return
     }
     uni.navigateTo({ url: `/pages/brand-member/game?url=${encodeURIComponent(ticket.url)}` })

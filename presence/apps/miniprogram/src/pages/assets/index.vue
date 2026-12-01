@@ -28,7 +28,7 @@
               <text class="ledger-amount" :class="{ positive: item.amount > 0 }">{{ item.amount > 0 ? '+' : '' }}{{ item.amount }}</text>
             </view>
           </view>
-          <PageState v-else state="empty" :title="tr('还没有积分记录', 'No points history yet')" :message="tr('积分变动会记录在这里，具体获取与使用规则以课程说明为准', 'Points changes appear here. Earning and usage rules follow each course description.')" :action="tr('看看课程', 'Browse courses')" @action="goCourses" />
+          <PageState v-else state="empty" :title="tr('还没有积分记录', 'No points history yet')" :message="tr('积分变动会记录在这里', 'Points changes appear here.')" :action="tr('看看课程', 'Browse courses')" @action="goCourses" />
           <text v-if="historyTotal > pointsHistory.length" class="list-note">{{ tr(`显示最近 ${pointsHistory.length} 条记录，共 ${historyTotal} 条`, `Showing the latest ${pointsHistory.length} of ${historyTotal} records`) }}</text>
         </template>
         <template v-else>
