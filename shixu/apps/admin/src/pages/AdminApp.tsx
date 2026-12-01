@@ -2246,8 +2246,8 @@ function ShiftEditor({
   const planMinutes = startMin != null && endMin != null && endMin > startMin ? endMin - startMin : 0;
   const presets: Array<{ label: string; start: string; end: string }> = [
     { label: '早班 09:00–18:00', start: '09:00', end: '18:00' },
-    { label: '晚班 12:00–21:00', start: '12:00', end: '21:00' },
-    { label: '半天 10:00–14:00', start: '10:00', end: '14:00' }
+    { label: '晚班 13:00–22:00', start: '13:00', end: '22:00' },
+    { label: '全天 09:00–22:00', start: '09:00', end: '22:00' }
   ];
 
   return (
