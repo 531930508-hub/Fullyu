@@ -72,6 +72,16 @@ export class StorageService {
     }
   }
 
+  /** 删除对象；未配置 OSS 或对象不存在时静默跳过（删素材以数据库记录为准） */
+  async deleteObject(key: string): Promise<void> {
+    if (!this.configured) return
+    try {
+      await this.client.delete(key)
+    } catch (e) {
+      this.logger.warn(`OSS 删除失败: ${(e as Error).message}`)
+    }
+  }
+
   /** 生成私有对象的临时签名访问 URL（默认 1 小时；可选图片处理参数） */
   signedUrl(key: string, expiresSeconds = 3600, process?: string): string {
     if (this.cdnHost) {

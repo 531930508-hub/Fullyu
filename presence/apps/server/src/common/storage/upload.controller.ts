@@ -9,6 +9,7 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express'
 import { ApiTags, ApiOperation, ApiConsumes } from '@nestjs/swagger'
 import { StorageService } from './storage.service'
+import { classifyScreenUpload } from './screen-media.util'
 import { AdminAuth } from '../decorators/admin-auth.decorator'
 import { JwtAuthGuard } from '../guards/jwt-auth.guard'
 import { UseGuards } from '@nestjs/common'
@@ -48,7 +49,16 @@ export class UploadController {
   @AdminAuth('upload:create')
   @ApiOperation({ summary: '获取 OSS 直传签名' })
   async policy(@Body() body: { dir?: string; filename: string; maxSizeMB?: number }) {
-    return this.storage.directUploadPolicy(body.dir ?? 'common', body.filename, body.maxSizeMB)
+    const dir = body.dir ?? 'common'
+    let maxSizeMB = body.maxSizeMB
+    if (dir.replace(/^\/+/, '').startsWith('screen')) {
+      const rule = classifyScreenUpload(String(body.filename || ''))
+      if (!rule) {
+        throw new BadRequestException('屏幕素材仅支持图片（jpg/png/webp/gif）或视频（mp4/mov/webm）')
+      }
+      maxSizeMB = Math.min(Number(body.maxSizeMB) || rule.maxSizeMB, rule.maxSizeMB)
+    }
+    return this.storage.directUploadPolicy(dir, body.filename, maxSizeMB)
   }
 
   /** 小程序端直传签名（用户登录态） */
