@@ -5,6 +5,9 @@ import { ReimbursementController } from './reimbursement.controller'
 import { SupplierController } from './supplier.controller'
 import { MatchController } from './match.controller'
 import { ExceptionController } from './exception.controller'
+import { GlVoucherController } from './gl.controller'
+import { IntercompanyController } from './intercompany.controller'
+import { PnlController } from './pnl.controller'
 import { ImportService } from './services/import.service'
 import { MetaService } from './services/meta.service'
 import { OverviewService } from './services/overview.service'
@@ -14,6 +17,10 @@ import { SupplierService } from './services/supplier.service'
 import { AccountSuggestService } from './services/account-suggest.service'
 import { MatchingService } from './services/matching.service'
 import { ExceptionService } from './services/exception.service'
+import { GlVoucherService } from './services/gl-voucher.service'
+import { KingdeeService } from './services/kingdee.service'
+import { IntercompanyService } from './services/intercompany.service'
+import { PnlService } from './services/pnl.service'
 
 @Module({
   controllers: [
@@ -23,6 +30,9 @@ import { ExceptionService } from './services/exception.service'
     SupplierController,
     MatchController,
     ExceptionController,
+    GlVoucherController,
+    IntercompanyController,
+    PnlController,
   ],
   providers: [
     ImportService,
@@ -34,6 +44,10 @@ import { ExceptionService } from './services/exception.service'
     AccountSuggestService,
     MatchingService,
     ExceptionService,
+    GlVoucherService,
+    KingdeeService,
+    IntercompanyService,
+    PnlService,
   ],
   exports: [SupplierService, BankService],
 })

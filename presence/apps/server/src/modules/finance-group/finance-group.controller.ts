@@ -40,6 +40,12 @@ export class FinanceGroupController {
     return this.metaService.accounts(keyword, limit ? Number(limit) : 50)
   }
 
+  @Get('meta/employees')
+  @AdminAuth('finance:group:view')
+  async employees(@Query('keyword') keyword?: string, @Query('limit') limit?: string) {
+    return this.metaService.employees(keyword, limit ? Number(limit) : 50)
+  }
+
   @Get('meta/suppliers')
   @AdminAuth('finance:group:view')
   async suppliers(@Query('keyword') keyword?: string, @Query('limit') limit?: string) {
@@ -78,12 +84,25 @@ export class FinanceGroupController {
   async import(
     @Request() req: any,
     @Param('dataset') dataset: FgDataset,
-    @Body() body: { fileName: string; base64: string },
+    @Body()
+    body: {
+      fileName: string
+      base64: string
+      supplierId?: string
+      period?: string
+      businessLine?: string
+      entityCode?: string
+    },
   ) {
     if (!Object.values(FgDataset).includes(dataset)) {
       throw new BadRequestException(`不支持的数据集：${dataset}`)
     }
     if (!body?.base64) throw new BadRequestException('缺少文件内容')
-    return this.importService.import(dataset, body.fileName, body.base64, req.user?.username || 'unknown')
+    return this.importService.import(dataset, body.fileName, body.base64, req.user?.username || 'unknown', {
+      supplierId: body.supplierId,
+      period: body.period,
+      businessLine: body.businessLine,
+      entityCode: body.entityCode,
+    })
   }
 }

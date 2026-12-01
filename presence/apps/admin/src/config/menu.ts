@@ -104,6 +104,11 @@ export const MENU_CONFIG: MenuItem[] = [
       { key: 'finance-group-reimbursement', title: '报销管理', path: '/finance/group/reimbursement', perm: ['finance:group:view'] },
       { key: 'finance-group-supplier', title: '供应商支付', path: '/finance/group/supplier', perm: ['finance:group:view'] },
       { key: 'finance-group-import', title: '导入中心', path: '/finance/group/import', perm: ['finance:group:import'] },
+      { key: 'finance-group-exceptions', title: '异常与待确认', path: '/finance/group/exceptions', perm: ['finance:group:view'] },
+      { key: 'finance-group-gl', title: '总账凭证', path: '/finance/group/gl', perm: ['finance:voucher:generate'] },
+      { key: 'finance-group-vouchers', title: '凭证中心', path: '/finance/group/vouchers', perm: ['finance:voucher:generate'] },
+      { key: 'finance-group-intercompany', title: '公司间往来', path: '/finance/group/intercompany', perm: ['finance:group:view'] },
+      { key: 'finance-group-pnl', title: '损益看板', path: '/finance/group/pnl', perm: ['finance:group:view'] },
     ],
   },
   {

@@ -7,6 +7,7 @@
       </div>
       <a-space>
         <a-date-picker v-model:value="monthDate" picker="month" allow-clear @change="search" />
+        <a-button v-if="canImport" type="primary" @click="openEntry()">手工录入</a-button>
         <a-button @click="load">刷新</a-button>
       </a-space>
     </div>
@@ -38,6 +39,15 @@
         <a-select v-model:value="filters.direction" placeholder="收支类型" allow-clear style="width: 120px" @change="search">
           <a-select-option v-for="(label, key) in REIMB_DIRECTION_NAMES" :key="key" :value="key">{{ label }}</a-select-option>
         </a-select>
+        <a-select v-model:value="filters.origin" placeholder="来源" allow-clear style="width: 100px" @change="search">
+          <a-select-option v-for="(label, key) in ORIGIN_NAMES" :key="key" :value="key">{{ label }}</a-select-option>
+        </a-select>
+        <a-select v-model:value="filters.payeeType" placeholder="支付对象" allow-clear style="width: 130px" @change="search">
+          <a-select-option v-for="(label, key) in PAYEE_TYPE_NAMES" :key="key" :value="key">{{ label }}</a-select-option>
+        </a-select>
+        <a-select v-model:value="filters.expenseNature" placeholder="费用性质" allow-clear style="width: 120px" @change="search">
+          <a-select-option v-for="(label, key) in EXPENSE_NATURE_NAMES" :key="key" :value="key">{{ label }}</a-select-option>
+        </a-select>
         <a-input-search v-model:value="filters.keyword" placeholder="事由 / 经手人 / 发票号" style="width: 240px" allow-clear @search="search" />
         <a-checkbox v-model:checked="filters.problemOnly" @change="search">只看有问题</a-checkbox>
       </a-space>
@@ -48,7 +58,7 @@
         row-key="id"
         size="small"
         :loading="loading"
-        :scroll="{ x: 1380 }"
+        :scroll="{ x: 1540 }"
         :pagination="{
           current: page,
           pageSize,
@@ -64,8 +74,8 @@
             <div class="muted">{{ record.month }}</div>
           </template>
           <template v-else-if="column.key === 'source'">
-            <a-tag :color="record.sourceTable.includes('07') ? 'purple' : 'blue'">
-              {{ record.sourceTable.includes('07') ? '2025主账' : '报销表' }}
+            <a-tag :color="record.origin === 'MANUAL' ? 'gold' : record.sourceTable.includes('07') ? 'purple' : 'blue'">
+              {{ record.origin === 'MANUAL' ? '手工' : record.sourceTable.includes('07') ? '2025主账' : '报销表' }}
             </a-tag>
             <div class="muted">{{ record.sourceNo }}</div>
           </template>
@@ -80,7 +90,16 @@
           </template>
           <template v-else-if="column.key === 'amount'">
             <b>{{ money(record.amountAbs) }}</b>
-            <div v-if="record.amountOriginal !== record.amountAbs" class="muted">原始 {{ money(record.amountOriginal) }}</div>
+            <div v-if="Math.abs(record.amountOriginal) !== record.amountAbs" class="muted">原始 {{ money(record.amountOriginal) }}</div>
+          </template>
+          <template v-else-if="column.key === 'payee'">
+            <div>{{ record.payeeName || '—' }}</div>
+            <a-tag v-if="record.payeeType !== 'UNKNOWN'" :color="record.payeeType === 'EMPLOYEE' ? 'cyan' : 'purple'" style="margin-top: 2px">
+              {{ PAYEE_TYPE_NAMES[record.payeeType] }}
+            </a-tag>
+            <a-tag v-if="record.expenseNature !== 'UNKNOWN'" color="geekblue" style="margin-top: 2px">
+              {{ EXPENSE_NATURE_NAMES[record.expenseNature] }}
+            </a-tag>
           </template>
           <template v-else-if="column.key === 'account'">
             <div class="account">{{ record.account.code }} {{ record.account.name }}</div>
@@ -125,7 +144,15 @@
             </a-descriptions-item>
             <a-descriptions-item label="发票号">{{ detail.invoiceNo || '—' }}</a-descriptions-item>
             <a-descriptions-item label="销方">{{ detail.sellerName || '—' }}</a-descriptions-item>
-            <a-descriptions-item label="备注" :span="2">{{ detail.remark || '—' }}</a-descriptions-item>
+            <a-descriptions-item label="来源">
+              <a-tag :color="detail.origin === 'MANUAL' ? 'gold' : 'blue'">{{ ORIGIN_NAMES[detail.origin] }}</a-tag>
+            </a-descriptions-item>
+            <a-descriptions-item label="支付对象">
+              {{ detail.payeeName || '待指定' }}
+              <a-tag v-if="detail.payeeType !== 'UNKNOWN'" style="margin-left: 6px">{{ PAYEE_TYPE_NAMES[detail.payeeType] }}</a-tag>
+            </a-descriptions-item>
+            <a-descriptions-item label="费用性质">{{ EXPENSE_NATURE_NAMES[detail.expenseNature] }}</a-descriptions-item>
+            <a-descriptions-item label="备注">{{ detail.remark || '—' }}</a-descriptions-item>
           </a-descriptions>
 
           <div class="account-editor">
@@ -141,9 +168,14 @@
                 @change="saveAccount"
               />
             </div>
-            <a-space>
+            <a-space wrap>
               <a-tag v-if="detail.account.overridden" color="green">人工指定</a-tag>
               <a-tag v-else color="blue">规则建议</a-tag>
+              <a-button v-if="canMatch" ghost @click="openPayee(detail)">设置支付对象</a-button>
+              <template v-if="detail.origin === 'MANUAL' && canImport">
+                <a-button ghost @click="openEntry(detail)">编辑</a-button>
+                <a-button danger ghost @click="removeManual(detail)">删除</a-button>
+              </template>
               <a-button v-if="canMatch" type="primary" ghost @click="openMatch('REIMB_BANK')">配银行流水</a-button>
               <a-button v-if="canMatch" type="primary" ghost @click="openMatch('INVOICE_REIMB')">配发票</a-button>
             </a-space>
@@ -184,6 +216,173 @@
       </a-spin>
     </a-drawer>
 
+    <a-modal
+      v-model:open="entryOpen"
+      :title="entryId ? '编辑手工报销' : '手工录入报销'"
+      :confirm-loading="entrySaving"
+      width="780px"
+      destroy-on-close
+      @ok="saveEntry"
+    >
+      <a-form layout="vertical">
+        <a-row :gutter="12">
+          <a-col :span="8">
+            <a-form-item label="日期" required>
+              <a-date-picker v-model:value="entryForm.date" style="width: 100%" />
+            </a-form-item>
+          </a-col>
+          <a-col :span="8">
+            <a-form-item label="金额" required>
+              <a-input-number v-model:value="entryForm.amount" :min="0.01" :precision="2" style="width: 100%" prefix="¥" />
+            </a-form-item>
+          </a-col>
+          <a-col :span="8">
+            <a-form-item label="收支类型">
+              <a-select v-model:value="entryForm.direction">
+                <a-select-option value="EXPENSE">支出</a-select-option>
+                <a-select-option value="INCOME">收入</a-select-option>
+              </a-select>
+            </a-form-item>
+          </a-col>
+        </a-row>
+        <a-form-item label="事由" required>
+          <a-input v-model:value="entryForm.item" placeholder="例如：世纪汇门店 11 月保洁费" />
+        </a-form-item>
+        <a-row :gutter="12">
+          <a-col :span="8">
+            <a-form-item label="经手人">
+              <a-input v-model:value="entryForm.handler" />
+            </a-form-item>
+          </a-col>
+          <a-col :span="8">
+            <a-form-item label="付款主体">
+              <a-select v-model:value="entryForm.payerCode" allow-clear :options="entityOptions" />
+            </a-form-item>
+          </a-col>
+          <a-col :span="8">
+            <a-form-item label="费用主体">
+              <a-select v-model:value="entryForm.expenseEntityCode" allow-clear :options="entityOptions" />
+            </a-form-item>
+          </a-col>
+        </a-row>
+        <a-form-item label="费用归属主体" required>
+          <a-select v-model:value="entryForm.attributionEntityCode" :options="entityOptions" />
+        </a-form-item>
+
+        <a-divider orientation="left" style="margin: 8px 0 12px">支付对象</a-divider>
+        <a-row :gutter="12">
+          <a-col :span="8">
+            <a-form-item label="类型" required>
+              <a-radio-group v-model:value="entryForm.payeeType" button-style="solid">
+                <a-radio-button value="EMPLOYEE">员工垫资</a-radio-button>
+                <a-radio-button value="SUPPLIER">对公供应商</a-radio-button>
+              </a-radio-group>
+            </a-form-item>
+          </a-col>
+          <a-col v-if="entryForm.payeeType === 'EMPLOYEE'" :span="16">
+            <a-form-item label="垫资员工" required>
+              <a-select
+                v-model:value="entryForm.payeeUserId"
+                show-search
+                allow-clear
+                option-filter-prop="label"
+                :options="employeeOptions"
+                placeholder="按姓名搜索"
+              />
+            </a-form-item>
+          </a-col>
+          <a-col v-else :span="16">
+            <a-form-item label="收款供应商" required>
+              <a-select
+                v-model:value="entryForm.payeeSupplierId"
+                show-search
+                allow-clear
+                option-filter-prop="label"
+                :options="supplierOptions"
+                placeholder="按名称搜索"
+              />
+            </a-form-item>
+          </a-col>
+        </a-row>
+        <a-form-item v-if="entryForm.payeeType === 'SUPPLIER'" label="费用性质" required>
+          <a-radio-group v-model:value="entryForm.expenseNature">
+            <a-radio value="EXPENSE">费用化</a-radio>
+            <a-radio value="COST">进成本</a-radio>
+          </a-radio-group>
+        </a-form-item>
+
+        <a-row :gutter="12">
+          <a-col :span="8">
+            <a-form-item label="发票号">
+              <a-input v-model:value="entryForm.invoiceNo" />
+            </a-form-item>
+          </a-col>
+          <a-col :span="8">
+            <a-form-item label="销方">
+              <a-input v-model:value="entryForm.sellerName" />
+            </a-form-item>
+          </a-col>
+          <a-col :span="8">
+            <a-form-item label="入账科目（可空）">
+              <a-select
+                v-model:value="entryForm.accountCode"
+                show-search
+                allow-clear
+                :filter-option="filterAccount"
+                :options="accountOptions"
+              />
+            </a-form-item>
+          </a-col>
+        </a-row>
+        <a-form-item label="备注">
+          <a-textarea v-model:value="entryForm.remark" :rows="2" />
+        </a-form-item>
+      </a-form>
+    </a-modal>
+
+    <a-modal
+      v-model:open="payeeOpen"
+      title="设置支付对象"
+      :confirm-loading="payeeSaving"
+      width="520px"
+      destroy-on-close
+      @ok="savePayee"
+    >
+      <a-form layout="vertical">
+        <a-form-item label="支付对象类型" required>
+          <a-radio-group v-model:value="payeeForm.payeeType">
+            <a-radio value="EMPLOYEE">员工垫资</a-radio>
+            <a-radio value="SUPPLIER">对公供应商</a-radio>
+            <a-radio value="UNKNOWN">待指定</a-radio>
+          </a-radio-group>
+        </a-form-item>
+        <a-form-item v-if="payeeForm.payeeType === 'EMPLOYEE'" label="垫资员工" required>
+          <a-select
+            v-model:value="payeeForm.payeeUserId"
+            show-search
+            allow-clear
+            option-filter-prop="label"
+            :options="employeeOptions"
+          />
+        </a-form-item>
+        <a-form-item v-if="payeeForm.payeeType === 'SUPPLIER'" label="收款供应商" required>
+          <a-select
+            v-model:value="payeeForm.payeeSupplierId"
+            show-search
+            allow-clear
+            option-filter-prop="label"
+            :options="supplierOptions"
+          />
+        </a-form-item>
+        <a-form-item v-if="payeeForm.payeeType === 'SUPPLIER'" label="费用性质" required>
+          <a-radio-group v-model:value="payeeForm.expenseNature">
+            <a-radio value="EXPENSE">费用化</a-radio>
+            <a-radio value="COST">进成本</a-radio>
+          </a-radio-group>
+        </a-form-item>
+      </a-form>
+    </a-modal>
+
     <MatchDrawer
       v-if="matchState.open"
       v-model:open="matchState.open"
@@ -198,15 +397,20 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import dayjs, { type Dayjs } from 'dayjs'
-import { message } from 'ant-design-vue'
+import { Modal, message } from 'ant-design-vue'
 import {
+  EXPENSE_NATURE_NAMES,
   INVOICE_STATUS_NAMES,
   MATCH_STATUS_NAMES,
+  ORIGIN_NAMES,
+  PAYEE_TYPE_NAMES,
   PAYMENT_STATUS_NAMES,
   REIMB_DIRECTION_NAMES,
   financeGroupApi,
   type FgAccount,
+  type FgEmployee,
   type FgEntity,
+  type FgSupplier,
   type Reimbursement,
   type ReimbursementDetail,
 } from '@/api/finance-group'
@@ -215,6 +419,7 @@ import MatchDrawer from '../components/MatchDrawer.vue'
 
 const auth = useAuthStore()
 const canMatch = computed(() => auth.hasPerm('finance:group:match'))
+const canImport = computed(() => auth.hasPerm('finance:group:import'))
 const loading = ref(false)
 const detailLoading = ref(false)
 const items = ref<Reimbursement[]>([])
@@ -224,12 +429,32 @@ const pageSize = ref(20)
 const summary = ref({ total: 0, expenseAmount: 0, paid: 0, unpaid: 0, toConfirm: 0, missingInvoice: 0 })
 const entities = ref<FgEntity[]>([])
 const monthDate = ref<Dayjs | null>(null)
-const filters = reactive<{ entityCode?: string; paymentStatus?: string; invoiceStatus?: string; direction?: string; keyword?: string; problemOnly: boolean }>({ problemOnly: false })
+const filters = reactive<{
+  entityCode?: string
+  paymentStatus?: string
+  invoiceStatus?: string
+  direction?: string
+  origin?: string
+  payeeType?: string
+  expenseNature?: string
+  keyword?: string
+  problemOnly: boolean
+}>({ problemOnly: false })
 const detailOpen = ref(false)
 const detail = ref<ReimbursementDetail | null>(null)
 const accounts = ref<FgAccount[]>([])
 const accountCode = ref<string>()
 const matchState = reactive<{ open: boolean; type: string }>({ open: false, type: 'REIMB_BANK' })
+const employees = ref<FgEmployee[]>([])
+const suppliers = ref<FgSupplier[]>([])
+const entryOpen = ref(false)
+const entrySaving = ref(false)
+const entryId = ref<string | null>(null)
+const entryForm = reactive<any>({})
+const payeeOpen = ref(false)
+const payeeSaving = ref(false)
+const payeeTargetId = ref<string>()
+const payeeForm = reactive<any>({})
 
 const columns = [
   { title: '日期', key: 'date', width: 100, fixed: 'left' as const },
@@ -237,6 +462,7 @@ const columns = [
   { title: '事由 / 经手人', key: 'item', width: 260 },
   { title: '类型', key: 'direction', width: 80 },
   { title: '金额', key: 'amount', width: 140, align: 'right' as const },
+  { title: '支付对象', key: 'payee', width: 150 },
   { title: '入账科目', key: 'account', width: 190 },
   { title: '支付', key: 'payment', width: 95 },
   { title: '发票', key: 'invoice', width: 110 },
@@ -248,6 +474,10 @@ const entityOptions = computed(() => entities.value.map((e) => ({ value: e.code,
 const accountOptions = computed(() =>
   accounts.value.map((a) => ({ value: a.code, label: `${a.code} ${a.name}`, name: a.name })),
 )
+const employeeOptions = computed(() =>
+  employees.value.map((e) => ({ value: e.id, label: `${e.name}（${e.username}）${e.phoneMasked ? ' · ' + e.phoneMasked : ''}` })),
+)
+const supplierOptions = computed(() => suppliers.value.map((s) => ({ value: s.id, label: s.name })))
 
 function money(v: number | null | undefined) {
   return `¥${Number(v || 0).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
@@ -334,8 +564,142 @@ async function onMatchChanged() {
   if (detail.value) detail.value = await financeGroupApi.reimbursementDetail(detail.value.id)
 }
 
+function resetEntryForm(row?: Reimbursement) {
+  Object.assign(entryForm, {
+    date: row ? dayjs(row.date) : dayjs(),
+    amount: row ? row.amountAbs : undefined,
+    direction: row?.direction === 'INCOME' ? 'INCOME' : 'EXPENSE',
+    item: row?.item || '',
+    handler: row?.handler || '',
+    payerCode: row?.payerCode || undefined,
+    expenseEntityCode: row?.expenseEntityCode || undefined,
+    attributionEntityCode: row?.attributionEntityCode || undefined,
+    payeeType: row?.payeeType === 'SUPPLIER' ? 'SUPPLIER' : 'EMPLOYEE',
+    payeeUserId: row?.payeeUserId || undefined,
+    payeeSupplierId: row?.payeeSupplierId || undefined,
+    expenseNature: row?.expenseNature && row.expenseNature !== 'UNKNOWN' ? row.expenseNature : undefined,
+    invoiceNo: row?.invoiceNo || '',
+    sellerName: row?.sellerName || '',
+    accountCode: row?.account?.overridden ? row.account.code : undefined,
+    remark: row?.remark || '',
+  })
+}
+
+function openEntry(row?: Reimbursement) {
+  entryId.value = row?.id || null
+  resetEntryForm(row)
+  entryOpen.value = true
+}
+
+async function saveEntry() {
+  if (!entryForm.date || !entryForm.item?.trim() || !entryForm.amount || !entryForm.attributionEntityCode) {
+    message.warning('请填写日期、事由、金额和费用归属主体')
+    return
+  }
+  if (entryForm.payeeType === 'EMPLOYEE' && !entryForm.payeeUserId) {
+    message.warning('请选择垫资员工')
+    return
+  }
+  if (entryForm.payeeType === 'SUPPLIER' && (!entryForm.payeeSupplierId || !entryForm.expenseNature)) {
+    message.warning('对公支付请选择供应商并区分费用化 / 进成本')
+    return
+  }
+  const payload = {
+    date: entryForm.date.format('YYYY-MM-DD'),
+    amount: Number(entryForm.amount),
+    direction: entryForm.direction,
+    item: entryForm.item.trim(),
+    handler: entryForm.handler || undefined,
+    payerCode: entryForm.payerCode || undefined,
+    expenseEntityCode: entryForm.expenseEntityCode || undefined,
+    attributionEntityCode: entryForm.attributionEntityCode,
+    payeeType: entryForm.payeeType,
+    payeeUserId: entryForm.payeeType === 'EMPLOYEE' ? entryForm.payeeUserId : undefined,
+    payeeSupplierId: entryForm.payeeType === 'SUPPLIER' ? entryForm.payeeSupplierId : undefined,
+    expenseNature: entryForm.payeeType === 'SUPPLIER' ? entryForm.expenseNature : undefined,
+    invoiceNo: entryForm.invoiceNo || undefined,
+    sellerName: entryForm.sellerName || undefined,
+    accountCode: entryForm.accountCode || undefined,
+    remark: entryForm.remark || undefined,
+  }
+  entrySaving.value = true
+  try {
+    if (entryId.value) {
+      await financeGroupApi.updateReimbursement(entryId.value, payload)
+      message.success('报销已更新')
+    } else {
+      await financeGroupApi.createReimbursement(payload)
+      message.success('手工报销已录入')
+    }
+    entryOpen.value = false
+    await load()
+    if (detail.value) detail.value = await financeGroupApi.reimbursementDetail(detail.value.id)
+  } finally {
+    entrySaving.value = false
+  }
+}
+
+function removeManual(row: Reimbursement) {
+  Modal.confirm({
+    title: '删除手工报销',
+    content: `${row.item} · ${money(row.amountAbs)}，删除后不可恢复。`,
+    okText: '删除',
+    okType: 'danger',
+    async onOk() {
+      await financeGroupApi.deleteReimbursement(row.id)
+      message.success('已删除')
+      detailOpen.value = false
+      await load()
+    },
+  })
+}
+
+function openPayee(row: Reimbursement) {
+  payeeTargetId.value = row.id
+  Object.assign(payeeForm, {
+    payeeType: row.payeeType || 'UNKNOWN',
+    payeeUserId: row.payeeUserId || undefined,
+    payeeSupplierId: row.payeeSupplierId || undefined,
+    expenseNature: row.expenseNature && row.expenseNature !== 'UNKNOWN' ? row.expenseNature : undefined,
+  })
+  payeeOpen.value = true
+}
+
+async function savePayee() {
+  if (payeeForm.payeeType === 'EMPLOYEE' && !payeeForm.payeeUserId) {
+    message.warning('请选择垫资员工')
+    return
+  }
+  if (payeeForm.payeeType === 'SUPPLIER' && (!payeeForm.payeeSupplierId || !payeeForm.expenseNature)) {
+    message.warning('对公支付请选择供应商并区分费用化 / 进成本')
+    return
+  }
+  payeeSaving.value = true
+  try {
+    await financeGroupApi.updateReimbursementPayee(payeeTargetId.value!, {
+      payeeType: payeeForm.payeeType,
+      payeeUserId: payeeForm.payeeType === 'EMPLOYEE' ? payeeForm.payeeUserId : undefined,
+      payeeSupplierId: payeeForm.payeeType === 'SUPPLIER' ? payeeForm.payeeSupplierId : undefined,
+      expenseNature: payeeForm.payeeType === 'SUPPLIER' ? payeeForm.expenseNature : 'UNKNOWN',
+    })
+    message.success('支付对象已更新')
+    payeeOpen.value = false
+    await load()
+    if (detail.value) detail.value = await financeGroupApi.reimbursementDetail(detail.value.id)
+  } finally {
+    payeeSaving.value = false
+  }
+}
+
 onMounted(async () => {
-  entities.value = await financeGroupApi.entities()
+  const [entityRows, employeeRows, supplierRows] = await Promise.all([
+    financeGroupApi.entities(),
+    financeGroupApi.employees('', 200),
+    financeGroupApi.metaSuppliers('', 200),
+  ])
+  entities.value = entityRows
+  employees.value = employeeRows
+  suppliers.value = supplierRows
   await load()
 })
 </script>

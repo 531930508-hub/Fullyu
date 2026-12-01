@@ -6,7 +6,10 @@ import { PrismaService } from '../../../common/prisma.service'
 import { parseBankWorkbook } from '../parsers/bank.parser'
 import { parseCoaWorkbook } from '../parsers/coa.parser'
 import { parseExceptionWorkbook } from '../parsers/exception.parser'
+import { parseInternalTransferWorkbook } from '../parsers/internal-transfer.parser'
 import { parseInvoiceWorkbook } from '../parsers/invoice.parser'
+import { MonthlyDetailMeta, parseMonthlyDetailWorkbook } from '../parsers/monthly-detail.parser'
+import { parseR09VoucherWorkbook } from '../parsers/r09-voucher.parser'
 import {
   parseMainLedgerWorkbook,
   parseReimbursementPaymentWorkbook,
@@ -14,6 +17,7 @@ import {
 } from '../parsers/reimbursement.parser'
 import { loadWorkbookFromBase64, ParseResult, ParsedRow } from '../parsers/workbook'
 import { AccountSuggestService } from './account-suggest.service'
+import { KingdeeService } from './kingdee.service'
 import { SupplierService } from './supplier.service'
 
 export interface ImportResult {
@@ -29,6 +33,14 @@ export interface ImportResult {
   duplicate: boolean
 }
 
+export interface ImportOptions {
+  supplierId?: string
+  supplierName?: string
+  period?: string
+  businessLine?: string
+  entityCode?: string
+}
+
 const MAX_FILE_BYTES = 10 * 1024 * 1024
 
 @Injectable()
@@ -39,16 +51,26 @@ export class ImportService {
     private readonly prisma: PrismaService,
     private readonly accountSuggest: AccountSuggestService,
     private readonly supplierService: SupplierService,
+    private readonly kingdee: KingdeeService,
   ) {}
 
-  async import(dataset: FgDataset, fileName: string, base64: string, operator: string): Promise<ImportResult> {
+  async import(
+    dataset: FgDataset,
+    fileName: string,
+    base64: string,
+    operator: string,
+    options: ImportOptions = {},
+  ): Promise<ImportResult> {
     const buffer = Buffer.from(base64 || '', 'base64')
     if (!buffer.length) throw new BadRequestException('文件内容为空')
     if (buffer.length > MAX_FILE_BYTES) throw new BadRequestException('文件超过 10MB，请拆分后上传')
     const safeName = path.basename(fileName || 'upload.xlsx').slice(0, 200)
     const hash = createHash('sha256').update(buffer).digest('hex')
 
-    const duplicate = await this.prisma.fgImportBatch.findFirst({
+    const monthlyMeta = dataset === 'MONTHLY_DETAIL' ? await this.resolveMonthlyMeta(options) : null
+
+    // 月结账单同一文件可能分业务线多次导入，重复控制交给行级 dedupeKey
+    const duplicate = dataset === 'MONTHLY_DETAIL' ? null : await this.prisma.fgImportBatch.findFirst({
       where: { dataset, fileHash: hash, status: 'IMPORTED' },
       orderBy: { importedAt: 'desc' },
     })
@@ -79,14 +101,14 @@ export class ImportService {
 
     try {
       const wb = await loadWorkbookFromBase64(base64)
-      const result = await this.dispatchParse(dataset, wb, safeName)
+      const result = await this.dispatchParse(dataset, wb, safeName, monthlyMeta)
       const rows = result.rows
       if (!rows.length && result.errors.length) {
         throw new BadRequestException(result.errors[0]?.message || '没有可导入的数据行')
       }
 
       const amountTotal = rows.reduce((sum, row) => sum + this.amountOf(row), 0)
-      await this.dispatchWrite(dataset, rows, batch.id)
+      await this.dispatchWrite(dataset, rows, batch.id, operator)
 
       const status: FgImportStatus = result.errors.length ? 'PARTIAL' : 'IMPORTED'
       const updated = await this.prisma.fgImportBatch.update({
@@ -103,6 +125,15 @@ export class ImportService {
             fileSize: buffer.length,
             parserErrors: result.errors.length,
             warnings: rows.flatMap((r) => r.warnings).slice(0, 200),
+            ...(monthlyMeta
+              ? {
+                  supplierId: monthlyMeta.supplierId,
+                  supplierName: monthlyMeta.supplierName,
+                  period: monthlyMeta.period,
+                  businessLine: monthlyMeta.businessLine,
+                  entityCode: monthlyMeta.entityCode,
+                }
+              : {}),
           } as unknown as Prisma.InputJsonValue,
         },
       })
@@ -141,7 +172,12 @@ export class ImportService {
     }
   }
 
-  private dispatchParse(dataset: FgDataset, wb: Awaited<ReturnType<typeof loadWorkbookFromBase64>>, fileName: string) {
+  private dispatchParse(
+    dataset: FgDataset,
+    wb: Awaited<ReturnType<typeof loadWorkbookFromBase64>>,
+    fileName: string,
+    monthlyMeta: MonthlyDetailMeta | null,
+  ) {
     switch (dataset) {
       case 'BANK':
         return parseBankWorkbook(wb, fileName)
@@ -159,6 +195,13 @@ export class ImportService {
         return parseCoaWorkbook(wb)
       case 'EXCEPTION':
         return parseExceptionWorkbook(wb)
+      case 'MONTHLY_DETAIL':
+        if (!monthlyMeta) throw new BadRequestException('月结明细缺少供应商或账期')
+        return parseMonthlyDetailWorkbook(wb, monthlyMeta, fileName)
+      case 'INTERNAL_TRANSFER':
+        return parseInternalTransferWorkbook(wb, fileName)
+      case 'R09_VOUCHER':
+        return parseR09VoucherWorkbook(wb)
       default:
         throw new BadRequestException(`不支持的数据集：${dataset}`)
     }
@@ -170,10 +213,16 @@ export class ImportService {
     if (typeof data.amountTotal === 'number') return Math.abs(data.amountTotal)
     if (typeof data.amountAbs === 'number') return Math.abs(data.amountAbs)
     if (typeof data.amount === 'number') return Math.abs(data.amount)
+    if (typeof data.debit === 'number') return Math.abs(data.debit)
     return 0
   }
 
-  private async dispatchWrite(dataset: FgDataset, rows: ParsedRow<any>[], batchId: string) {
+  private async dispatchWrite(
+    dataset: FgDataset,
+    rows: ParsedRow<any>[],
+    batchId: string,
+    operator: string,
+  ) {
     switch (dataset) {
       case 'BANK':
         return this.writeChunks(rows, (row) => this.upsertBank(row.data, batchId))
@@ -189,8 +238,31 @@ export class ImportService {
         return this.writeChunks(rows, (row) => this.upsertAccount(row.data))
       case 'EXCEPTION':
         return this.writeChunks(rows, (row) => this.upsertException(row.data, batchId))
+      case 'MONTHLY_DETAIL':
+        return this.writeChunks(rows, (row) => this.upsertMonthlyDetail(row.data, batchId))
+      case 'INTERNAL_TRANSFER':
+        return this.writeChunks(rows, (row) => this.upsertInternalTransfer(row.data, batchId))
+      case 'R09_VOUCHER':
+        return this.writeR09VoucherGroups(rows, operator)
       default:
         throw new BadRequestException(`不支持的数据集：${dataset}`)
+    }
+  }
+
+  private async resolveMonthlyMeta(options: ImportOptions): Promise<MonthlyDetailMeta> {
+    if (!options.supplierId) throw new BadRequestException('月结明细必须先选择供应商')
+    if (!options.period) throw new BadRequestException('月结明细必须选择账期')
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(options.period)) {
+      throw new BadRequestException(`账期格式应为 YYYY-MM：${options.period}`)
+    }
+    const supplier = await this.prisma.fgSupplier.findUnique({ where: { id: options.supplierId } })
+    if (!supplier) throw new BadRequestException('供应商不存在，请先导入银行流水或报销数据')
+    return {
+      supplierId: supplier.id,
+      supplierName: supplier.name,
+      period: options.period,
+      businessLine: options.businessLine?.trim() || null,
+      entityCode: options.entityCode?.trim() || null,
     }
   }
 
@@ -290,6 +362,132 @@ export class ImportService {
       update: payload,
       create: { ...payload, sourceNo: data.sourceNo },
     })
+  }
+
+  private async upsertMonthlyDetail(data: any, batchId: string) {
+    const payload = {
+      supplierId: data.supplierId,
+      supplierName: data.supplierName,
+      entityCode: data.entityCode,
+      period: data.period,
+      businessLine: data.businessLine,
+      detailNo: data.detailNo,
+      detailDate: data.detailDate,
+      amount: new Prisma.Decimal(Number(data.amount).toFixed(2)),
+      taxAmount: data.taxAmount == null ? null : new Prisma.Decimal(Number(data.taxAmount).toFixed(2)),
+      category: data.category,
+      userRef: data.userRef,
+      storeName: data.storeName,
+      remark: data.remark,
+      rawJson: data.rawJson as Prisma.InputJsonValue,
+      sourceFile: data.sourceFile,
+      sourceRow: data.sourceRow,
+      importBatchId: batchId,
+    } as Prisma.FgMonthlyDetailUncheckedUpdateInput
+    return this.prisma.fgMonthlyDetail.upsert({
+      where: { dedupeKey: data.dedupeKey },
+      update: payload,
+      create: { ...payload, dedupeKey: data.dedupeKey } as Prisma.FgMonthlyDetailUncheckedCreateInput,
+    })
+  }
+
+  private async upsertInternalTransfer(data: any, batchId: string) {
+    const payload = {
+      period: data.period,
+      txnDate: data.txnDate,
+      fromEntityCode: data.fromEntityCode,
+      toEntityCode: data.toEntityCode,
+      amount: new Prisma.Decimal(Number(data.amount).toFixed(2)),
+      payerSerialNo: data.payerSerialNo,
+      payeeSerialNo: data.payeeSerialNo,
+      bothSides: data.bothSides,
+      memo: data.memo,
+      sourceFile: data.sourceFile,
+      sourceRow: data.sourceRow,
+      importBatchId: batchId,
+    }
+    return this.prisma.fgInternalTransfer.upsert({
+      where: { dedupeKey: data.dedupeKey },
+      update: payload,
+      create: { ...payload, dedupeKey: data.dedupeKey },
+    })
+  }
+
+  private async writeR09VoucherGroups(rows: ParsedRow<any>[], operator: string) {
+    const groups = new Map<string, ParsedRow<any>[]>()
+    for (const row of rows) {
+      const list = groups.get(row.data.batchNo) || []
+      list.push(row)
+      groups.set(row.data.batchNo, list)
+    }
+
+    for (const [batchNo, group] of groups) {
+      const lines = group.slice().sort((a, b) => a.data.lineNo - b.data.lineNo)
+      const periods = new Set(lines.map((line) => line.data.period))
+      const entities = new Set(lines.map((line) => line.data.entityCode))
+      if (periods.size !== 1 || entities.size !== 1) {
+        throw new BadRequestException(`R-09 批次 ${batchNo} 的期间或主体不一致`)
+      }
+      const totalDebit = lines.reduce((sum, line) => sum + Number(line.data.debit || 0), 0)
+      const totalCredit = lines.reduce((sum, line) => sum + Number(line.data.credit || 0), 0)
+      if (Math.abs(totalDebit - totalCredit) > 0.005) {
+        throw new BadRequestException(
+          `R-09 批次 ${batchNo} 借贷不平衡：借方 ${totalDebit.toFixed(2)}，贷方 ${totalCredit.toFixed(2)}`,
+        )
+      }
+      const period = lines[0].data.period as string
+      const entityCode = lines[0].data.entityCode as string
+      const voucherDate = lines[0].data.voucherDate as Date
+      const bookCode = this.kingdee.bookOfEntity(entityCode) || `UNCONFIGURED-${entityCode}`
+
+      const existing = await this.prisma.fgGlVoucher.findUnique({ where: { voucherNo: batchNo } })
+      if (existing && existing.sourceType !== 'R09') {
+        throw new BadRequestException(`凭证号 ${batchNo} 已被非 R-09 凭证占用`)
+      }
+
+      const voucherPayload = {
+        voucherNo: batchNo,
+        voucherWord: '记',
+        bookCode,
+        entityCode,
+        period,
+        voucherDate,
+        currency: 'CNY',
+        exchangeRate: new Prisma.Decimal(1),
+        status: 'CONFIRMED' as const,
+        sourceType: 'R09' as const,
+        sourceId: batchNo,
+        remark: `R-09 美团平台凭证 ${batchNo}${bookCode.startsWith('UNCONFIGURED-') ? '（金蝶账簿待配置）' : ''}`,
+        totalDebit: new Prisma.Decimal(totalDebit.toFixed(2)),
+        totalCredit: new Prisma.Decimal(totalCredit.toFixed(2)),
+        createdBy: operator,
+        confirmedBy: operator,
+        confirmedAt: new Date(),
+      }
+      const entries = lines.map((line) => ({
+        lineNo: line.data.lineNo as number,
+        summary: line.data.summary as string,
+        accountCode: line.data.accountCode as string,
+        accountName: line.data.accountName as string,
+        debit: new Prisma.Decimal(Number(line.data.debit || 0).toFixed(2)),
+        credit: new Prisma.Decimal(Number(line.data.credit || 0).toFixed(2)),
+        auxJson: line.data.auxText ? ({ text: line.data.auxText } as Prisma.InputJsonValue) : Prisma.JsonNull,
+      }))
+
+      if (existing) {
+        await this.prisma.$transaction(async (tx) => {
+          await tx.fgGlVoucherEntry.deleteMany({ where: { voucherId: existing.id } })
+          await tx.fgGlVoucher.update({
+            where: { id: existing.id },
+            data: { ...voucherPayload, entries: { create: entries } },
+          })
+        })
+      } else {
+        await this.prisma.fgGlVoucher.create({
+          data: { ...voucherPayload, entries: { create: entries } },
+        })
+      }
+    }
   }
 
   private async upsertInvoice(data: any, batchId: string) {

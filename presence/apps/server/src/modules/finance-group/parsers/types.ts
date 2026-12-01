@@ -83,6 +83,58 @@ export interface InvoiceRow {
   evidence: string | null
 }
 
+export interface MonthlyDetailRow {
+  dedupeKey: string
+  supplierId: string | null
+  supplierName: string
+  entityCode: string | null
+  period: string
+  businessLine: string | null
+  detailNo: string
+  detailDate: Date
+  amount: number
+  taxAmount: number | null
+  category: string | null
+  userRef: string | null
+  storeName: string | null
+  remark: string | null
+  rawJson: Record<string, string>
+  sourceFile: string
+  sourceRow: number
+}
+
+export interface InternalTransferRow {
+  dedupeKey: string
+  period: string
+  txnDate: Date
+  fromEntityCode: string
+  toEntityCode: string
+  amount: number
+  payerSerialNo: string | null
+  payeeSerialNo: string | null
+  bothSides: boolean
+  memo: string | null
+  sourceFile: string
+  sourceRow: number
+}
+
+export interface R09VoucherRow {
+  dedupeKey: string
+  batchNo: string
+  lineNo: number
+  period: string
+  entityCode: string
+  voucherDate: Date
+  accountCode: string
+  accountName: string
+  auxText: string | null
+  summary: string
+  debit: number
+  credit: number
+  sourceSheet: string
+  sourceRow: number
+}
+
 export interface AccountRow {
   code: string
   name: string

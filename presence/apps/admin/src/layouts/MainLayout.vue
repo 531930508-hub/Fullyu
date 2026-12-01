@@ -160,6 +160,9 @@ import {
   FundOutlined,
   ApartmentOutlined,
   CheckSquareOutlined,
+  FileDoneOutlined,
+  SwapOutlined,
+  FundViewOutlined,
   MenuFoldOutlined,
   MenuUnfoldOutlined,
 } from '@ant-design/icons-vue'
@@ -232,6 +235,9 @@ const iconMap: Record<string, any> = {
   FundOutlined,
   ApartmentOutlined,
   CheckSquareOutlined,
+  FileDoneOutlined,
+  SwapOutlined,
+  FundViewOutlined,
 }
 function iconOf(name?: string) {
   return name ? iconMap[name] ?? SettingOutlined : SettingOutlined

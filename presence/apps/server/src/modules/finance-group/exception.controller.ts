@@ -2,11 +2,15 @@ import { Body, Controller, Get, Param, Patch, Post, Query, Request } from '@nest
 import { ApiOperation, ApiTags } from '@nestjs/swagger'
 import { AdminAuth } from '../../common/decorators/admin-auth.decorator'
 import { ExceptionService } from './services/exception.service'
+import { GlVoucherService, VoucherEntryInput } from './services/gl-voucher.service'
 
 @ApiTags('集团财务-异常池')
 @Controller('finance/group/exceptions')
 export class ExceptionController {
-  constructor(private readonly exceptionService: ExceptionService) {}
+  constructor(
+    private readonly exceptionService: ExceptionService,
+    private readonly voucherService: GlVoucherService,
+  ) {}
 
   @Get()
   @AdminAuth('finance:group:view')
@@ -33,6 +37,43 @@ export class ExceptionController {
   @AdminAuth('finance:group:view')
   async summary() {
     return this.exceptionService.summary()
+  }
+
+  @Get('templates')
+  @AdminAuth('finance:group:view')
+  @ApiOperation({ summary: '异常码模板与账务建议' })
+  async templates() {
+    return this.exceptionService.templates()
+  }
+
+  @Get(':id')
+  @AdminAuth('finance:group:view')
+  @ApiOperation({ summary: '异常详情（含模板建议与关联凭证）' })
+  async detail(@Param('id') id: string) {
+    return this.exceptionService.detail(id)
+  }
+
+  @Post(':id/voucher')
+  @AdminAuth('finance:voucher:generate')
+  @ApiOperation({ summary: '按异常模板生成手工凭证（暂存）' })
+  async createVoucher(
+    @Request() req: any,
+    @Param('id') id: string,
+    @Body()
+    body: {
+      entityCode: string
+      period: string
+      voucherDate?: string
+      bookCode?: string
+      voucherWord?: string
+      remark?: string
+      lines?: VoucherEntryInput[]
+    },
+  ) {
+    return this.voucherService.createFromException(id, body, {
+      adminId: req.user?.adminId,
+      username: req.user?.username || 'unknown',
+    })
   }
 
   @Post()

@@ -25,6 +25,27 @@ export class MetaService {
     })
   }
 
+  async employees(keyword?: string, limit = 50) {
+    const where = {
+      isActive: true,
+      ...(keyword
+        ? { OR: [{ name: { contains: keyword } }, { username: { contains: keyword } }] }
+        : {}),
+    }
+    const users = await this.prisma.adminUser.findMany({
+      where,
+      select: { id: true, name: true, username: true, phone: true },
+      orderBy: { name: 'asc' },
+      take: Math.min(200, Math.max(1, limit)),
+    })
+    return users.map((user) => ({
+      id: user.id,
+      name: user.name,
+      username: user.username,
+      phoneMasked: user.phone ? user.phone.replace(/^(\d{3})\d{4}(\d{4})$/, '$1****$2') : null,
+    }))
+  }
+
   async suppliers(keyword?: string, limit = 50) {
     const where = keyword ? { name: { contains: keyword } } : {}
     return this.prisma.fgSupplier.findMany({

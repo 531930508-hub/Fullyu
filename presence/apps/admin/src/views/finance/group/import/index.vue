@@ -6,6 +6,8 @@
         <div class="subtle">Excel 上传、批次追溯、异常与待确认口径，一份文件只存解析结果与哈希</div>
       </div>
       <a-space wrap>
+        <a-button @click="router.push('/finance/group/intercompany')">公司间往来</a-button>
+        <a-button @click="router.push('/finance/group/vouchers')">凭证中心</a-button>
         <a-button v-if="canMatch" :loading="suggesting" @click="runSuggest">生成勾稽建议</a-button>
         <a-button @click="loadAll">刷新</a-button>
       </a-space>
@@ -31,10 +33,23 @@
           </div>
           <div v-else class="dataset-meta muted">尚未导入数据</div>
           <div class="dataset-actions">
-            <a-button v-if="canImport" size="small" type="primary" ghost :loading="uploading === d.dataset" @click="pickFile(d.dataset)">
-              上传 Excel
-            </a-button>
-            <a-button v-if="canImport" size="small" type="link" @click="pickFile(d.dataset)">重新导入</a-button>
+            <template v-if="d.dataset === 'MONTHLY_DETAIL'">
+              <a-button v-if="canImport" size="small" type="primary" ghost :loading="uploading === d.dataset" @click="openMonthlyImport">
+                导入账单
+              </a-button>
+            </template>
+            <template v-else-if="d.dataset === 'R09_VOUCHER'">
+              <a-button v-if="canImport" size="small" type="primary" ghost :loading="uploading === d.dataset" @click="pickFile(d.dataset)">
+                导入正式凭证
+              </a-button>
+              <a-button v-if="canImport" size="small" type="link" @click="pickFile(d.dataset)">整本重导</a-button>
+            </template>
+            <template v-else>
+              <a-button v-if="canImport" size="small" type="primary" ghost :loading="uploading === d.dataset" @click="pickFile(d.dataset)">
+                上传 Excel
+              </a-button>
+              <a-button v-if="canImport" size="small" type="link" @click="pickFile(d.dataset)">重新导入</a-button>
+            </template>
           </div>
         </a-card>
       </a-col>
@@ -65,6 +80,9 @@
           <span class="muted">涉及金额 {{ money(exceptionSummary.openAmount) }}</span>
         </a-space>
       </template>
+      <template #extra>
+        <a-button size="small" @click="router.push('/finance/group/exceptions')">进入异常台账</a-button>
+      </template>
       <a-space wrap style="margin-bottom: 12px">
         <a-select v-model:value="exceptionStatus" style="width: 130px" @change="loadExceptions">
           <a-select-option value="OPEN">待处理</a-select-option>
@@ -78,38 +96,68 @@
             <a-tag :color="record.status === 'OPEN' ? 'orange' : 'green'">{{ record.status === 'OPEN' ? '待处理' : '已关闭' }}</a-tag>
           </template>
           <template v-else-if="column.key === 'action'">
-            <a v-if="record.status === 'OPEN' && canException" @click="openClose(record)">关闭</a>
-            <span v-else class="muted">{{ record.result || '—' }}</span>
+            <a @click="goException(record)">{{ record.status === 'OPEN' ? '处理' : '查看' }}</a>
           </template>
         </template>
       </a-table>
     </a-card>
 
-    <a-modal v-model:open="closeModal.open" title="关闭异常" ok-text="确认关闭" @ok="closeException">
-      <a-alert type="info" show-icon :message="closeModal.row?.fact" style="margin-bottom: 12px" />
-      <a-textarea v-model:value="closeModal.result" :rows="3" placeholder="填写处理结果（必填）" />
+    <a-modal
+      v-model:open="monthlyImport.open"
+      title="导入月结账单明细"
+      :confirm-loading="monthlyImport.loading"
+      ok-text="选择文件并导入"
+      @ok="submitMonthlyImport"
+    >
+      <a-form layout="vertical">
+        <a-form-item label="供应商" required>
+          <a-select
+            v-model:value="monthlyImport.supplierId"
+            show-search
+            :filter-option="filterSupplier"
+            :options="supplierOptions"
+            placeholder="选择月结供应商"
+          />
+        </a-form-item>
+        <a-form-item label="账期" required>
+          <a-date-picker v-model:value="monthlyImport.period" picker="month" style="width: 100%" />
+        </a-form-item>
+        <a-form-item label="业务线">
+          <a-select v-model:value="monthlyImport.businessLine" allow-clear placeholder="月结大供应商建议按业务线分开导入" style="width: 100%">
+            <a-select-option v-for="line in MONTHLY_BUSINESS_LINES" :key="line" :value="line">{{ line }}</a-select-option>
+          </a-select>
+        </a-form-item>
+        <a-form-item label="入账主体">
+          <a-select v-model:value="monthlyImport.entityCode" allow-clear :options="entityOptions" placeholder="可选，账单里没有主体列时按此归档" style="width: 100%" />
+        </a-form-item>
+        <div class="muted">同一供应商同一账期可重复导入不同业务线的账单，系统按明细行去重。</div>
+      </a-form>
     </a-modal>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import dayjs from 'dayjs'
 import { message } from 'ant-design-vue'
 import {
   DATASET_HINTS,
   DATASET_NAMES,
+  MONTHLY_BUSINESS_LINES,
   financeGroupApi,
   type DatasetStatus,
+  type FgEntity,
   type FgException,
+  type FgSupplier,
   type ImportBatch,
 } from '@/api/finance-group'
 import { useAuthStore } from '@/stores/auth'
 
+const router = useRouter()
 const auth = useAuthStore()
 const canImport = computed(() => auth.hasPerm('finance:group:import'))
 const canMatch = computed(() => auth.hasPerm('finance:group:match'))
-const canException = computed(() => auth.hasPerm('finance:exception:manage'))
 
 const datasets = ref<DatasetStatus[]>([])
 const batches = ref<ImportBatch[]>([])
@@ -122,9 +170,33 @@ const uploading = ref('')
 const suggesting = ref(false)
 const fileInput = ref<HTMLInputElement>()
 const pendingDataset = ref('')
-const closeModal = reactive<{ open: boolean; row: FgException | null; result: string }>({ open: false, row: null, result: '' })
+const pendingMeta = ref<Record<string, string> | undefined>()
+const suppliers = ref<FgSupplier[]>([])
+const entities = ref<FgEntity[]>([])
+const monthlyImport = reactive<{
+  open: boolean
+  loading: boolean
+  supplierId?: string
+  period: dayjs.Dayjs
+  businessLine?: string
+  entityCode?: string
+}>({ open: false, loading: false, period: dayjs() })
+const supplierOptions = computed(() => suppliers.value.map((s) => ({ value: s.id, label: s.name })))
+const entityOptions = computed(() => entities.value.map((e) => ({ value: e.code, label: `${e.code} ${e.name}` })))
 
-const DATASET_ORDER = ['BANK', 'REIMBURSEMENT', 'MAIN_LEDGER', 'REIMB_PAYMENT', 'INVOICE_INPUT', 'INVOICE_OUTPUT', 'COA', 'EXCEPTION']
+const DATASET_ORDER = [
+  'BANK',
+  'REIMBURSEMENT',
+  'MAIN_LEDGER',
+  'REIMB_PAYMENT',
+  'INVOICE_INPUT',
+  'INVOICE_OUTPUT',
+  'MONTHLY_DETAIL',
+  'INTERNAL_TRANSFER',
+  'R09_VOUCHER',
+  'COA',
+  'EXCEPTION',
+]
 
 const datasetCards = computed(() => {
   const map = new Map(datasets.value.map((d) => [d.dataset, d]))
@@ -192,34 +264,78 @@ async function loadExceptionSummary() {
 
 function pickFile(dataset: string) {
   pendingDataset.value = dataset
+  pendingMeta.value = undefined
   fileInput.value?.click()
+}
+
+function openMonthlyImport() {
+  monthlyImport.open = true
+  monthlyImport.loading = false
+  monthlyImport.supplierId = undefined
+  monthlyImport.period = dayjs()
+  monthlyImport.businessLine = undefined
+  monthlyImport.entityCode = undefined
+}
+
+function submitMonthlyImport() {
+  if (!monthlyImport.supplierId || !monthlyImport.period) {
+    message.warning('请选择供应商和账期')
+    return
+  }
+  monthlyImport.loading = true
+  pendingDataset.value = 'MONTHLY_DETAIL'
+  pendingMeta.value = {
+    supplierId: monthlyImport.supplierId,
+    period: monthlyImport.period.format('YYYY-MM'),
+    ...(monthlyImport.businessLine ? { businessLine: monthlyImport.businessLine } : {}),
+    ...(monthlyImport.entityCode ? { entityCode: monthlyImport.entityCode } : {}),
+  }
+  fileInput.value?.click()
+}
+
+function filterSupplier(input: string, option: any) {
+  return String(option.label || '').toLowerCase().includes(input.toLowerCase())
+}
+
+function goException(row: FgException) {
+  router.push({ path: '/finance/group/exceptions', query: { id: row.id } })
 }
 
 async function onFileChange(e: Event) {
   const input = e.target as HTMLInputElement
   const file = input.files?.[0]
   input.value = ''
-  if (!file) return
+  if (!file) {
+    monthlyImport.loading = false
+    return
+  }
   if (!file.name.toLowerCase().endsWith('.xlsx')) {
     message.warning('目前只接受 .xlsx 文件')
+    monthlyImport.loading = false
     return
   }
   if (file.size > 10 * 1024 * 1024) {
     message.warning('文件超过 10MB，请先拆分')
+    monthlyImport.loading = false
     return
   }
-  uploading.value = pendingDataset.value
+  const dataset = pendingDataset.value
+  const meta = pendingMeta.value
+  uploading.value = dataset
   try {
     const base64 = await fileToBase64(file)
-    const result = await financeGroupApi.importExcel(pendingDataset.value, file.name, base64)
+    const result = await financeGroupApi.importExcel(dataset, file.name, base64, meta)
     if (result.duplicate) {
       message.info(`该文件已导入过：${result.fileName}，本次跳过`)
     } else {
       message.success(`导入完成：${result.rowsImported} 行成功，${result.rowsError} 行异常`)
     }
+    if (dataset === 'MONTHLY_DETAIL') monthlyImport.open = false
     await loadAll()
   } finally {
     uploading.value = ''
+    monthlyImport.loading = false
+    pendingMeta.value = undefined
   }
 }
 
@@ -251,23 +367,12 @@ async function runSuggest() {
   }
 }
 
-function openClose(row: FgException) {
-  closeModal.row = row
-  closeModal.result = ''
-  closeModal.open = true
-}
-async function closeException() {
-  if (!closeModal.row || !closeModal.result.trim()) {
-    message.warning('请填写处理结果')
-    return
-  }
-  await financeGroupApi.updateException(closeModal.row.id, { status: 'CLOSED', result: closeModal.result.trim() })
-  message.success('异常已关闭')
-  closeModal.open = false
-  await Promise.all([loadExceptions(), loadExceptionSummary()])
-}
-
-onMounted(loadAll)
+onMounted(async () => {
+  const [supplierRows, entityRows] = await Promise.all([financeGroupApi.metaSuppliers('', 200), financeGroupApi.entities()])
+  suppliers.value = supplierRows
+  entities.value = entityRows
+  await loadAll()
+})
 </script>
 
 <style scoped>

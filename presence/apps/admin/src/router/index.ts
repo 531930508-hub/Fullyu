@@ -249,6 +249,36 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/views/finance/group/import/index.vue'),
         meta: { title: '导入中心', icon: 'CloudUploadOutlined', module: 'finance', perm: ['finance:group:import'] },
       },
+      {
+        path: 'finance/group/exceptions',
+        name: 'FinanceGroupExceptions',
+        component: () => import('@/views/finance/group/exception/index.vue'),
+        meta: { title: '异常与待确认', icon: 'WarningOutlined', module: 'finance', perm: ['finance:group:view'] },
+      },
+      {
+        path: 'finance/group/gl',
+        name: 'FinanceGroupGl',
+        component: () => import('@/views/finance/group/gl/index.vue'),
+        meta: { title: '总账凭证', icon: 'AccountBookOutlined', module: 'finance', perm: ['finance:voucher:generate'] },
+      },
+      {
+        path: 'finance/group/vouchers',
+        name: 'FinanceGroupVouchers',
+        component: () => import('@/views/finance/group/vouchers/index.vue'),
+        meta: { title: '凭证中心', icon: 'FileDoneOutlined', module: 'finance', perm: ['finance:voucher:generate'] },
+      },
+      {
+        path: 'finance/group/intercompany',
+        name: 'FinanceGroupIntercompany',
+        component: () => import('@/views/finance/group/intercompany/index.vue'),
+        meta: { title: '公司间往来', icon: 'SwapOutlined', module: 'finance', perm: ['finance:group:view'] },
+      },
+      {
+        path: 'finance/group/pnl',
+        name: 'FinanceGroupPnl',
+        component: () => import('@/views/finance/group/pnl/index.vue'),
+        meta: { title: '损益看板', icon: 'FundViewOutlined', module: 'finance', perm: ['finance:group:view'] },
+      },
       // 系统管理模块
       {
         path: 'system/trainer-level',

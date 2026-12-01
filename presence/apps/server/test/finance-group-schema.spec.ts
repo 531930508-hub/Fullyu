@@ -19,6 +19,12 @@ describe('finance group schema', () => {
     'fg_account_rule',
     'fg_audit_log',
     'fg_exception',
+    'fg_monthly_detail',
+    'fg_exception_template',
+    'fg_gl_voucher',
+    'fg_gl_voucher_entry',
+    'fg_kingdee_snapshot',
+    'fg_internal_transfer',
   ])('has table %s', async (table) => {
     const rows = await prisma.$queryRawUnsafe<{ c: bigint }[]>(
       'SELECT COUNT(*) AS c FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = ?',

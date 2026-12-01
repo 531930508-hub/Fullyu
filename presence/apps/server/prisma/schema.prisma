@@ -2339,6 +2339,9 @@ enum FgDataset {
   INVOICE_OUTPUT
   COA
   EXCEPTION
+  MONTHLY_DETAIL
+  INTERNAL_TRANSFER
+  R09_VOUCHER
 }
 
 enum FgImportStatus {
@@ -2418,7 +2421,52 @@ enum FgContractStatus {
 
 enum FgExceptionStatus {
   OPEN
+  IN_PROGRESS
   CLOSED
+}
+
+enum FgReimbOrigin {
+  IMPORT
+  MANUAL
+}
+
+enum FgPayeeType {
+  UNKNOWN
+  EMPLOYEE
+  SUPPLIER
+}
+
+enum FgExpenseNature {
+  UNKNOWN
+  EXPENSE
+  COST
+}
+
+enum FgSettlementMode {
+  OTHER
+  PER_ORDER
+  MONTHLY
+}
+
+enum FgHandlingMethod {
+  UNSET
+  MANUAL_VOUCHER
+  NO_ACCOUNTING
+  DATA_FIX
+  WAIT_EVIDENCE
+}
+
+enum FgVoucherStatus {
+  DRAFT
+  CONFIRMED
+  EXPORTED
+  FAILED
+}
+
+enum FgVoucherSource {
+  MANUAL
+  EXCEPTION
+  R09
 }
 
 enum FgInvoiceKind {
@@ -2485,19 +2533,24 @@ model FgAccount {
 }
 
 model FgSupplier {
-  id             String           @id @default(cuid())
-  name           String           @unique @db.VarChar(255)
-  normalizedName String           @map("normalized_name") @db.VarChar(255)
-  type           FgSupplierType   @default(OTHER)
-  isRelatedParty Boolean          @default(false) @map("is_related_party")
-  contractStatus FgContractStatus @default(UNKNOWN) @map("contract_status")
-  note           String?          @db.Text
-  createdAt      DateTime         @default(now()) @map("created_at")
-  updatedAt      DateTime         @updatedAt @map("updated_at")
+  id                   String           @id @default(cuid())
+  name                 String           @unique @db.VarChar(255)
+  normalizedName       String           @map("normalized_name") @db.VarChar(255)
+  type                 FgSupplierType   @default(OTHER)
+  isRelatedParty       Boolean          @default(false) @map("is_related_party")
+  contractStatus       FgContractStatus @default(UNKNOWN) @map("contract_status")
+  settlementMode       FgSettlementMode @default(OTHER) @map("settlement_mode")
+  settlementDay        Int?             @map("settlement_day")
+  billingCycle         String?          @map("billing_cycle") @db.VarChar(30)
+  defaultExpenseNature FgExpenseNature? @map("default_expense_nature")
+  note                 String?          @db.Text
+  createdAt            DateTime         @default(now()) @map("created_at")
+  updatedAt            DateTime         @updatedAt @map("updated_at")
 
   @@index([normalizedName])
   @@index([type])
   @@index([isRelatedParty])
+  @@index([settlementMode])
   @@map("fg_supplier")
 }
 
@@ -2572,7 +2625,14 @@ model FgReimbursement {
   matchStatus           FgMatchStatus    @default(UNMATCHED) @map("match_status")
   matchedAmount         Decimal          @default(0) @map("matched_amount") @db.Decimal(18, 2)
   voucherStatus         String           @default("NONE") @map("voucher_status") @db.VarChar(20)
-  importBatchId         String           @map("import_batch_id") @db.VarChar(30)
+  origin                FgReimbOrigin    @default(IMPORT)
+  payeeType             FgPayeeType      @default(UNKNOWN) @map("payee_type")
+  payeeUserId           String?          @map("payee_user_id") @db.VarChar(30)
+  payeeName             String?          @map("payee_name") @db.VarChar(100)
+  payeeSupplierId       String?          @map("payee_supplier_id") @db.VarChar(30)
+  expenseNature         FgExpenseNature  @default(UNKNOWN) @map("expense_nature")
+  attachments           Json?
+  importBatchId         String?          @map("import_batch_id") @db.VarChar(30)
   createdAt             DateTime         @default(now()) @map("created_at")
   updatedAt             DateTime         @updatedAt @map("updated_at")
 
@@ -2584,6 +2644,10 @@ model FgReimbursement {
   @@index([paymentStatus])
   @@index([invoiceStatus])
   @@index([matchStatus])
+  @@index([origin])
+  @@index([payeeType])
+  @@index([payeeUserId])
+  @@index([payeeSupplierId])
   @@map("fg_reimbursement")
 }
 
@@ -2713,26 +2777,160 @@ model FgAuditLog {
 }
 
 model FgException {
-  id            String            @id @default(cuid())
-  code          String            @unique @db.VarChar(100)
-  category      String            @db.VarChar(50)
-  objectType    String?           @map("object_type") @db.VarChar(50)
-  objectId      String?           @map("object_id") @db.VarChar(50)
-  count         Int?
-  amount        Decimal?          @db.Decimal(18, 2)
-  fact          String            @db.Text
-  suggestion    String?           @db.Text
-  owner         String?           @db.VarChar(100)
-  dueDate       DateTime?         @map("due_date") @db.Date
-  status        FgExceptionStatus @default(OPEN)
-  result        String?           @db.Text
-  closedBy      String?           @map("closed_by") @db.VarChar(100)
-  closedAt      DateTime?         @map("closed_at")
-  importBatchId String?           @map("import_batch_id") @db.VarChar(30)
-  createdAt     DateTime          @default(now()) @map("created_at")
-  updatedAt     DateTime          @updatedAt @map("updated_at")
+  id             String            @id @default(cuid())
+  code           String            @unique @db.VarChar(100)
+  category       String            @db.VarChar(50)
+  objectType     String?           @map("object_type") @db.VarChar(50)
+  objectId       String?           @map("object_id") @db.VarChar(50)
+  count          Int?
+  amount         Decimal?          @db.Decimal(18, 2)
+  fact           String            @db.Text
+  suggestion     String?           @db.Text
+  owner          String?           @db.VarChar(100)
+  dueDate        DateTime?         @map("due_date") @db.Date
+  period         String?           @db.VarChar(7)
+  detail         String?           @db.Text
+  evidenceJson   Json?             @map("evidence_json")
+  suggestionJson Json?             @map("suggestion_json")
+  handlingMethod FgHandlingMethod  @default(UNSET) @map("handling_method")
+  voucherId      String?           @map("voucher_id") @db.VarChar(30)
+  status         FgExceptionStatus @default(OPEN)
+  result         String?           @db.Text
+  closedBy       String?           @map("closed_by") @db.VarChar(100)
+  closedAt       DateTime?         @map("closed_at")
+  importBatchId  String?           @map("import_batch_id") @db.VarChar(30)
+  createdAt      DateTime          @default(now()) @map("created_at")
+  updatedAt      DateTime          @updatedAt @map("updated_at")
 
   @@index([status, category])
   @@index([objectType, objectId])
+  @@index([handlingMethod])
   @@map("fg_exception")
+}
+
+model FgMonthlyDetail {
+  id            String   @id @default(cuid())
+  dedupeKey     String   @unique @map("dedupe_key") @db.VarChar(191)
+  supplierId    String?  @map("supplier_id") @db.VarChar(30)
+  supplierName  String   @map("supplier_name") @db.VarChar(255)
+  entityCode    String?  @map("entity_code") @db.VarChar(10)
+  period        String   @db.VarChar(7)
+  businessLine  String?  @map("business_line") @db.VarChar(50)
+  detailNo      String   @map("detail_no") @db.VarChar(80)
+  detailDate    DateTime @map("detail_date") @db.Date
+  amount        Decimal  @db.Decimal(18, 2)
+  taxAmount     Decimal? @map("tax_amount") @db.Decimal(18, 2)
+  category      String?  @db.VarChar(50)
+  userRef       String?  @map("user_ref") @db.VarChar(100)
+  storeName     String?  @map("store_name") @db.VarChar(100)
+  remark        String?  @db.Text
+  rawJson       Json?    @map("raw_json")
+  sourceFile    String   @map("source_file") @db.VarChar(255)
+  sourceRow     Int      @map("source_row")
+  importBatchId String   @map("import_batch_id") @db.VarChar(30)
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  @@index([supplierId, period])
+  @@index([period])
+  @@index([importBatchId])
+  @@map("fg_monthly_detail")
+}
+
+model FgExceptionTemplate {
+  code            String           @id @db.VarChar(20)
+  category        String           @db.VarChar(50)
+  title           String           @db.VarChar(200)
+  detailTemplate  String?          @map("detail_template") @db.Text
+  suggestionJson  Json?            @map("suggestion_json")
+  defaultHandling FgHandlingMethod @default(WAIT_EVIDENCE) @map("default_handling")
+  ownerRole       String?          @map("owner_role") @db.VarChar(50)
+  active          Boolean          @default(true)
+  sortOrder       Int              @default(100) @map("sort_order")
+  updatedAt       DateTime         @updatedAt @map("updated_at")
+
+  @@index([category, active])
+  @@map("fg_exception_template")
+}
+
+model FgInternalTransfer {
+  id             String   @id @default(cuid())
+  period         String   @db.VarChar(7)
+  txnDate        DateTime @map("txn_date") @db.Date
+  fromEntityCode String   @map("from_entity_code") @db.VarChar(10)
+  toEntityCode   String   @map("to_entity_code") @db.VarChar(10)
+  amount         Decimal  @db.Decimal(18, 2)
+  payerSerialNo  String?  @map("payer_serial_no") @db.VarChar(80)
+  payeeSerialNo  String?  @map("payee_serial_no") @db.VarChar(80)
+  bothSides      Boolean  @default(false) @map("both_sides")
+  memo           String?  @db.Text
+  sourceFile     String   @map("source_file") @db.VarChar(255)
+  sourceRow      Int      @map("source_row")
+  dedupeKey      String   @unique @map("dedupe_key") @db.VarChar(191)
+  importBatchId  String   @map("import_batch_id") @db.VarChar(30)
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  @@index([period, fromEntityCode, toEntityCode])
+  @@index([importBatchId])
+  @@map("fg_internal_transfer")
+}
+
+model FgGlVoucher {
+  id               String             @id @default(cuid())
+  voucherNo        String             @unique @map("voucher_no") @db.VarChar(30)
+  voucherWord      String             @default("记") @map("voucher_word") @db.VarChar(10)
+  bookCode         String             @default("01") @map("book_code") @db.VarChar(30)
+  entityCode       String             @map("entity_code") @db.VarChar(10)
+  period           String             @db.VarChar(7)
+  voucherDate      DateTime           @map("voucher_date") @db.Date
+  currency         String             @default("CNY") @db.VarChar(20)
+  exchangeRate     Decimal            @default(1) @map("exchange_rate") @db.Decimal(18, 6)
+  status           FgVoucherStatus    @default(DRAFT)
+  sourceType       FgVoucherSource    @default(MANUAL) @map("source_type")
+  sourceId         String?            @map("source_id") @db.VarChar(30)
+  remark           String?            @db.Text
+  totalDebit       Decimal            @default(0) @map("total_debit") @db.Decimal(18, 2)
+  totalCredit      Decimal            @default(0) @map("total_credit") @db.Decimal(18, 2)
+  kingdeeVoucherNo String?            @map("kingdee_voucher_no") @db.VarChar(50)
+  kingdeeVoucherId String?            @map("kingdee_voucher_id") @db.VarChar(50)
+  exportedAt       DateTime?          @map("exported_at")
+  exportError      String?            @map("export_error") @db.Text
+  createdBy        String             @map("created_by") @db.VarChar(100)
+  confirmedBy      String?            @map("confirmed_by") @db.VarChar(100)
+  confirmedAt      DateTime?          @map("confirmed_at")
+  createdAt        DateTime           @default(now()) @map("created_at")
+  updatedAt        DateTime           @updatedAt @map("updated_at")
+  entries          FgGlVoucherEntry[]
+
+  @@index([period, status])
+  @@index([entityCode, period])
+  @@index([sourceType, sourceId])
+  @@map("fg_gl_voucher")
+}
+
+model FgGlVoucherEntry {
+  id          String      @id @default(cuid())
+  voucherId   String      @map("voucher_id") @db.VarChar(30)
+  lineNo      Int         @map("line_no")
+  summary     String      @db.VarChar(255)
+  accountCode String      @map("account_code") @db.VarChar(20)
+  accountName String      @map("account_name") @db.VarChar(100)
+  debit       Decimal     @default(0) @db.Decimal(18, 2)
+  credit      Decimal     @default(0) @db.Decimal(18, 2)
+  auxJson     Json?       @map("aux_json")
+  voucher     FgGlVoucher @relation(fields: [voucherId], references: [id], onDelete: Cascade)
+
+  @@unique([voucherId, lineNo])
+  @@map("fg_gl_voucher_entry")
+}
+
+model FgKingdeeSnapshot {
+  id        String   @id @default(cuid())
+  period    String   @db.VarChar(7)
+  bookCode  String   @default("01") @map("book_code") @db.VarChar(30)
+  payload   Json
+  createdBy String   @map("created_by") @db.VarChar(100)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([period, bookCode])
+  @@map("fg_kingdee_snapshot")
 }

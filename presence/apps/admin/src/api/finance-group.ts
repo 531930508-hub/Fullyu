@@ -37,12 +37,74 @@ export interface FgSupplier {
   type: string
   isRelatedParty: boolean
   contractStatus: string
+  settlementMode?: 'OTHER' | 'PER_ORDER' | 'MONTHLY'
+  settlementDay?: number | null
+  billingCycle?: string | null
+  defaultExpenseNature?: 'UNKNOWN' | 'EXPENSE' | 'COST' | null
   note?: string | null
   paymentCount?: number
   paymentTotal?: number
   lastPaymentAt?: string | null
   invoiceCount?: number
   invoiceTotal?: number
+}
+
+export interface FgEmployee {
+  id: string
+  name: string
+  username: string
+  phoneMasked?: string | null
+}
+
+export interface MonthlySupplierRow {
+  supplierId: string
+  supplierName: string
+  settlementMode: string
+  settlementDay?: number | null
+  billingCycle?: string | null
+  detailCount: number
+  detailTotal: number
+  invoiceCount: number
+  invoiceTotal: number
+  bankPaidCount: number
+  bankPaid: number
+  payeeCount: number
+  payeeTotal: number
+  detailDiff: number
+  invoiceDiff: number
+  lastDetailDate?: string | null
+}
+
+export interface MonthlyOverview {
+  period: string
+  items: MonthlySupplierRow[]
+  summary: {
+    detailTotal: number
+    invoiceTotal: number
+    bankPaid: number
+    payeeTotal: number
+    detailDiff: number
+    invoiceDiff: number
+  }
+}
+
+export interface FgMonthlyDetail {
+  id: string
+  supplierId?: string | null
+  supplierName: string
+  entityCode?: string | null
+  period: string
+  businessLine?: string | null
+  detailNo: string
+  detailDate: string
+  amount: number
+  taxAmount?: number | null
+  category?: string | null
+  userRef?: string | null
+  storeName?: string | null
+  remark?: string | null
+  sourceFile: string
+  sourceRow: number
 }
 
 export interface BankTxn {
@@ -105,6 +167,12 @@ export interface Reimbursement {
   matchStatus: string
   matchedAmount: number
   voucherStatus: string
+  origin: 'IMPORT' | 'MANUAL'
+  payeeType: 'UNKNOWN' | 'EMPLOYEE' | 'SUPPLIER'
+  payeeUserId?: string | null
+  payeeName?: string | null
+  payeeSupplierId?: string | null
+  expenseNature: 'UNKNOWN' | 'EXPENSE' | 'COST'
 }
 
 export interface ReimbursementDetail extends Reimbursement {
@@ -193,11 +261,199 @@ export interface FgException {
   suggestion?: string | null
   owner?: string | null
   dueDate?: string | null
-  status: 'OPEN' | 'CLOSED'
+  status: 'OPEN' | 'IN_PROGRESS' | 'CLOSED'
   result?: string | null
   closedBy?: string | null
   closedAt?: string | null
   createdAt: string
+  period?: string | null
+  detail?: string | null
+  evidenceJson?: any
+  suggestionJson?: any
+  handlingMethod?: string
+  voucherId?: string | null
+  templateTitle?: string | null
+  defaultHandling?: string | null
+}
+
+export interface ExceptionTemplate {
+  code: string
+  category: string
+  title: string
+  detailTemplate?: string | null
+  suggestionJson?: any
+  defaultHandling: string
+  ownerRole?: string | null
+  sortOrder: number
+}
+
+export interface GlVoucherEntry {
+  id?: string
+  lineNo?: number
+  summary: string
+  accountCode: string
+  accountName?: string
+  debit: number
+  credit: number
+  auxJson?: any
+}
+
+export interface GlVoucher {
+  id: string
+  voucherNo: string
+  voucherWord: string
+  bookCode: string
+  entityCode: string
+  period: string
+  voucherDate: string
+  currency: string
+  exchangeRate: number
+  status: 'DRAFT' | 'CONFIRMED' | 'EXPORTED' | 'FAILED'
+  sourceType: 'MANUAL' | 'EXCEPTION' | 'R09'
+  sourceId?: string | null
+  remark?: string | null
+  totalDebit: number
+  totalCredit: number
+  kingdeeVoucherNo?: string | null
+  exportError?: string | null
+  createdBy: string
+  confirmedBy?: string | null
+  confirmedAt?: string | null
+  createdAt: string
+  entries: GlVoucherEntry[]
+}
+
+export interface VoucherSuggestion {
+  entityCode: string
+  accountCode: string
+  accountName: string
+  count: number
+  amount: number
+  confidence: number
+  samples: Array<{ id: string; sourceNo: string; item: string; date: string; amount: number }>
+}
+
+export interface VoucherSuggestionResult {
+  period: string | null
+  items: VoucherSuggestion[]
+  total: number
+  amount: number
+  note?: string
+}
+
+export interface IntercompanyCell {
+  toCode: string
+  toName: string
+  amount: number
+  net: number
+  count: number
+}
+
+export interface IntercompanyMatrix {
+  total: number
+  rows: Array<{ fromCode: string; fromName: string; cells: IntercompanyCell[] }>
+}
+
+export interface IntercompanyDetail {
+  id: string
+  date: string
+  fromCode: string
+  toCode: string
+  amount: number
+  refNo?: string | null
+  memo?: string | null
+  aux?: string | null
+  source: 'BANK' | 'R09' | 'INVOICE'
+}
+
+export interface IntercompanyOverview {
+  month: string
+  coverage: Record<'bank' | 'r09' | 'invoice', string | null>
+  entities: Array<{ code: string; name: string }>
+  summaries: Record<'bank' | 'r09' | 'invoice', { count: number; amount: number; pairs: number; detailCount: number }>
+  matrices: Record<'bank' | 'r09' | 'invoice', IntercompanyMatrix>
+  details: Record<'bank' | 'r09' | 'invoice', IntercompanyDetail[]>
+  notes: string[]
+}
+
+export interface PnlRow {
+  code: string
+  name: string
+  management: {
+    revenue: number
+    commission: number
+    promotion: number
+    reimbExpense: number
+    reimbAd: number
+    assetSpend: number
+    contribution: number
+    margin: number | null
+    breakdown: Array<{ category: string; amount: number; count: number }>
+  }
+  cash: {
+    inflow: number
+    outflow: number
+    net: number
+    count: number
+    balance: number
+    balanceDate: string | null
+  }
+  sources: { r09Vouchers: number; reimbursements: number; unclassifiedReimbursements: number }
+  status: string
+}
+
+export interface PnlBoard {
+  period: string
+  months: string[]
+  label: string
+  rows: PnlRow[]
+  totals: {
+    revenue: number
+    commission: number
+    promotion: number
+    reimbExpense: number
+    reimbAd: number
+    assetSpend: number
+    contribution: number
+    cashIn: number
+    cashOut: number
+    cashNet: number
+    margin: number | null
+  }
+  gaps: Array<{
+    key: string
+    label: string
+    status: string
+    amount?: number
+    count?: number
+    reason: string
+  }>
+  notes: string[]
+}
+
+export interface PnlDetail {
+  period: string
+  months: string[]
+  label: string
+  entityCode: string | null
+  category: string
+  total: number
+  amount: number
+  items: Array<{
+    id: string
+    date: string
+    period: string
+    source: 'R09' | 'REIMBURSEMENT'
+    entityCode: string
+    refNo: string
+    summary: string
+    accountCode: string
+    accountName: string
+    amount: number
+    debit: number
+    credit: number
+    aux?: string | null
+  }>
 }
 
 export interface ImportBatch {
@@ -306,6 +562,49 @@ export const CONTRACT_STATUS_NAMES: Record<string, string> = {
   MISSING: '缺合同',
   SIGNED: '已签',
 }
+export const PAYEE_TYPE_NAMES: Record<string, string> = {
+  UNKNOWN: '待指定',
+  EMPLOYEE: '垫资员工',
+  SUPPLIER: '对公供应商',
+}
+export const EXPENSE_NATURE_NAMES: Record<string, string> = {
+  UNKNOWN: '未定',
+  EXPENSE: '费用化',
+  COST: '进成本',
+}
+export const ORIGIN_NAMES: Record<string, string> = {
+  IMPORT: '导入',
+  MANUAL: '手工',
+}
+export const HANDLING_NAMES: Record<string, string> = {
+  UNSET: '未选择',
+  MANUAL_VOUCHER: '手工凭证',
+  NO_ACCOUNTING: '不做账',
+  DATA_FIX: '修数据',
+  WAIT_EVIDENCE: '等证据',
+}
+export const VOUCHER_SOURCE_NAMES: Record<string, string> = {
+  MANUAL: '手工',
+  EXCEPTION: '异常生成',
+  R09: 'R-09 平台凭证',
+}
+export const VOUCHER_STATUS_NAMES: Record<string, string> = {
+  DRAFT: '暂存',
+  CONFIRMED: '已确认',
+  EXPORTED: '已推送金蝶',
+  FAILED: '推送失败',
+}
+export const EXCEPTION_STATUS_NAMES: Record<string, string> = {
+  OPEN: '待处理',
+  IN_PROGRESS: '处理中',
+  CLOSED: '已关闭',
+}
+export const SETTLEMENT_MODE_NAMES: Record<string, string> = {
+  OTHER: '其他',
+  PER_ORDER: '逐单结算',
+  MONTHLY: '月结',
+}
+export const MONTHLY_BUSINESS_LINES = ['美团打车', '美团用餐', '美团外卖', '京东京采', '顺丰快递', '跨越速运']
 export const DATASET_NAMES: Record<string, string> = {
   BANK: '银行流水',
   REIMBURSEMENT: '报销主表',
@@ -315,6 +614,9 @@ export const DATASET_NAMES: Record<string, string> = {
   INVOICE_OUTPUT: '销项发票',
   COA: '集团科目表',
   EXCEPTION: '例外台账',
+  MONTHLY_DETAIL: '月结账单明细',
+  INTERNAL_TRANSFER: '内部往来',
+  R09_VOUCHER: 'R-09 平台凭证',
 }
 export const DATASET_HINTS: Record<string, string> = {
   BANK: '清洗后的银行流水汇总表，sheet「交易明细」',
@@ -325,6 +627,9 @@ export const DATASET_HINTS: Record<string, string> = {
   INVOICE_OUTPUT: '销项主表 sheet「02-销项主表」',
   COA: '集团统一科目表 sheet「01-统一科目表」',
   EXCEPTION: '例外台账 sheet「11-例外台账」',
+  MONTHLY_DETAIL: '美团/京东/顺丰/跨越等月结账单，需先选供应商与账期；日期、金额列必填',
+  INTERNAL_TRANSFER: '银行流水文件 sheet「内部往来」，用于 7×7 公司间往来矩阵',
+  R09_VOUCHER: '美团平台 R-09 正式凭证，sheet「凭证-门店」「凭证-总部」，按批次入总账',
 }
 
 export const financeGroupApi = {
@@ -333,13 +638,24 @@ export const financeGroupApi = {
   stores: () => get<FgStore[]>('/finance/group/meta/stores'),
   accounts: (keyword?: string, limit = 50) => get<FgAccount[]>('/finance/group/meta/accounts', { keyword, limit }),
   metaSuppliers: (keyword?: string, limit = 50) => get<FgSupplier[]>('/finance/group/meta/suppliers', { keyword, limit }),
+  employees: (keyword?: string, limit = 50) => get<FgEmployee[]>('/finance/group/meta/employees', { keyword, limit }),
   datasets: () => get<DatasetStatus[]>('/finance/group/meta/datasets'),
   rules: () => get<any[]>('/finance/group/meta/rules'),
 
   batches: (params?: { dataset?: string; page?: number; pageSize?: number }) =>
     get<Paged<ImportBatch>>('/finance/group/import/batches', params),
-  importExcel: (dataset: string, fileName: string, base64: string) =>
-    request<any>({ method: 'POST', url: `/finance/group/import/${dataset}`, data: { fileName, base64 }, timeout: 300000 }),
+  importExcel: (
+    dataset: string,
+    fileName: string,
+    base64: string,
+    meta?: { supplierId?: string; period?: string; businessLine?: string; entityCode?: string },
+  ) =>
+    request<any>({
+      method: 'POST',
+      url: `/finance/group/import/${dataset}`,
+      data: { fileName, base64, ...(meta || {}) },
+      timeout: 300000,
+    }),
 
   bank: (params?: Record<string, any>) => get<BankListResult>('/finance/group/bank', params),
   bankDetail: (id: string) => get<BankTxn & { supplier?: FgSupplier | null; matchItems: MatchItem[] }>(`/finance/group/bank/${id}`),
@@ -352,12 +668,32 @@ export const financeGroupApi = {
   reimbursementDetail: (id: string) => get<ReimbursementDetail>(`/finance/group/reimbursements/${id}`),
   updateReimbursementAccount: (id: string, accountCode: string, note?: string) =>
     request<any>({ method: 'PATCH', url: `/finance/group/reimbursements/${id}/account`, data: { accountCode, note } }),
+  createReimbursement: (data: any) => post<Reimbursement>('/finance/group/reimbursements', data),
+  updateReimbursement: (id: string, data: any) =>
+    request<Reimbursement>({ method: 'PATCH', url: `/finance/group/reimbursements/${id}`, data }),
+  deleteReimbursement: (id: string) => del(`/finance/group/reimbursements/${id}`),
+  updateReimbursementPayee: (id: string, data: any) =>
+    request<Reimbursement>({ method: 'PATCH', url: `/finance/group/reimbursements/${id}/payee`, data }),
 
   suppliers: (params?: Record<string, any>) => get<Paged<FgSupplier>>('/finance/group/suppliers', params),
   supplierDetail: (id: string) =>
     get<{ supplier: FgSupplier; bankTxns: BankTxn[]; invoices: FgInvoice[]; summary: { paymentCount: number; paymentTotal: number; invoiceCount: number; invoiceTotal: number; unmatchedAmount: number } }>(`/finance/group/suppliers/${id}`),
-  updateSupplier: (id: string, data: { type?: string; contractStatus?: string; note?: string }) =>
+  updateSupplier: (id: string, data: Record<string, any>) =>
     request<any>({ method: 'PATCH', url: `/finance/group/suppliers/${id}`, data }),
+  supplierMonthly: (period: string) => get<MonthlyOverview>('/finance/group/suppliers/monthly', { period }),
+  supplierMonthlyDetail: (id: string, period: string) =>
+    get<{
+      period: string
+      supplier: FgSupplier
+      details: FgMonthlyDetail[]
+      invoices: FgInvoice[]
+      bankTxns: BankTxn[]
+      payees: Reimbursement[]
+      lineSummary: Array<{ businessLine: string; count: number; amount: number }>
+      summary: Record<string, number>
+    }>(`/finance/group/suppliers/${id}/monthly`, { period }),
+  directPayments: (params?: Record<string, any>) =>
+    get<Paged<any> & { summary: { amountTotal: number } }>('/finance/group/suppliers/direct-payments', params),
 
   matches: (params?: Record<string, any>) => get<MatchListResult>('/finance/group/matches', params),
   matchSummary: () => get<Array<{ type: string; status: string; count: number }>>('/finance/group/matches/summary'),
@@ -375,4 +711,30 @@ export const financeGroupApi = {
   exceptionSummary: () => get<{ open: number; openAmount: number; byStatus: any[]; byCategory: any[] }>('/finance/group/exceptions/summary'),
   createException: (data: any) => post<FgException>('/finance/group/exceptions', data),
   updateException: (id: string, data: any) => request<FgException>({ method: 'PATCH', url: `/finance/group/exceptions/${id}`, data }),
+  exceptionTemplates: () => get<ExceptionTemplate[]>('/finance/group/exceptions/templates'),
+  exceptionDetail: (id: string) => get<FgException & { template: ExceptionTemplate | null; voucher: GlVoucher | null; logs: any[] }>(`/finance/group/exceptions/${id}`),
+  createExceptionVoucher: (id: string, data: any) =>
+    post<GlVoucher>(`/finance/group/exceptions/${id}/voucher`, data),
+
+  glVouchers: (params?: Record<string, any>) => get<Paged<GlVoucher>>('/finance/group/gl/vouchers', params),
+  glVoucherDetail: (id: string) => get<GlVoucher>(`/finance/group/gl/vouchers/${id}`),
+  createGlVoucher: (data: any) => post<GlVoucher>('/finance/group/gl/vouchers', data),
+  updateGlVoucher: (id: string, data: any) =>
+    request<GlVoucher>({ method: 'PATCH', url: `/finance/group/gl/vouchers/${id}`, data }),
+  deleteGlVoucher: (id: string) => del(`/finance/group/gl/vouchers/${id}`),
+  confirmGlVoucher: (id: string) => post<GlVoucher>(`/finance/group/gl/vouchers/${id}/confirm`),
+  exportGlVoucher: (id: string) => post<GlVoucher>(`/finance/group/gl/vouchers/${id}/export`),
+  glSummary: () =>
+    get<{ total: number; totalDebit: number; bySource: Record<string, { count: number; amount: number }>; byStatus: Record<string, number> }>(
+      '/finance/group/gl/vouchers/summary',
+    ),
+  glSuggestions: (params: { period?: string; entityCode?: string }) =>
+    get<VoucherSuggestionResult>('/finance/group/gl/vouchers/suggestions', params),
+  exportGlVouchers: (params?: { period?: string; entityCode?: string; sourceType?: string; status?: string }) =>
+    get<{ fileName: string; count: number; base64: string }>('/finance/group/gl/vouchers/export', params),
+
+  intercompany: (month?: string) => get<IntercompanyOverview>('/finance/group/intercompany', { month }),
+  pnl: (period?: string) => get<PnlBoard>('/finance/group/pnl', { period }),
+  pnlDetail: (params: { period?: string; entityCode?: string; category?: string }) =>
+    get<PnlDetail>('/finance/group/pnl/detail', params),
 }
