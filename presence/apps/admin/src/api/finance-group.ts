@@ -619,7 +619,7 @@ export const DATASET_NAMES: Record<string, string> = {
   R09_VOUCHER: 'R-09 平台凭证',
 }
 export const DATASET_HINTS: Record<string, string> = {
-  BANK: '清洗后的银行流水汇总表，sheet「交易明细」',
+  BANK: '招商银行收支记录导出原件或清洗后的流水汇总表；工作表名称不限，自动识别表头',
   REIMBURSEMENT: '报销主表 sheet「05-报销主表」',
   MAIN_LEDGER: '2025 历史主账 sheet「07-2025馥愈主账」',
   REIMB_PAYMENT: '报销打款 sheet「06-报销打款」',

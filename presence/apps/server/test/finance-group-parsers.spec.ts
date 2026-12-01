@@ -16,6 +16,14 @@ import { loadWorkbookFromFile } from '../src/modules/finance-group/parsers/workb
 
 const DATA_DIR = process.env.FINANCE_DATA_DIR || '/Users/th/Desktop/Fullyu-Finance'
 const BANK_FILE = path.join(DATA_DIR, '03-数据源与历史账/清洗结果/银行流水/FY-FU-SJ_银行流水_202504-202611_v2.xlsx')
+const RAW_BANK_DIR = path.join(DATA_DIR, '03-数据源与历史账/原始数据/银行流水')
+const RAW_BANK_FILES = [
+  '世纪福愈2025-11-24至2026-11-24收支记录汇总.xlsx',
+  '富愈2025-02-01至2025-12-31收支记录.xlsx',
+  '富愈2026-01-01至2026-11-24收支记录.xlsx',
+  '馥愈2025-01-01至2025-12-31收支记录汇总.xlsx',
+  '馥愈2026-01-01至2026-11-24收支记录汇总.xlsx',
+]
 const REIMB_FILE = path.join(DATA_DIR, '03-数据源与历史账/清洗结果/202611/FY_发票与报销_202504-202611_v1.xlsx')
 const INVOICE_FILE = path.join(DATA_DIR, '03-数据源与历史账/清洗结果/202611/FY_发票全量_进销项_202504-202610_v2.xlsx')
 const COA_FILE = path.join(DATA_DIR, '01-基础架构/02-COA集团统一科目表-v2-对齐金蝶.xlsx')
@@ -30,6 +38,76 @@ describe('finance group Excel parsers', () => {
     expect(result.rows[0].data.entityCode).toBe('FY')
     expect(result.rows[0].data.direction).toBe('IN')
     expect(new Set(result.rows.map((r) => r.data.serialNo)).size).toBe(3059)
+  })
+
+  it('parses the raw CMB export on any worksheet name', () => {
+    const wb = new ExcelJS.Workbook()
+    const ws = wb.addWorksheet('2025-02-01至2025-12-31收支记录汇总')
+    ws.addRow(['2025-02-01至2025-12-31收支记录汇总'])
+    ws.addRow([
+      '付方账户', '付方名称', '付方开户行', '付方账户币种', '收方账户', '收方名称', '收方开户银行', '收方账户币种',
+      '交易金额', '余额', '交易时间', '交易流水号', '交易类型', '摘要',
+    ])
+    ws.addRow([
+      '121984490410001', '上海富愈健康管理有限公司', '上海分行', '人民币', '121982621510001', '上海馥愈企业发展有限公司', '招商银行', '人民币',
+      '-28000.00', '799.22', '2025-12-31 20:53:52', 'C0147BS002BDGHZ', '对公转账正常提出', '',
+    ])
+    ws.addRow([
+      '215500687', '上海汇付支付有限公司', '上海汇付支付有限公司-备付金账户', '人民币', '121984490410001', '上海富愈健康管理有限公司', '上海分行', '人民币',
+      '2671.15', '3470.37', '2026-11-24 10:04:41', 'C6347KW0003IBTZ', '银联TOKEN贷记对公户入账', '门店收款',
+    ])
+
+    const result = parseBankWorkbook(wb, '随便什么名字.xlsx')
+    expect(result.errors).toEqual([])
+    expect(result.rows).toHaveLength(2)
+
+    const [outRow, inRow] = result.rows.map((r) => r.data)
+    expect(outRow.entityCode).toBe('FU')
+    expect(outRow.direction).toBe('OUT')
+    expect(outRow.amount).toBe(28000)
+    expect(outRow.accountNo).toBe('121984490410001')
+    expect(outRow.counterpartyName).toBe('上海馥愈企业发展有限公司')
+    expect(outRow.counterpartyAccount).toBe('121982621510001')
+    expect(outRow.txnTime).toBe('20:53:52')
+
+    expect(inRow.entityCode).toBe('FU')
+    expect(inRow.direction).toBe('IN')
+    expect(inRow.amount).toBe(2671.15)
+    expect(inRow.counterpartyName).toBe('上海汇付支付有限公司')
+    expect(inRow.memo).toBe('门店收款')
+  })
+
+  it('parses the cleaned bank format on a renamed worksheet with a title row', () => {
+    const wb = new ExcelJS.Workbook()
+    const ws = wb.addWorksheet('银行流水')
+    ws.addRow(['Full愈集团 银行流水'])
+    ws.addRow(['序号', '交易日期', '主体码', '主体名称', '收支方向', '交易金额（元）', '对方户名', '交易流水号'])
+    ws.addRow([1, '2026-01-05', 'FY', '上海馥愈企业发展有限公司', '收', 100, '张三', 'CLEAN-001'])
+
+    const result = parseBankWorkbook(wb, '清洗后改名.xlsx')
+    expect(result.errors).toEqual([])
+    expect(result.rows).toHaveLength(1)
+    expect(result.rows[0].data.entityCode).toBe('FY')
+    expect(result.rows[0].data.direction).toBe('IN')
+    expect(result.rows[0].data.amount).toBe(100)
+  })
+
+  it('parses all five raw CMB exports into 3059 unique rows with entity split', async () => {
+    const all = []
+    for (const file of RAW_BANK_FILES) {
+      const wb = await loadWorkbookFromFile(path.join(RAW_BANK_DIR, file))
+      const result = parseBankWorkbook(wb, file)
+      expect(result.errors).toEqual([])
+      all.push(...result.rows.map((r) => r.data))
+    }
+    expect(all).toHaveLength(3059)
+    expect(new Set(all.map((row) => row.serialNo)).size).toBe(3059)
+    const byEntity = all.reduce<Record<string, number>>((acc, row) => {
+      acc[row.entityCode] = (acc[row.entityCode] || 0) + 1
+      return acc
+    }, {})
+    expect(byEntity).toEqual({ SJ: 825, FU: 865, FY: 1369 })
+    expect(all.every((row) => row.direction === 'IN' || row.direction === 'OUT')).toBe(true)
   })
 
   it('parses 1508 reimbursement rows', async () => {

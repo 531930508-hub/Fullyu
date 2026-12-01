@@ -295,7 +295,8 @@ export class ImportService {
     }
     return this.prisma.fgBankTxn.upsert({
       where: { serialNo: data.serialNo },
-      update: payload,
+      // 原始招行导出没有门店列，重复导入时不能把已归属的门店清空
+      update: { ...payload, storeName: data.storeName ?? undefined },
       create: { ...payload, serialNo: data.serialNo },
     })
   }
