@@ -1016,6 +1016,17 @@ public class IncentiveDataService {
                 context.shopNames.put(shop.getId(), shop.getName());
             }
         }
+        // 店长可能不在当前合作状态/门店筛选的名单里，姓名要按目标引用的 id 单独补齐。
+        List<Long> missingManagerIds = context.targets.stream()
+                .map(ShopIncentiveTarget::getManagerMassagistId)
+                .filter(id -> id != null && !context.massagistNames.containsKey(id))
+                .distinct()
+                .collect(Collectors.toList());
+        for (Massagist manager : massagistsByIds(missingManagerIds).values()) {
+            if (manager.getId() != null && manager.getName() != null) {
+                context.massagistNames.put(manager.getId(), manager.getName());
+            }
+        }
         for (ShopIncentiveTarget target : context.targets) {
             if (target.getManagerMassagistId() != null) {
                 context.targetsByManager
