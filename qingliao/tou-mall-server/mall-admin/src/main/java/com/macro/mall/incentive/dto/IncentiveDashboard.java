@@ -44,6 +44,9 @@ public class IncentiveDashboard {
 
     private String managerName;
 
+    /** 逐店目标达成进度，单店与全部门店视图都返回。 */
+    private List<ShopTargetProgress> shopTargets = new ArrayList<>();
+
     private BigDecimal totalBase = BigDecimal.ZERO;
 
     private BigDecimal totalManager = BigDecimal.ZERO;

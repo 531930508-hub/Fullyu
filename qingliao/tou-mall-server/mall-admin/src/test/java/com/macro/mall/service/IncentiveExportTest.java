@@ -1,5 +1,6 @@
 package com.macro.mall.service;
 
+import com.alibaba.fastjson2.JSONObject;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
@@ -10,6 +11,7 @@ import com.macro.mall.incentive.calc.TrainingCalculator;
 import com.macro.mall.incentive.controller.IncentiveController;
 import com.macro.mall.incentive.dto.IncentiveConfigBundle;
 import com.macro.mall.incentive.dto.IncentiveDashboard;
+import com.macro.mall.incentive.dto.ShopTargetProgress;
 import com.macro.mall.incentive.dto.ShopTargetView;
 import com.macro.mall.incentive.entity.ShopIncentiveTarget;
 import com.macro.mall.incentive.mapper.*;
@@ -285,6 +287,50 @@ class IncentiveExportTest {
         IncentiveDashboard dashboard = service.dashboard("2026-11", 5L, 1, 1, 20);
         assertEquals(ShopIncentiveTarget.METRIC_REVENUE, dashboard.getMetricType());
         verify(query, never()).selectShopRepeatAmounts(any(), any(), any());
+    }
+
+    @Test void dashboardListsEveryShopTargetWithGapAndPotentialReward() {
+        ShopIncentiveTargetMapper targets = mock(ShopIncentiveTargetMapper.class);
+        ShopIncentiveTarget repeat = target(ShopIncentiveTarget.METRIC_REPEAT, "70000", "2");
+        ShopIncentiveTarget revenue = target(ShopIncentiveTarget.METRIC_REVENUE, "50000", "1");
+        revenue.setShopId(6L);
+        revenue.setManagerMassagistId(501L);
+        when(targets.selectList(any())).thenReturn(Arrays.asList(repeat, revenue));
+        ReflectionTestUtils.setField(service, "targetMapper", targets);
+        when(query.selectShopRepeatAmounts(any(), any(), any()))
+                .thenReturn(Collections.singletonList(new ShopRepeatAmount(5L, new java.math.BigDecimal("41858.40"))));
+        OrderService orders = mock(OrderService.class);
+        JSONObject revenueTop = new JSONObject();
+        revenueTop.put("totalActualAmount", new java.math.BigDecimal("55000"));
+        when(orders.operatingRevenueTop(any())).thenReturn(revenueTop);
+        ReflectionTestUtils.setField(service, "orderService", orders);
+
+        IncentiveDashboard dashboard = service.dashboard("2026-11", null, 1, 1, 20);
+
+        List<ShopTargetProgress> rows = dashboard.getShopTargets();
+        assertEquals(2, rows.size());
+        ShopTargetProgress repeatRow = rows.get(0);
+        assertEquals(Long.valueOf(5), repeatRow.getShopId());
+        assertEquals("合成门店甲", repeatRow.getShopName());
+        assertEquals("合成人员1", repeatRow.getManagerName());
+        assertEquals(ShopIncentiveTarget.METRIC_REPEAT, repeatRow.getMetricType());
+        assertEquals("2026-11", repeatRow.getTargetMonth());
+        assertEquals(0, new java.math.BigDecimal("41858.40").compareTo(repeatRow.getActualRevenue()));
+        assertEquals(0, new java.math.BigDecimal("28141.60").compareTo(repeatRow.getGap()));
+        assertEquals(0, new java.math.BigDecimal("59.80").compareTo(repeatRow.getAchievementRate()));
+        assertFalse(repeatRow.getAchieved());
+        assertEquals(0, java.math.BigDecimal.ZERO.compareTo(repeatRow.getAmount()));
+        assertEquals(0, new java.math.BigDecimal("837.17").compareTo(repeatRow.getPotentialAmount()));
+
+        ShopTargetProgress revenueRow = rows.get(1);
+        assertEquals(Long.valueOf(6), revenueRow.getShopId());
+        assertEquals("合成门店乙", revenueRow.getShopName());
+        assertEquals(ShopIncentiveTarget.METRIC_REVENUE, revenueRow.getMetricType());
+        assertEquals(0, new java.math.BigDecimal("55000").compareTo(revenueRow.getActualRevenue()));
+        assertEquals(0, java.math.BigDecimal.ZERO.compareTo(revenueRow.getGap()));
+        assertTrue(revenueRow.getAchieved());
+        assertEquals(0, new java.math.BigDecimal("550").compareTo(revenueRow.getAmount()));
+        assertEquals(0, new java.math.BigDecimal("550").compareTo(revenueRow.getPotentialAmount()));
     }
 
     private ShopIncentiveTarget target(Integer metricType, String targetRevenue, String rate) {
