@@ -20,7 +20,7 @@
         <view v-if="!redeemed" class="card redeem-card">
           <text class="eyebrow">REDEEM VOUCHER</text>
           <text class="card-title serif">{{ tr('输入券码领取', 'Enter your code') }}</text>
-          <text class="muted hint">{{ tr('8 位字母或数字，不区分大小写，短横线可忽略。', '8 letters or digits, case-insensitive. Dashes are ignored.') }}</text>
+          <text class="muted hint">{{ tr('8 位字母或数字', '8 letters or digits') }}</text>
           <view class="code-field" :class="{ filled: code.length === CODE_LENGTH }">
             <input
               class="code-input"
@@ -38,8 +38,7 @@
           <text v-if="errorText" class="error-text">{{ errorText }}</text>
           <button class="btn-primary submit" :disabled="!canSubmit" :loading="submitting" @tap="submit">{{ submitting ? tr('兑换中…', 'Redeeming…') : tr('立即兑换', 'Redeem now') }}</button>
           <view class="tips">
-            <text class="tip">{{ tr('每张券只能兑换一次；兑换后可在「我的资产」查看。', 'Each code can be redeemed once. Find it in My assets.') }}</text>
-            <text class="tip">{{ tr('代金券在报名结算时抵扣，有效期以券面为准。', 'Vouchers apply at checkout. Expiry is shown on the voucher.') }}</text>
+            <text class="tip">{{ tr('兑换后可在「我的资产」查看', 'Find it in My assets') }}</text>
           </view>
         </view>
 

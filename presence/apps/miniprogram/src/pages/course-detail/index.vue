@@ -78,7 +78,7 @@
         <view class="section-heading"><text class="serif">{{ tr('系列课表', 'Syllabus') }}</text><text class="caption">Syllabus</text></view>
         <view class="card">
           <view v-for="(session, index) in syllabus" :key="index" class="session-row"><view class="session-index">{{ tr(`第 ${index + 1} 节`, `Session ${index + 1}`) }}</view><view class="grow"><text>{{ session.title }}</text><text v-if="session.content" class="secondary">{{ session.content }}</text><text v-if="session.date" class="secondary">{{ formatDate(session.date) }} {{ session.startTime || '' }}</text></view></view>
-          <text v-if="!syllabus.length" class="secondary">{{ tr('详细课表待公布，不同课节的时间以课程通知为准。', 'The detailed syllabus will be announced. Session times are subject to course notices.') }}</text>
+          <text v-if="!syllabus.length" class="secondary">{{ tr('详细课表待公布。', 'The detailed syllabus will be announced.') }}</text>
         </view>
       </template>
 
@@ -765,7 +765,7 @@ async function finishWaitlistJoin(fallbackPosition?: number) {
     title: tr('已加入候补', 'Added to the waitlist'),
     content: position
       ? tr(`你当前排在第 ${position} 位。这不是正式报名，有人取消时我们会按顺序递补。`, `You are #${position} in line. This is not a confirmed booking; seats are offered in order when someone cancels.`)
-      : tr('这不是正式报名，有人取消时我们会按顺序递补。可在「我的预约」查看候补进度。', 'This is not a confirmed booking. Seats are offered in order when someone cancels. Check My Bookings for your place in line.'),
+      : tr('这不是正式报名，有人取消时我们会按顺序递补。', 'This is not a confirmed booking. Seats are offered in order when someone cancels.'),
     showCancel: false,
     confirmText: tr('知道了', 'Got it'),
   })

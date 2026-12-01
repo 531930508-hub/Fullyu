@@ -11,7 +11,7 @@
       <view v-else-if="submitted" class="success-card card">
         <view class="success-icon"><PresenceIcon name="check" :size="64" /></view>
         <text class="success-title serif">{{ tr('申请已提交', 'Application submitted') }}</text>
-        <text class="muted success-message">{{ tr(`「${form.name.trim()}」的申请已送达平台。审核与上架以平台结果为准。`, `Your application for “${form.name.trim()}” has reached the platform. Review and publishing depend on the platform's decision.`) }}</text>
+        <text class="muted success-message">{{ tr(`「${form.name.trim()}」的申请已送达平台。`, `Your application for “${form.name.trim()}” has reached the platform.`) }}</text>
         <button class="primary-button" @tap="goMine">{{ tr('查看我的社群', 'View my communities') }}</button>
         <button class="outline-button" @tap="goHome">{{ tr('返回首页', 'Back to home') }}</button>
       </view>
@@ -23,7 +23,6 @@
         </view>
         <view v-if="step === 1" class="step-content">
           <view class="cover-preview"><BrandCover :label="form.name || tr('留一处空间，一起在场', 'A space to be present together')" height="240rpx" icon="leaf" /></view>
-          <text class="muted cover-note">{{ tr('使用品牌封面预览，当前暂不支持自定义上传。', 'A brand cover is used for preview. Custom uploads are not supported yet.') }}</text>
           <view class="card input-card">
             <view class="input-row"><text class="label">{{ tr('名称', 'Name') }}</text><input v-model="form.name" class="input" :placeholder="tr('例如：夜读疗愈会', 'e.g. Evening reading circle')" :maxlength="20" /></view>
             <view class="input-row"><text class="label">{{ tr('定位', 'Tagline') }}</text><input v-model="form.slogan" class="input" :placeholder="tr('一句话介绍你的社群', 'Describe your community in one line')" :maxlength="40" /></view>

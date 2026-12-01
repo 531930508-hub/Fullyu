@@ -272,7 +272,7 @@
 						fail() {
 							uni.showModal({
 								title: t('请开启定位服务'),
-								content: t('系统会根据您的位置推荐离你最近的店铺，请在设置中开启位置权限。'),
+								content: t('开启定位后，优先显示离你最近的门店'),
 								showCancel: false,
 								success(res) {
 									if (res.confirm) {

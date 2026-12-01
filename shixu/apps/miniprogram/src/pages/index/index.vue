@@ -1032,7 +1032,7 @@
           {{ profileSaving ? tt('正在保存…', 'Saving…') : tt('保存', 'Save') }}
         </button>
       </view>
-      <text class="note section-space">{{ tt('昵称会同步到会员中心统一账号；生日与性别选填，仅用于会员关怀。', 'Your nickname syncs to your member account. Birthday and gender are optional and used for member care.') }}</text>
+      <text class="note section-space">{{ tt('生日与性别选填，仅用于会员关怀。', 'Birthday and gender are optional and used for member care.') }}</text>
     </BottomSheet>
 
     <!-- ------------------------------ 会员码 ------------------------------ -->
@@ -1323,7 +1323,7 @@
             <text v-else>{{ tt('正在生成小程序码…', 'Preparing your code…') }}</text>
           </view>
         </view>
-        <text class="share-hint">{{ tt('微信扫一扫 · 进入时叙', 'Scan with WeChat to open Tea Hour') }}</text>
+        <text class="share-hint">{{ tt('微信扫码进入', 'Scan with WeChat') }}</text>
       </view>
 
       <!-- #ifdef MP-WEIXIN -->
@@ -1343,14 +1343,8 @@
       <button hover-class="none" class="btn primary full section-space" @click="copyShareLink">
         {{ tt('复制访问链接', 'Copy link') }}
       </button>
-      <text class="tiny muted share-note">
-        {{ tt('在微信小程序内可直接发送给朋友并保存海报。', 'Open the mini program in WeChat to send cards and save posters.') }}
-      </text>
       <!-- #endif -->
 
-      <text class="tiny muted share-note">
-        {{ tt('海报含小程序码，好友扫码即可进入时叙首页。', 'The poster includes a mini program code that opens the Tea Hour home page.') }}
-      </text>
     </BottomSheet>
 
     <!-- 海报画布放在页面根节点：放进弹层组件内部时，部分机型查询不到 canvas 节点。 -->

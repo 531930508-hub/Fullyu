@@ -32,7 +32,7 @@
 				<!-- 风控锁定：连续两次 7 天内退款后暂停购买，需工作人员解锁 -->
 				<view v-if="brandLocked" class="bm-lock">
 					<text class="bm-lock-title">{{ tt('品牌会员购买已暂停', 'Brand membership purchases are paused') }}</text>
-					<text class="bm-lock-desc">{{ lockReason || tt('连续两次 7 天内无理由退款，需联系工作人员解锁后再购买；已购卡权益与退款不受影响。', 'Two refunds within 7 days triggered a temporary hold. Contact our team to unlock; existing benefits and refunds are unaffected.') }}</text>
+					<text class="bm-lock-desc">{{ lockReason || tt('购买已暂停，请联系工作人员解锁；已购卡权益不受影响。', 'Purchases are paused — contact our team to unlock. Existing benefits are unaffected.') }}</text>
 				</view>
 
 				<!-- 会员卡：与在场/时叙同一套卡面（身份 / 卡脚 / 卡内抽屉） -->
@@ -261,7 +261,6 @@
 						</picker>
 					</view>
 				</view>
-				<text class="bm-form-note">{{ tt('称呼、性别与生日会写入会员档案，生日只用于生日礼遇，可随时修改。', 'Name, gender and birthday are saved to your member profile. Birthday is only used for birthday perks and can be changed anytime.') }}</text>
 				<view class="bm-sheet-actions">
 					<button class="bm-btn" @click="closeProfile">{{ tt('取消', 'Cancel') }}</button>
 					<button class="bm-btn primary" :disabled="submitting" @click="confirmProfile">
@@ -275,7 +274,7 @@
 		<view v-if="giftOpen" class="bm-mask" @click="closeGift">
 			<view class="bm-sheet" @click.stop>
 				<text class="bm-sheet-title serif">{{ tt('兑换会员码', 'Redeem a member code') }}</text>
-				<text class="bm-sheet-sub">{{ tt('输入活动卡片或朋友分享的会员码。兑换后会员有效期自动顺延，已开通的从当前到期日起接续。', 'Enter the code from an event card or a friend. Your membership extends automatically, continuing from the current expiry date.') }}</text>
+				<text class="bm-sheet-sub">{{ tt('输入活动卡片或朋友分享的会员码', 'Enter the code from an event card or a friend') }}</text>
 				<input class="bm-gift-input" :value="giftCode" maxlength="16" :placeholder="tt('例如 WELCOME30', 'e.g. WELCOME30')"
 					placeholder-class="bm-refund-placeholder" confirm-type="done"
 					@input="(e) => (giftCode = e.detail.value)" @confirm="confirmGift" />
@@ -501,7 +500,7 @@
 	})
 	const renewalSheetHint = computed(() => {
 		const days = Number(selectedProduct.value && selectedProduct.value.validDays) || 0
-		if (!days) return tt('卡型与金额以会员中心当前配置为准。', 'Plans and prices follow the current membership settings.')
+		if (!days) return tt('暂无法读取卡型，请稍后重试', 'Could not load the plan. Please retry.')
 		if (active.value) {
 			const until = card.value.validUntil ? formatDate(card.value.validUntil) : ''
 			return tt(

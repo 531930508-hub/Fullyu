@@ -66,7 +66,7 @@
 
           <view class="notice">
             <PresenceIcon name="info" :size="30" />
-            <text>{{ tr('领取邀请不等于直接入群：仍需按社群规则完成审核；减免只作用于本社群年费。', 'Claiming is not admission: approval still applies. The benefit only covers this community.' ) }}</text>
+            <text>{{ tr('领取后仍需社群审核；减免只作用于本社群年费。', 'Claiming still requires community approval. The benefit only covers this community.' ) }}</text>
           </view>
 
           <text v-if="claimError" class="error-text">{{ claimError }}</text>

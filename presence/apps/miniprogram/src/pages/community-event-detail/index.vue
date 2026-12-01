@@ -42,9 +42,9 @@
 
           <text v-if="event.description" class="description">{{ event.description }}</text>
 
-          <view class="notice">
+          <view v-if="event.scope === 'INTERNAL'" class="notice">
             <PresenceIcon name="info" :size="30" />
-            <text>{{ event.scope === 'INTERNAL' ? tr('该活动仅社群成员可见与报名。', 'This event is only visible to community members.') : tr('活动报名在社群内直接完成。', 'Sign-up happens inside the community.') }}</text>
+            <text>{{ tr('该活动仅社群成员可见与报名。', 'This event is only visible to community members.') }}</text>
           </view>
 
           <text v-if="actionError" class="error-text">{{ actionError }}</text>

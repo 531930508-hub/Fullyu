@@ -35,8 +35,8 @@ const detail = computed(() =>
         'Your network or member pass may have expired. Tap “Try again” to fetch a fresh pass. If it still fails, try later or ask our team for help.'
       )
     : tt(
-        '游戏服务地址尚未配置。配置 CRM 的游戏地址后，会员可在这里掷骰、得积分与旅途礼物。',
-        'The game address is not configured yet. Once CRM provides it, members can roll dice here for points and journey gifts.'
+        '游戏暂不可用，请稍后再试。',
+        'The game is unavailable right now. Please try again later.'
       )
 );
 const backLabel = computed(() => tt('返回会员中心', 'Back to membership'));
