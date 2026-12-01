@@ -152,6 +152,7 @@ export const MENU_CONFIG: MenuItem[] = [
         badge: 'approvalPending',
       },
       { key: 'banner', title: '首页Banner', path: '/system/banner', perm: ['banner:view'] },
+      { key: 'screen', title: '屏幕播放', path: '/screen', perm: ['screen:content:view'] },
     ],
   },
 ]
