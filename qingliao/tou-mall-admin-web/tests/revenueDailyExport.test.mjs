@@ -15,14 +15,14 @@ function load(source) {
   return context.options
 }
 
-test('daily export params keep current filters but force income type and drop paging', () => {
+test('daily export params keep current filters but drop paging and income/expense type', () => {
   const {dailyExportParams} = load(page).methods
   const p = dailyExportParams({
     page: 3, size: 15, shopId: 2, type: '支出', businessType: '门店消费', payType: '微信',
     startPayTime: '2026-11-01 00:00:00', endPayTime: '2026-11-07 23:59:59'
   })
   assert.deepEqual(JSON.parse(JSON.stringify(p)), {
-    shopId: 2, type: '收入', businessType: '门店消费', payType: '微信',
+    shopId: 2, businessType: '门店消费', payType: '微信',
     startPayTime: '2026-11-01 00:00:00', endPayTime: '2026-11-07 23:59:59'
   })
 })

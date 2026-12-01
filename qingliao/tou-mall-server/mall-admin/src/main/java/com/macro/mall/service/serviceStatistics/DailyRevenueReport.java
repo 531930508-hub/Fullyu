@@ -9,17 +9,24 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
- * 经营日报：按经营流水「收入」记录的入账时间（finishTime）分日汇总，区间内无流水的日期补 0。
- * 金额口径与经营流水页一致（核券收入按券面实收、其余按支付金额），不在此扣减退款。
+ * 经营日报：按入账时间（finishTime）逐日汇总「实际收入」——服务收入（核券按券面实收、其余按实付）
+ * 扣除已退款/仅退款，不含购券预收，也不扣待入账；区间内无流水的日期补 0。
  */
 public final class DailyRevenueReport {
     public static final int MAX_DAYS = 366;
     private static final String[] WEEKDAYS = {"星期一", "星期二", "星期三", "星期四", "星期五", "星期六", "星期日"};
+    /** 与顶部「实际收入」卡片一致：只有这五类服务流水计入日报 */
+    private static final Set<String> SERVICE_CHANNELS = new HashSet<>(
+            Arrays.asList("核券收入", "微信支付", "二维码支付", "美团点评", "现金支付"));
+    private static final Set<String> REFUNDED_STATES = new HashSet<>(Arrays.asList("仅退款", "已退款"));
 
     private DailyRevenueReport() {
     }
@@ -43,14 +50,19 @@ public final class DailyRevenueReport {
         int totalCount = 0;
         if (rows != null) {
             for (OperatingRevenueDto row : rows) {
-                if (!"收入".equals(row.getType()) || row.getFinishTime() == null) continue;
+                if (row.getFinishTime() == null || !SERVICE_CHANNELS.contains(row.getBusinessType())) continue;
                 DailyRevenueRow day = days.get(row.getFinishTime().toLocalDate());
                 if (day == null) continue;
                 BigDecimal amount = row.getAmount() == null ? BigDecimal.ZERO : row.getAmount();
-                day.setIncome(day.getIncome().add(amount));
-                day.setCount(day.getCount() + 1);
-                total = total.add(amount);
-                totalCount++;
+                if ("收入".equals(row.getType())) {
+                    day.setIncome(day.getIncome().add(amount));
+                    day.setCount(day.getCount() + 1);
+                    total = total.add(amount);
+                    totalCount++;
+                } else if ("支出".equals(row.getType()) && REFUNDED_STATES.contains(row.getConsumptionState())) {
+                    day.setIncome(day.getIncome().subtract(amount));
+                    total = total.subtract(amount);
+                }
             }
         }
         List<DailyRevenueRow> result = new ArrayList<>(days.values());
