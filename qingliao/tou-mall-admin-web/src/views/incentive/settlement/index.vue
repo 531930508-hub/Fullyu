@@ -247,6 +247,8 @@
           <template slot-scope="scope">
             <el-button type="text" size="mini" @click.stop="openDetail(scope.row)">明细</el-button>
             <el-button v-if="canManage" type="text" size="mini" @click.stop="openRemark(scope.row)">备注</el-button>
+            <el-button v-if="canAdjust && scope.row.status === 'DRAFT'" type="text" size="mini"
+                       @click.stop="openAdjust(scope.row)">调整</el-button>
             <el-button v-if="isGlobal && scope.row.status === 'DRAFT'" type="text" size="mini"
                        @click.stop="confirmRow(scope.row)">确认</el-button>
             <el-button v-if="isGlobal && scope.row.status === 'CONFIRMED'" type="text" size="mini"
@@ -290,6 +292,8 @@
         <el-button size="small" type="primary" :loading="remarkSaving" @click="saveRemark">保存</el-button>
       </span>
     </el-dialog>
+
+    <salary-other-amount-form ref="refSalaryAdjustForm" @submit-success="handleAdjustSaved"/>
   </div>
 </template>
 
@@ -298,6 +302,7 @@ import {mapGetters} from 'vuex'
 import {saveAs} from 'file-saver'
 import incentiveApi from '@/api/incentive'
 import BoardDrawer from '@/views/incentive/dashboard/BoardDrawer'
+import SalaryOtherAmountForm from '@/views/statistics/salaryDetail/salaryOtherAmountForm'
 import {money, numberValue} from '@/views/incentive/format'
 
 function currentMonth() {
@@ -306,10 +311,12 @@ function currentMonth() {
 }
 
 const GLOBAL_ROLES = ['超级管理员', '总助', '运营', '财务', 'admin']
+// 金额调整沿用「劳务服务费设置」菜单的授权范围，避免运营等角色在结算页绕过菜单直接改数
+const ADJUST_ROLES = ['超级管理员', '总助', '财务', 'admin']
 
 export default {
   name: 'IncentiveSettlement',
-  components: {BoardDrawer},
+  components: {BoardDrawer, SalaryOtherAmountForm},
   data() {
     return {
       month: currentMonth(),
@@ -356,6 +363,9 @@ export default {
     canManage() {
       // 店长可生成本店草稿，全局面板可见导出与确认发布
       return this.isGlobal || (this.roles || []).some(role => role === '店长')
+    },
+    canAdjust() {
+      return (this.roles || []).some(role => ADJUST_ROLES.indexOf(role) >= 0)
     },
     shopChips() {
       return (this.overview.shops || []).map(shop => Object.assign({key: shop.shopId || 'none'}, shop))
@@ -531,6 +541,18 @@ export default {
       }
       await incentiveApi.confirmSettlement({ids: [row.id]})
       this.$message.success('已确认')
+      await this.loadAll()
+    },
+    openAdjust(row) {
+      if (!row || row.status !== 'DRAFT') return
+      this.$refs.refSalaryAdjustForm.open({
+        shopId: row.shopId,
+        massagistId: row.massagistId,
+        monthCode: `${row.monthCode}-01`
+      })
+    },
+    async handleAdjustSaved() {
+      this.$message.success('调整已保存，重新生成草稿后「其他调整」与应发金额才会更新')
       await this.loadAll()
     },
     async publishRow(row) {
