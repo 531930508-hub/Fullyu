@@ -102,6 +102,19 @@ cd tou-mall-server
 | 回滚 | `ssh root@120.55.36.3 "cd /server/www/fully && rm -rf dist && tar xzf dist.bak-20261129-2336.tgz"` |
 | 说明 | 11-24「管理端 dist 不换」的结论仅对那一次发版有效，本轮已换；`settings/index.vue` 配置页的「基础薪资」命名保持原样（11-24 决定只改结算明细的档位提示文案） |
 
+### 4.5 2026-12-01 09:16 测试环境管理端 dist 发布：结算单行内调整服务费 + 总助劳务服务费设置
+
+| 项 | 结果 |
+|---|---|
+| 基线 | `ae53b15`（main，含 `091dba6`）；上一版测试 dist `505f36b`（11-29 23:34） |
+| 内容 | 月度结算草稿行新增「调整」按钮，复用劳务服务费调整弹窗/接口（预填门店+疗愈师+月份，仅超管/总助/财务/admin 可见）；`2026-12-01-salary-set-grant-assistant.sql` 把 salarySet 菜单授权给总助 |
+| 出包 | `release-dist.mjs --env test`：标记 **19/19**，入口 `app.816b5d8a2822b0d28878.js`，包 sha256 `2d07f3cb…`（6.6 MB） |
+| 测试环境 | tar 覆盖 `/opt/fullyu-mall-test/admin-dist`（不删旧 chunk）；回滚包 `backup/deploy-20261201-0916/admin-dist.tgz` |
+| SQL | `tou_mall_test` 执行 `2026-12-01-salary-set-grant-assistant.sql`，关系行 role 11（总助）→ menu 132（salarySet），重跑仍 1 行（幂等） |
+| 验收 | `/` 200；`build-info.json` 回读 `commit ae53b15` / `env test`；chunk `40.e8dfe86d427df14a028a.js` 200 且含新提示文案；以总助账号 `13661804647` 调 `/admin/info` 返回 `roles ['总助']`、menus 含 `salarySet`（18 项） |
+| 生产 | **未发**：前端 dist 与 SQL 生产版（`sql/prod/2026-12-01-salary-set-grant-assistant.sql`）均待授权 |
+| 回滚 | `ssh root@8.133.6.18 "cd /opt/fullyu-mall-test && rm -rf admin-dist && tar xzf backup/deploy-20261201-0916/admin-dist.tgz"` |
+
 ## 5. 四个真实故障（脚本已堵住）
 
 | 故障 | 现象 | 根因 |
