@@ -112,7 +112,7 @@ cd tou-mall-server
 | 测试环境 | tar 覆盖 `/opt/fullyu-mall-test/admin-dist`（不删旧 chunk）；回滚包 `backup/deploy-20261201-0916/admin-dist.tgz` |
 | SQL | `tou_mall_test` 执行 `2026-12-01-salary-set-grant-assistant.sql`，关系行 role 11（总助）→ menu 132（salarySet），重跑仍 1 行（幂等） |
 | 验收 | `/` 200；`build-info.json` 回读 `commit ae53b15` / `env test`；chunk `40.e8dfe86d427df14a028a.js` 200 且含新提示文案；以总助账号 `13661804647` 调 `/admin/info` 返回 `roles ['总助']`、menus 含 `salarySet`（18 项） |
-| 生产 | **未发**：前端 dist 与 SQL 生产版（`sql/prod/2026-12-01-salary-set-grant-assistant.sql`）均待授权 |
+| 生产 | 2026-12-01 23:32 已发（dist + SQL），记录见《生产上线手册》§25 |
 | 回滚 | `ssh root@8.133.6.18 "cd /opt/fullyu-mall-test && rm -rf admin-dist && tar xzf backup/deploy-20261201-0916/admin-dist.tgz"` |
 
 ## 5. 四个真实故障（脚本已堵住）
