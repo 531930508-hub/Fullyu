@@ -781,21 +781,9 @@ public class IncentiveDataService {
         if (shopId != null) {
             accessService.requireShopAccess(shopId);
         }
-        LambdaQueryWrapper<ShopIncentiveTarget> wrapper = new LambdaQueryWrapper<ShopIncentiveTarget>()
-                .eq(ShopIncentiveTarget::getMonthCode, selected)
-                .orderByAsc(ShopIncentiveTarget::getShopId);
-        if (shopId != null) {
-            wrapper.eq(ShopIncentiveTarget::getShopId, shopId);
-        } else {
-            List<Long> ids = accessService.authorizedShopIds();
-            if (ids != null) {
-                if (ids.isEmpty()) {
-                    return new ArrayList<>();
-                }
-                wrapper.in(ShopIncentiveTarget::getShopId, ids);
-            }
-        }
-        List<ShopIncentiveTarget> list = targetMapper.selectList(wrapper);
+        List<Long> scopeShopIds = shopId != null
+                ? Collections.singletonList(shopId) : accessService.authorizedShopIds();
+        List<ShopIncentiveTarget> list = effectiveTargets(selected, scopeShopIds);
         Map<Long, Shop> shops = shopsByIds(list.stream()
                 .map(ShopIncentiveTarget::getShopId).collect(Collectors.toList()));
         Map<Long, Massagist> managers = massagistsByIds(list.stream()
@@ -808,6 +796,7 @@ public class IncentiveDataService {
             Shop shop = shops.get(target.getShopId());
             view.setShopName(shop == null ? null : shop.getName());
             view.setMonthCode(target.getMonthCode());
+            view.setInherited(!selected.equals(target.getMonthCode()));
             view.setMetricType(normalizeMetricType(target.getMetricType()));
             view.setTargetRevenue(target.getTargetRevenue());
             view.setCommissionRate(target.getCommissionRate());
@@ -1013,16 +1002,8 @@ public class IncentiveDataService {
 
         loadVisits(context, massagistIds, filterMassagistId, noShop);
 
-        LambdaQueryWrapper<ShopIncentiveTarget> targetQuery = new LambdaQueryWrapper<ShopIncentiveTarget>()
-                .eq(ShopIncentiveTarget::getMonthCode, month);
-        if (noShop) {
-            context.targets = new ArrayList<>();
-        } else {
-            if (scopeShopIds != null) {
-                targetQuery.in(ShopIncentiveTarget::getShopId, scopeShopIds);
-            }
-            context.targets = targetMapper.selectList(targetQuery);
-        }
+        context.targets = noShop
+                ? new ArrayList<>() : effectiveTargets(month, scopeShopIds);
         List<Long> missingShopIds = context.targets.stream()
                 .map(ShopIncentiveTarget::getShopId)
                 .filter(id -> id != null && !context.shopNames.containsKey(id))
@@ -1623,6 +1604,36 @@ public class IncentiveDataService {
         }
         return massagistService.listByIds(clean).stream()
                 .collect(Collectors.toMap(Massagist::getId, m -> m, (a, b) -> a));
+    }
+
+    /**
+     * 门店目标的月度继承：每个门店取「目标月份 ≤ 所选月份」的最新一条。
+     * 当月未单独设置时沿用之前最近一次设置，与奖励参数按 effective_month 继承的口径一致。
+     * scopeShopIds 为 null 表示不限门店，空列表表示无可用门店。
+     */
+    private List<ShopIncentiveTarget> effectiveTargets(String month, List<Long> scopeShopIds) {
+        if (scopeShopIds != null && scopeShopIds.isEmpty()) {
+            return new ArrayList<>();
+        }
+        LambdaQueryWrapper<ShopIncentiveTarget> wrapper = new LambdaQueryWrapper<ShopIncentiveTarget>()
+                .le(ShopIncentiveTarget::getMonthCode, month)
+                .orderByDesc(ShopIncentiveTarget::getMonthCode);
+        if (scopeShopIds != null) {
+            wrapper.in(ShopIncentiveTarget::getShopId, scopeShopIds);
+        }
+        Map<Long, ShopIncentiveTarget> latestByShop = new LinkedHashMap<>();
+        for (ShopIncentiveTarget target : targetMapper.selectList(wrapper)) {
+            if (target.getShopId() == null) {
+                continue;
+            }
+            ShopIncentiveTarget current = latestByShop.get(target.getShopId());
+            if (current == null || target.getMonthCode().compareTo(current.getMonthCode()) > 0) {
+                latestByShop.put(target.getShopId(), target);
+            }
+        }
+        List<ShopIncentiveTarget> result = new ArrayList<>(latestByShop.values());
+        result.sort(Comparator.comparing(ShopIncentiveTarget::getShopId));
+        return result;
     }
 
     private int positive(Integer value, int fallback) {

@@ -10,6 +10,7 @@ import com.macro.mall.incentive.calc.TrainingCalculator;
 import com.macro.mall.incentive.controller.IncentiveController;
 import com.macro.mall.incentive.dto.IncentiveConfigBundle;
 import com.macro.mall.incentive.dto.IncentiveDashboard;
+import com.macro.mall.incentive.dto.ShopTargetView;
 import com.macro.mall.incentive.entity.ShopIncentiveTarget;
 import com.macro.mall.incentive.mapper.*;
 import com.macro.mall.incentive.model.IncentiveBoard;
@@ -294,6 +295,40 @@ class IncentiveExportTest {
         target.setTargetRevenue(new java.math.BigDecimal(targetRevenue));
         target.setCommissionRate(new java.math.BigDecimal(rate));
         target.setManagerMassagistId(1L);
+        return target;
+    }
+
+    @Test void shopTargetsInheritLatestSettingPerShop() {
+        ShopIncentiveTargetMapper targets = mock(ShopIncentiveTargetMapper.class);
+        List<ShopIncentiveTarget> rows = new ArrayList<>();
+        rows.add(shopTarget(5L, "2026-10", "80000", "1"));
+        rows.add(shopTarget(6L, "2026-10", "70000", "2"));
+        rows.add(shopTarget(5L, "2026-11", "90000", "3"));
+        rows.add(shopTarget(5L, "2026-12", "95000", "4"));
+        when(targets.selectList(any())).thenReturn(rows);
+        ReflectionTestUtils.setField(service, "targetMapper", targets);
+
+        List<ShopTargetView> views = service.targets("2026-12", null);
+
+        assertEquals(2, views.size());
+        ShopTargetView explicit = views.get(0);
+        assertEquals(Long.valueOf(5), explicit.getShopId());
+        assertEquals("2026-12", explicit.getMonthCode());
+        assertFalse(explicit.isInherited());
+        assertEquals(0, new java.math.BigDecimal("95000").compareTo(explicit.getTargetRevenue()));
+        ShopTargetView inherited = views.get(1);
+        assertEquals(Long.valueOf(6), inherited.getShopId());
+        assertEquals("2026-10", inherited.getMonthCode());
+        assertTrue(inherited.isInherited());
+        assertEquals(0, new java.math.BigDecimal("70000").compareTo(inherited.getTargetRevenue()));
+    }
+
+    private ShopIncentiveTarget shopTarget(Long shopId, String monthCode, String targetRevenue, String rate) {
+        ShopIncentiveTarget target = new ShopIncentiveTarget();
+        target.setShopId(shopId);
+        target.setMonthCode(monthCode);
+        target.setTargetRevenue(new java.math.BigDecimal(targetRevenue));
+        target.setCommissionRate(new java.math.BigDecimal(rate));
         return target;
     }
 

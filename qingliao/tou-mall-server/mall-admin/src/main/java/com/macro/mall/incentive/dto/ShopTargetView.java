@@ -19,6 +19,9 @@ public class ShopTargetView {
 
     private String monthCode;
 
+    /** true 表示所选月份未单独设置，沿用之前最近一次目标。 */
+    private boolean inherited;
+
     /** 0=业绩目标（整店实收），1=复购目标（当月复购金额）。 */
     private Integer metricType = ShopIncentiveTarget.METRIC_REVENUE;
 

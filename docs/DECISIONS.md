@@ -266,3 +266,9 @@
 生产后端：本机 JDK17 打包（`-Dbuild.commit=7d6adc6d`，311,768,147 B，sha256 `5e59d8a7…`，MANIFEST `Build-Jdk-Spec 17`、字节码 major 52），`deploy-prod.sh`（`PF_DB_HOST=test-cityretreat PF_DB_CNF=/opt/fullyu-mall-test/.rds.cnf`）preflight GO、快照 `tou_mall_current-20261130T142544Z.sql.gz`（172 表）、备份 `/server/java/fully/backup/20261130-222820`（旧 jar `3b2730e7…`）、新 PID 2651963（22:28:49）、`HEALTH_OK`、env 29 键齐、三类指纹 0、冒烟 4 项 PASS；新进程含 9 个 `FULLYU_NOTICE_*` 键；发布后自签合法签名请求免登录返回「审批不存在」，篡改签名返回「链接已失效」。
 
 未做/待人工：未真实下发测试消息（避免打扰）；请在微信里点一次「发送测试消息」确认新页与文案。小程序未动。生产根盘 95%（剩 2.2G）列入清理待办。回滚：dist `cd /server/www/fully && rm -rf dist && mv dist.bak-20261130-222508 dist`；jar 用 `/server/java/fully/backup/20261130-222820/` 的旧包覆盖后执行 `start-120.sh`；无 DDL，库无需回滚。
+
+---
+
+**2026-12-01 决定：轻疗奖励参数与门店目标未单独设置的月份，自动沿用之前最近一次设置，不再要求每月重填。**
+
+口径：奖励参数本就按 `effective_month ≤ 所选月份` 取最新一版（12 月沿用 11 月）；本次把门店目标从「精确月份读取」改为「每个门店取 `month_code ≤ 所选月份` 的最新一条」，设置页对继承行标「沿用 YYYY-MM」，在当月点编辑保存会生成当月独立目标，历史月份不变。原因：用户明确「设置不会每月改，默认取上一个月，要改再改」。代码已验证（单测 18/18、管理端构建通过），未发布生产。

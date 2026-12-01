@@ -3,7 +3,7 @@
     <div class="page-head">
       <div>
         <h2>奖励参数与门店目标</h2>
-        <p>参数按生效月份生成新版本，不回写历史月份；保存后从所选月份起适用。</p>
+        <p>参数按生效月份生成新版本，不回写历史月份；保存后从所选月份起适用。未单独设置的月份自动沿用最近一次设置（参数与门店目标同理）。</p>
       </div>
       <div class="head-actions">
         <el-date-picker
@@ -347,7 +347,7 @@
         <div class="target-toolbar">
           <div>
             <h3>门店月度目标</h3>
-            <p>业绩目标按整店实际实收判定，复购目标按当月复购金额判定；店长奖励 = 实际值 × 提点比例，只有实际值达到目标才计入。</p>
+            <p>业绩目标按整店实际实收判定，复购目标按当月复购金额判定；店长奖励 = 实际值 × 提点比例，只有实际值达到目标才计入。当月未单独设置时自动沿用之前最近一次目标（标「沿用」的行）。</p>
           </div>
           <el-button
             size="small"
@@ -359,7 +359,14 @@
           </el-button>
         </div>
         <el-table v-loading="loadingTargets" :data="targets" border stripe>
-          <el-table-column label="门店" prop="shopName" min-width="150"/>
+          <el-table-column label="门店" min-width="170">
+            <template slot-scope="scope">
+              {{ scope.row.shopName }}
+              <el-tag v-if="scope.row.inherited" size="mini" type="info" effect="plain">
+                沿用 {{ scope.row.monthCode }}
+              </el-tag>
+            </template>
+          </el-table-column>
           <el-table-column label="指标" width="100" align="center">
             <template slot-scope="scope">
               <el-tag size="mini" :type="scope.row.metricType === 1 ? 'warning' : ''" effect="plain">
@@ -383,7 +390,7 @@
             </template>
           </el-table-column>
           <template slot="empty">
-            <div class="table-empty">{{ month }} 尚未设置门店目标</div>
+            <div class="table-empty">截至 {{ month }} 尚未设置过门店目标</div>
           </template>
         </el-table>
       </el-tab-pane>
@@ -469,7 +476,12 @@
           <el-input v-model="targetForm.remark" type="textarea" :rows="2" maxlength="500" show-word-limit/>
         </el-form-item>
       </el-form>
-      <div class="dialog-hint">{{ targetHint }}</div>
+      <div class="dialog-hint">
+        <template v-if="targetForm.inheritedFrom">
+          当前沿用 {{ targetForm.inheritedFrom }} 的目标，保存后将生成 {{ month }} 的目标，历史月份不受影响。<br>
+        </template>
+        {{ targetHint }}
+      </div>
       <span slot="footer">
         <el-button size="small" @click="targetDialogVisible = false">取消</el-button>
         <el-button size="small" type="primary" :loading="savingTarget" @click="saveTarget">保存</el-button>
@@ -582,7 +594,8 @@ export default {
         targetRevenue: 0,
         commissionRate: 0,
         managerMassagistId: null,
-        remark: ''
+        remark: '',
+        inheritedFrom: null
       },
       historyVisible: false,
       loadingHistory: false,
@@ -980,7 +993,8 @@ export default {
           targetRevenue: numberValue(row.targetRevenue),
           commissionRate: numberValue(row.commissionRate),
           managerMassagistId: row.managerMassagistId || null,
-          remark: row.remark || ''
+          remark: row.remark || '',
+          inheritedFrom: row.inherited ? row.monthCode : null
         }
         await this.loadTargetMassagists(row.shopId)
       } else {
@@ -991,7 +1005,8 @@ export default {
           targetRevenue: 0,
           commissionRate: 0,
           managerMassagistId: null,
-          remark: ''
+          remark: '',
+          inheritedFrom: null
         }
         if (this.targetForm.shopId) {
           await this.loadTargetMassagists(this.targetForm.shopId)
@@ -1052,7 +1067,8 @@ export default {
         targetRevenue: 0,
         commissionRate: 0,
         managerMassagistId: null,
-        remark: ''
+        remark: '',
+        inheritedFrom: null
       }
     },
     metricLabel(metricType) {
