@@ -17,6 +17,12 @@ const routes: RouteRecordRaw[] = [
     meta: { title: '无访问权限' },
   },
   {
+    path: '/screen/:id',
+    name: 'ScreenPlayer',
+    component: () => import('@/views/screen/player/index.vue'),
+    meta: { title: '屏幕播放', allowPlayToken: true },
+  },
+  {
     path: '/',
     component: () => import('@/layouts/MainLayout.vue'),
     redirect: '/dashboard',
@@ -339,6 +345,12 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/views/system/banner/index.vue'),
         meta: { title: '首页Banner', icon: 'PictureOutlined', module: 'system', perm: ['banner:view'] },
       },
+      {
+        path: 'screen',
+        name: 'ScreenManage',
+        component: () => import('@/views/screen/index.vue'),
+        meta: { title: '屏幕播放', icon: 'DesktopOutlined', module: 'system', perm: ['screen:content:view'] },
+      },
     ],
   },
 ]
@@ -360,6 +372,12 @@ export function firstAvailablePath(hasAny: (codes: string[]) => boolean): string
  */
 router.beforeEach(async (to, _from, next) => {
   const auth = useAuthStore()
+
+  // 屏幕播放页：带播放密钥时免登录（密钥由播放接口校验）
+  if (to.meta?.allowPlayToken && typeof to.query.k === 'string' && to.query.k) {
+    next()
+    return
+  }
 
   if (to.meta?.public) {
     if (auth.isLoggedIn && to.name === 'Login') {

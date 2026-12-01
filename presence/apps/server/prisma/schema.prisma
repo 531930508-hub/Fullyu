@@ -2934,3 +2934,60 @@ model FgKingdeeSnapshot {
   @@index([period, bookCode])
   @@map("fg_kingdee_snapshot")
 }
+
+// ========== 门店大屏播放 ==========
+
+model Screen {
+  id               String   @id // 可读主键：SCREEN-LCD / SCREEN-LED
+  name             String
+  mode             String   @default("MEDIA") // MEDIA=纯媒体 | COURSE_BOARD=课程看板+媒体
+  venueId          String?  @map("venue_id") // 绑定教室（场地 id），仅 COURSE_BOARD 使用
+  width            Int
+  height           Int
+  fillMode         String   @default("contain") @map("fill_mode") // contain | cover
+  imageDurationSec Int      @default(8) @map("image_duration_sec")
+  muted            Boolean  @default(true)
+  leadMinutes      Int      @default(60) @map("lead_minutes")
+  endedShowMinutes Int      @default(10) @map("ended_show_minutes")
+  boardEveryN      Int      @default(2) @map("board_every_n")
+  boardStaySec     Int      @default(20) @map("board_stay_sec")
+  playToken        String   @unique @map("play_token")
+  sortOrder        Int      @default(0) @map("sort_order")
+  isActive         Boolean  @default(true) @map("is_active")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  items ScreenPlaylistItem[]
+
+  @@map("screens")
+}
+
+model ScreenMedia {
+  id        String   @id @default(cuid())
+  name      String
+  type      String // IMAGE | VIDEO
+  objectKey String   @map("object_key")
+  mimeType  String?  @map("mime_type")
+  sizeBytes Int?     @map("size_bytes")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  items ScreenPlaylistItem[]
+
+  @@map("screen_media")
+}
+
+model ScreenPlaylistItem {
+  id        String   @id @default(cuid())
+  screenId  String   @map("screen_id")
+  mediaId   String   @map("media_id")
+  sortOrder Int      @default(0) @map("sort_order")
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  screen Screen      @relation(fields: [screenId], references: [id], onDelete: Cascade)
+  media  ScreenMedia @relation(fields: [mediaId], references: [id], onDelete: Cascade)
+
+  @@unique([screenId, mediaId])
+  @@index([screenId, sortOrder])
+  @@map("screen_playlist_items")
+}

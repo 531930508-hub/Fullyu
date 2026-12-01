@@ -30,6 +30,7 @@ import { ScmModule } from './modules/scm/scm.module'
 import { FinanceModule } from './modules/finance/finance.module'
 import { FinanceGroupModule } from './modules/finance-group/finance-group.module'
 import { BannerModule } from './modules/banner/banner.module'
+import { ScreenModule } from './modules/screen/screen.module'
 import { TimeDiscountModule } from './modules/time-discount/time-discount.module'
 import { CommunityModule } from './modules/community/community.module'
 import { ShareModule } from './modules/share/share.module'
@@ -110,6 +111,7 @@ if (SCHEDULER_DISABLED) {
     FinanceModule,
     FinanceGroupModule,
     BannerModule,
+    ScreenModule,
     TimeDiscountModule,
     CommunityModule,
     ShareModule,
