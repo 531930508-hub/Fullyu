@@ -23,6 +23,7 @@ import com.macro.mall.incentive.dto.IncentiveDashboard;
 import com.macro.mall.incentive.dto.IncentiveMassagistOption;
 import com.macro.mall.incentive.dto.IncentiveShopOption;
 import com.macro.mall.incentive.dto.ShopTargetSaveRequest;
+import com.macro.mall.incentive.dto.ShopTargetProgress;
 import com.macro.mall.incentive.dto.ShopTargetView;
 import com.macro.mall.incentive.dto.TrainingAssessmentDetail;
 import com.macro.mall.incentive.dto.TrainingAssessmentSummary;
@@ -247,6 +248,7 @@ public class IncentiveDataService {
                     .reduce(BigDecimal.ZERO, BigDecimal::add));
             // 全部门店总览没有单一门店目标，repeatByShop 只含复购目标门店，不能当汇总值展示。
         }
+        dashboard.setShopTargets(shopTargetProgress(context));
 
         dashboard.getTherapists().sort(Comparator
                 .comparing((IncentiveBoard b) -> b.getSettlement().getSubtotal())
@@ -1175,6 +1177,52 @@ public class IncentiveDataService {
         return normalizeMetricType(target.getMetricType()) == ShopIncentiveTarget.METRIC_REPEAT
                 ? context.repeatByShop.getOrDefault(target.getShopId(), BigDecimal.ZERO)
                 : context.revenueByShop.getOrDefault(target.getShopId(), BigDecimal.ZERO);
+    }
+
+    /**
+     * 逐店目标进度：目标、实际、还差多少、当前奖励与达成后可发奖励。
+     * 奖励预演与店长奖励同一口径，未达成时当前奖励为 0。
+     */
+    private List<ShopTargetProgress> shopTargetProgress(BoardContext context) {
+        List<ShopTargetProgress> rows = new ArrayList<>();
+        for (ShopIncentiveTarget target : context.targets) {
+            if (target == null || target.getShopId() == null) {
+                continue;
+            }
+            int metricType = normalizeMetricType(target.getMetricType());
+            BigDecimal actual = targetActual(context, target);
+            BigDecimal targetRevenue = target.getTargetRevenue() == null
+                    ? BigDecimal.ZERO : target.getTargetRevenue();
+            BigDecimal rate = target.getCommissionRate() == null
+                    ? BigDecimal.ZERO : target.getCommissionRate();
+            ShopTargetProgress row = new ShopTargetProgress();
+            row.setShopId(target.getShopId());
+            row.setShopName(context.shopNames.get(target.getShopId()));
+            row.setManagerMassagistId(target.getManagerMassagistId());
+            row.setManagerName(target.getManagerMassagistId() == null
+                    ? null : context.massagistNames.get(target.getManagerMassagistId()));
+            row.setMetricType(metricType);
+            row.setTargetMonth(target.getMonthCode());
+            row.setTargetRevenue(IncentiveMath.money(targetRevenue));
+            row.setActualRevenue(IncentiveMath.money(actual));
+            row.setAchievementRate(targetRevenue.compareTo(BigDecimal.ZERO) > 0
+                    ? IncentiveMath.percent(actual, targetRevenue)
+                    : BigDecimal.ZERO.setScale(IncentiveMath.MONEY_SCALE));
+            row.setGap(IncentiveMath.money(targetRevenue.subtract(actual).max(BigDecimal.ZERO)));
+            row.setCommissionRate(rate);
+            row.setAchieved(targetRevenue.compareTo(BigDecimal.ZERO) > 0
+                    && actual.compareTo(targetRevenue) >= 0);
+            row.setAmount(target.getManagerMassagistId() == null
+                    ? BigDecimal.ZERO.setScale(IncentiveMath.MONEY_SCALE)
+                    : incentiveCalculator.managerReward(true, actual, targetRevenue, rate));
+            row.setPotentialAmount(target.getManagerMassagistId() == null
+                    || targetRevenue.compareTo(BigDecimal.ZERO) <= 0
+                    ? BigDecimal.ZERO.setScale(IncentiveMath.MONEY_SCALE)
+                    : IncentiveMath.money(actual.multiply(rate)
+                            .divide(IncentiveMath.HUNDRED, 8, IncentiveMath.MONEY_ROUNDING)));
+            rows.add(row);
+        }
+        return rows;
     }
 
     private IncentiveBoard buildBoard(BoardContext context,

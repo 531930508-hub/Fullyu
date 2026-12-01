@@ -100,3 +100,11 @@ test('repeat target strip shows repeat amount while revenue target keeps whole s
   assert.equal(actual.call(state), 98000);
   assert.match(title.call(state), /业绩/);
 });
+test('all-shops dashboard shows every shop target with gap and potential reward', () => {
+  assert.match(source, /门店目标进度/);
+  assert.match(source, /dashboard\.shopTargets/);
+  assert.match(source, /!dashboard\.shopId/);
+  assert.match(source, /还差/);
+  assert.match(source, /达成后奖励/);
+  assert.match(source, /未达成时店长奖励为 0/);
+});

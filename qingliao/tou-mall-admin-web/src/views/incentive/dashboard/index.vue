@@ -106,6 +106,65 @@
         class="target-progress"/>
     </div>
 
+    <div v-if="!dashboard.shopId && dashboard.shopTargets && dashboard.shopTargets.length" class="table-card">
+      <div class="table-head">
+        <div>
+          <h3>门店目标进度</h3>
+          <p>每店一行：目标、当前实际、还差多少，以及达成后可拿的店长奖励。</p>
+        </div>
+        <span class="table-note">未达成时店长奖励为 0；达成后按全部实际值 × 提点计发</span>
+      </div>
+      <el-table :data="dashboard.shopTargets" border stripe style="width: 100%">
+        <el-table-column label="门店" min-width="160">
+          <template slot-scope="scope">
+            <b>{{ scope.row.shopName || ('门店 ' + scope.row.shopId) }}</b>
+            <el-tag v-if="scope.row.targetMonth && scope.row.targetMonth !== dashboard.month" size="mini" effect="plain" style="margin-left: 6px">
+              沿用 {{ scope.row.targetMonth }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="店长" width="110">
+          <template slot-scope="scope">{{ scope.row.managerName || '未指定' }}</template>
+        </el-table-column>
+        <el-table-column label="指标" width="70" align="center">
+          <template slot-scope="scope">{{ scope.row.metricType === 1 ? '复购' : '业绩' }}</template>
+        </el-table-column>
+        <el-table-column label="目标" width="120" align="right">
+          <template slot-scope="scope">¥{{ money(scope.row.targetRevenue) }}</template>
+        </el-table-column>
+        <el-table-column label="实际" width="120" align="right">
+          <template slot-scope="scope">¥{{ money(scope.row.actualRevenue) }}</template>
+        </el-table-column>
+        <el-table-column label="达成率" width="170">
+          <template slot-scope="scope">
+            <el-progress
+              :percentage="Math.min(100, numberValue(scope.row.achievementRate))"
+              :stroke-width="8"
+              :show-text="false"
+              :color="scope.row.achieved ? '#3B8C6E' : '#6750A4'"/>
+            <small>{{ percent(scope.row.achievementRate) }}</small>
+          </template>
+        </el-table-column>
+        <el-table-column label="还差" width="120" align="right">
+          <template slot-scope="scope">
+            <span v-if="scope.row.achieved">已达成</span>
+            <b v-else>¥{{ money(scope.row.gap) }}</b>
+          </template>
+        </el-table-column>
+        <el-table-column label="提点" width="70" align="right">
+          <template slot-scope="scope">{{ percent(scope.row.commissionRate, 0) }}</template>
+        </el-table-column>
+        <el-table-column label="当前奖励" width="110" align="right">
+          <template slot-scope="scope">¥{{ money(scope.row.amount) }}</template>
+        </el-table-column>
+        <el-table-column label="达成后奖励" width="120" align="right">
+          <template slot-scope="scope">
+            <b class="net-amount">¥{{ money(scope.row.potentialAmount) }}</b>
+          </template>
+        </el-table-column>
+      </el-table>
+    </div>
+
     <div v-if="dashboard.warnings && dashboard.warnings.length" class="warning-panel">
       <div class="warning-head">
         <span><i class="el-icon-warning-outline"></i> 结算前请核对</span>

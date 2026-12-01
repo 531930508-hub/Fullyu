@@ -547,7 +547,7 @@
                 <p class="card-note">
                   {{ shop.achieved
                     ? '目标已达成，按' + (shop.metricType === 1 ? '当月复购金额' : '整店实际业绩') + ' ' + cash(shop.actualRevenue) + ' × ' + percent(shop.commissionRate, 0) + ' 计算。'
-                    : '目标尚未完成，当前为零；完成后按全部' + (shop.metricType === 1 ? '复购金额' : '实际业绩') + '提点，不只计算超出部分。' }}
+                    : managerGapText(shop) }}
                 </p>
               </div>
             </div>
@@ -572,6 +572,12 @@
             <div v-show="open('settlement')" class="settlement-body">
               <div class="kv"><span>基础服务费</span><b>{{ cash(settlement.baseReward) }}</b></div>
               <div v-if="manager.manager" class="kv"><span>店长奖励</span><b>{{ cash(settlement.managerReward) }}</b></div>
+              <div v-if="manager.manager" class="manager-progress">
+                <div v-for="shop in manager.shops" :key="shop.shopId" class="kv">
+                  <span>{{ (shop.shopName || ('门店 ' + shop.shopId)) + ' · ' + (shop.metricType === 1 ? '复购' : '实收') }}</span>
+                  <b>{{ managerGapSummary(shop) }}</b>
+                </div>
+              </div>
               <div class="kv"><span>培训达标奖励</span><b>{{ cash(settlement.trainingReward) }}</b></div>
               <div class="kv"><span>复购接单奖励</span><b>{{ cash(settlement.repurchaseReward) }}</b></div>
               <div v-if="numberValue(settlement.adjustment) !== 0" class="kv"><span>其他调整</span><b>{{ cash(settlement.adjustment) }}</b></div>
@@ -961,6 +967,35 @@ export default {
         return '0%'
       }
       return this.progressWidth(numberValue(shop.actualRevenue) / target * 100)
+    },
+    managerGap(shop) {
+      return Math.max(numberValue(shop.targetRevenue) - numberValue(shop.actualRevenue), 0)
+    },
+    managerAchievement(shop) {
+      const target = numberValue(shop.targetRevenue)
+      if (target <= 0) {
+        return 0
+      }
+      return numberValue(shop.actualRevenue) / target * 100
+    },
+    managerGapSummary(shop) {
+      if (shop.achieved) {
+        return '已达成'
+      }
+      if (numberValue(shop.targetRevenue) <= 0) {
+        return '目标未设置'
+      }
+      return '还差 ¥' + money(this.managerGap(shop)) + '（当前达成 ' + percent(this.managerAchievement(shop)) + '）'
+    },
+    managerGapText(shop) {
+      if (shop.achieved) {
+        return ''
+      }
+      if (numberValue(shop.targetRevenue) <= 0) {
+        return '门店目标未设置，当前奖励为零；设置目标后按全部金额提点，不只计算超出部分。'
+      }
+      return '目标尚未完成，当前奖励为零；' + this.managerGapSummary(shop)
+        + '，完成后按全部' + (shop.metricType === 1 ? '复购' : '实收') + '金额提点，不只计算超出部分。'
     },
     trainingLabel(project) {
       if (!project || !project.passedAt) {
