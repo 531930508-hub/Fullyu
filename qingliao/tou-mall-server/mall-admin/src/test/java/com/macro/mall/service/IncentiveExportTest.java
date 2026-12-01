@@ -85,6 +85,14 @@ class IncentiveExportTest {
             }
             return result;
         });
+        when(people.listByIds(anyCollection())).thenAnswer(inv -> {
+            Collection<?> ids = inv.getArgument(0);
+            List<Massagist> result = new ArrayList<>();
+            for (Massagist person : persons) {
+                if (ids.contains(person.getId())) result.add(person);
+            }
+            return result;
+        });
     }
 
     String export(Integer status) throws Throwable {
@@ -331,6 +339,23 @@ class IncentiveExportTest {
         assertTrue(revenueRow.getAchieved());
         assertEquals(0, new java.math.BigDecimal("550").compareTo(revenueRow.getAmount()));
         assertEquals(0, new java.math.BigDecimal("550").compareTo(revenueRow.getPotentialAmount()));
+    }
+
+    @Test void targetProgressShowsManagerNameEvenWhenManagerIsSuspended() {
+        ShopIncentiveTargetMapper targets = mock(ShopIncentiveTargetMapper.class);
+        ShopIncentiveTarget repeat = target(ShopIncentiveTarget.METRIC_REPEAT, "70000", "2");
+        repeat.setManagerMassagistId(2L);
+        when(targets.selectList(any())).thenReturn(Collections.singletonList(repeat));
+        ReflectionTestUtils.setField(service, "targetMapper", targets);
+        Massagist manager = persons.get(1);
+        manager.setName("合成店长乙");
+        manager.setStatus(2);
+
+        IncentiveDashboard dashboard = service.dashboard("2026-11", null, 1, 1, 20);
+
+        ShopTargetProgress progress = dashboard.getShopTargets().get(0);
+        assertEquals(Long.valueOf(2), progress.getManagerMassagistId());
+        assertEquals("合成店长乙", progress.getManagerName());
     }
 
     private ShopIncentiveTarget target(Integer metricType, String targetRevenue, String rate) {
