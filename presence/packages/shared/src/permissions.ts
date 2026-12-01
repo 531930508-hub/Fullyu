@@ -173,6 +173,8 @@ export const PERMISSIONS: PermissionDef[] = [
   { code: 'dict:delete', name: '值集删除', module: 'system', level: 'ACTION', group: '值集' },
   { code: 'banner:view', name: '首页Banner查看', module: 'system', level: 'MENU', group: 'Banner' },
   { code: 'banner:manage', name: '首页Banner管理', module: 'system', level: 'ACTION', group: 'Banner' },
+  { code: 'screen:content:view', name: '屏幕播放查看', module: 'system', level: 'MENU', group: '屏幕播放' },
+  { code: 'screen:content:manage', name: '屏幕播放管理', module: 'system', level: 'ACTION', group: '屏幕播放' },
 
   // ===== 社群（国内版 Skool） =====
   { code: 'community:view', name: '社群管理查看', module: 'community', level: 'MENU', group: '社群管理' },

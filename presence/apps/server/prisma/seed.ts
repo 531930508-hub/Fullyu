@@ -1,5 +1,6 @@
 import { PrismaClient, OrgType, DataScope, PermLevel } from '@prisma/client'
 import * as bcrypt from 'bcrypt'
+import * as crypto from 'crypto'
 import { PERMISSIONS, BUILTIN_ROLES } from '@fullyu/shared'
 import { seedBiz } from './seed-biz'
 import { seedFinanceGroup } from './seed-finance-group'
@@ -168,6 +169,22 @@ const TRAINER_LEVELS: { level: number; name: string; hourlyRate: number }[] = [
   { level: 4, name: 'LV4 资深导师', hourlyRate: 600 },
   { level: 5, name: 'LV5 首席导师', hourlyRate: 800 },
 ]
+
+/** 门店大屏：固定两块屏，仅首次创建；不覆盖后台已改的配置 */
+async function seedScreens(prisma: PrismaClient) {
+  const rows = [
+    { id: 'SCREEN-LCD', name: 'LCD 课程屏', mode: 'COURSE_BOARD', width: 2160, height: 3840, sortOrder: 1 },
+    { id: 'SCREEN-LED', name: 'LED 媒体屏', mode: 'MEDIA', width: 3840, height: 1120, sortOrder: 2 },
+  ]
+  for (const row of rows) {
+    await prisma.screen.upsert({
+      where: { id: row.id },
+      update: {},
+      create: { ...row, playToken: crypto.randomBytes(16).toString('hex') },
+    })
+  }
+  console.log('✅ 门店大屏: SCREEN-LCD / SCREEN-LED')
+}
 
 async function main() {
   console.log('🌱 开始初始化种子数据...')
@@ -434,6 +451,7 @@ async function main() {
   console.log('✅ 示例导师')
 
   // 8. 进销存 / 财务 / 审批流基础数据
+  await seedScreens(prisma)
   await seedBiz(prisma)
 
   // 9. 社群（国内版 Skool）演示数据：幂等，重跑不重复
