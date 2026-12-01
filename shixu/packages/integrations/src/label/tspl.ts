@@ -81,11 +81,13 @@ export const CUP_LABEL_LAYOUT = {
   eyebrow: { x: 20, y: 64, size: 24 },
   hero: { x: 20, y: 94 },
   /**
- * 顾客称呼：预算 3 个「字格」——一个汉字算 1 格、一个 ASCII 算半格。
- * 所以中文留 3 个字，英文能留 6 个字母（Alexander → Alexan…），
- * 中英混排（Lily茶）按实际格数算，不会出现「英文名字被砍一半」。
+ * 顾客称呼：预算 4 个「字格」——一个汉字算 1 格、一个 ASCII 算半格。
+ * 所以中文留 4 个字，英文能留 8 个字母（Alexander → Alexande…），
+ * 中英混排（会员1234）按实际格数算，不会出现「英文名字被砍一半」。
+ * maxDots 比「4 字格 + …」的理论最宽 138 点收 6 点：截断时左缘 ≥168，
+ * 与取餐号右缘 160 之间至少留 1mm（8 点），不贴字。
  */
-  customer: { y: 113, size: 24, maxUnits: 3, maxDots: 140 },
+  customer: { y: 113, size: 24, maxUnits: 4, maxDots: 132 },
   rule2Y: 176,
   /** 系列：中文系列字 3mm + 英文系列名 2mm，英文右移 12 dots，基线抬 4 dots。 */
   series: { x: 20, y: 186, size: 24, enGap: 12, enDy: 4 },
@@ -355,7 +357,7 @@ export function buildCupLabelTspl(label: CupLabelPayload, style: TsplLabelStyle 
   // 眉题只留中文：2mm 的英文眉题会把 3mm 的取餐号挤得没有呼吸，英文交给系列行
   cmds.push(...line(l.eyebrow.x, l.eyebrow.y, '取餐号', cn));
 
-  // ③ 取餐号（主角）+ 顾客称呼（右，3 个字格：汉字 3 个 / 英文 6 个）
+  // ③ 取餐号（主角）+ 顾客称呼（右，4 个字格：汉字 4 个 / 英文 8 个）
   cmds.push(...line(l.hero.x, l.hero.y, pickupCodeOf(label), hero));
   const name = truncateUnits(tsplText(label.customerName) || '茶客', l.customer.maxUnits);
   // 字格换个算法，宽度再兜一道：万一以后放宽预算，也不会压到取餐号

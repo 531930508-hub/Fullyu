@@ -200,7 +200,7 @@ export function fitMm(text: string, maxMm: number): string {
  * 一张杯贴的完整标签 XML（PAGE + 单个 LABEL）。
  *
  * 顺序与 TSPL 版一致：品牌 → 取餐号 → 系列/品名 → 规格与时间 → 二维码 → 门店/电话。
- * 单号不上杯贴；称呼最多 3 个字格，绝不印手机号。
+ * 单号不上杯贴；称呼最多 4 个字格，绝不印手机号。
  */
 export function buildXpyunCupLabel(
   label: CupLabelPayload,
@@ -228,9 +228,10 @@ export function buildXpyunCupLabel(
   const when = formatLabelTime(label.orderedAt || label.printedAt, style.timeZone);
   if (when) parts.push(...textTag(l.rightX, l.eyebrowY, when, { f: FONT_SMALL, a: 'right' }));
 
-  // ③ 取餐号（主角）+ 称呼（右，3 个字格）
+  // ③ 取餐号（主角）+ 称呼（右，4 个字格：中文 4 字 / 英文 8 字母）
   parts.push(...textTag(l.marginX, l.heroY, pickupCodeOf(label), { f: FONT_HERO }));
-  const customer = fitMm(truncateUnits(String(label.customerName ?? '').trim() || '茶客', 3), 15);
+  // 4 字格 + 省略号最宽 15mm；取餐号右缘 19mm、称呼左缘 ≥22mm，仍有 ≥3mm 间距
+  const customer = fitMm(truncateUnits(String(label.customerName ?? '').trim() || '茶客', 4), 15);
   parts.push(...textTag(l.rightX, l.customerY, customer, { f: FONT_CN, a: 'right' }));
 
   // ④ 系列：中文系列字 3mm，英文系列名 2mm 跟在后面

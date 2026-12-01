@@ -227,31 +227,48 @@ describe('TSPL 杯贴渲染（XP-420B）', () => {
     expect(seq[seq.length - 1].x + 12).toBe(CUP_LABEL_LAYOUT.right);
   });
 
-  it('昵称按字格截：中文 3 个字、英文 6 个字母，右边都收在 300', () => {
-    // 3 个字以内原样印，不动
+  it('昵称按字格截：中文 4 个字、英文 8 个字母，右边都收在 300', () => {
+    const heroRight = CUP_LABEL_LAYOUT.hero.x + 4 * 32 + 3 * CUP_LABEL_TRACK.hero;
+
+    // 4 个字格以内原样印，不动
     expect(rowText(raw({ customerName: '王小明' }), CUP_LABEL_LAYOUT.customer.y)).toBe('王小明');
-    // 中文超长：3 个字 + …
-    expect(truncateUnits('爱喝奶茶的小仙女', 3)).toBe('爱喝奶…');
+    expect(rowText(raw({ customerName: '欧阳娜娜' }), CUP_LABEL_LAYOUT.customer.y)).toBe('欧阳娜娜');
+    // 「会员1234」= 2 个汉字 + 4 个 ASCII = 4 字格：完整显示、不补省略号
+    const member = raw({ customerName: '会员1234' });
+    expect(rowText(member, CUP_LABEL_LAYOUT.customer.y)).toBe('会员1234');
+    expect(member).not.toContain('…');
+    // 2×24 + 4×12 + 5 个字距 = 111，300 - 111 = 189，距取餐号右缘 29 点
+    expect(row(member, CUP_LABEL_LAYOUT.customer.y)[0].x).toBe(189);
+    expect(189 - heroRight).toBeGreaterThanOrEqual(24);
+
+    // 中文超长：4 个字 + …
+    expect(truncateUnits('爱喝奶茶的小仙女', 4)).toBe('爱喝奶茶…');
     const cn = row(raw({ customerName: '爱喝奶茶的小仙女' }), CUP_LABEL_LAYOUT.customer.y);
-    expect(cn.map((glyph) => glyph.text).join('')).toBe('爱喝奶…');
-    // 4 个字格 × 24 + 3 个字距 = 105，300 - 105 = 195
-    expect(cn[0].x).toBe(195);
+    expect(cn.map((glyph) => glyph.text).join('')).toBe('爱喝奶茶…');
+    // 5 个字格 × 24 + 4 个字距 = 132，300 - 132 = 168；与取餐号之间仍有 8 点（1mm）
+    expect(cn[0].x).toBe(168);
+    expect(cn[0].x - heroRight).toBeGreaterThanOrEqual(8);
     expect(cn[cn.length - 1].x + 24).toBe(CUP_LABEL_LAYOUT.right);
 
-    // 英文按半格算，同样 3 个字格能放 6 个字母
-    expect(truncateUnits('Alexander', 3)).toBe('Alexan…');
+    // 英文按半格算，同样 4 个字格能放 8 个字母；9 个字母截到 8+… 后按 132 点预算再收一档
+    expect(truncateUnits('Alexander', 4)).toBe('Alexande…');
     const en = row(raw({ customerName: 'Alexander' }), CUP_LABEL_LAYOUT.customer.y);
-    expect(en.map((glyph) => glyph.text).join('')).toBe('Alexan…');
+    expect(en.map((glyph) => glyph.text).join('')).toBe('Alexand…');
     expect(en[en.length - 1].x + 24).toBe(CUP_LABEL_LAYOUT.right);
-    // 6 个字母 + 省略号，宽度落在版心内，也不压取餐号（A001 右缘 160）
-    const width = trackedWidth('Alexan…', 24, 12, 3);
+    // 7 个字母 + 省略号，宽度落在版心内，也不压取餐号（A001 右缘 160）
+    const width = trackedWidth('Alexand…', 24, 12, 3);
     expect(width).toBeLessThanOrEqual(CUP_LABEL_LAYOUT.customer.maxDots);
-    const heroRight = CUP_LABEL_LAYOUT.hero.x + 4 * 32 + 3 * CUP_LABEL_TRACK.hero;
     expect(CUP_LABEL_LAYOUT.right - width).toBeGreaterThan(heroRight);
 
-    // 中英混排按实际格数：Lily 两个格 + 茶 一个格 = 3，刚好不截
-    expect(truncateUnits('Lily茶', 3)).toBe('Lily茶');
-    expect(truncateUnits('Lily茶树', 3)).toBe('Lily茶…');
+    // 超长混排截断后同样保底 1mm：会员12345 → 会员123…（不再顶到 160）
+    const long = raw({ customerName: '会员12345' });
+    expect(rowText(long, CUP_LABEL_LAYOUT.customer.y)).toBe('会员123…');
+    expect(row(long, CUP_LABEL_LAYOUT.customer.y)[0].x - heroRight).toBeGreaterThanOrEqual(8);
+
+    // 中英混排按实际格数：Lily 两个格 + 茶树 两个格 = 4，刚好不截
+    expect(truncateUnits('Lily茶', 4)).toBe('Lily茶');
+    expect(truncateUnits('Lily茶树', 4)).toBe('Lily茶树');
+    expect(truncateUnits('Lily茶树王', 4)).toBe('Lily茶树…');
   });
 
   it('省略号按全角算：右对齐不会因为标点比预期窄而出界', () => {
