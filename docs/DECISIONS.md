@@ -278,3 +278,9 @@
 **2026-12-01 决定：时叙杯贴顾客称呼从 3 字格放宽到 4 字格（中文 4 字 / 英文 8 字母），超长仍截断补「…」。**
 
 口径：TSPL 通道 `customer.maxUnits=4`、`maxDots=140→132`（截断时与取餐号右缘 160 保底 1mm/8 点）；条码云通道 `truncateUnits(...,4)`、`fitMm(15)` 不变（4 字格 + 省略号最宽正好 15mm，右对齐后左缘 22mm，距取餐号右缘 19mm 仍有余量）。原因：「会员1234」这类 2 汉字 + 4 数字的昵称此前被截成「会员12…」；不加行、不改其它坐标。已发测试与生产（commit `80a4d63`，tag `test-shixu-20261201-1605` / `prod-shixu-20261201-1607`），真机杯贴待门店出单复核。
+
+---
+
+**2026-12-01 决定：在场「屏幕播放」合并 main（39d0e06）并上生产 presence.fullyu.cn；首推 CI 在缺表校验处中止，按用户授权手工执行 additive SQL 并在服务器补跑 tsc + pm2 重启收尾。**
+
+口径：功能=LED 3840×1120 纯媒体轮播 + LCD 2160×3840 课程看板四场景（进行中/即将开始/刚结束/日常媒体+课表插播），播放端免登录 playToken 链接；LCD 绑定场地后场景态只显示该教室课程，日常态显示全部场地。生产库已执行 `additive-screen-player.sql`（3 表 + 2 权限点 + 两块屏，幂等）；SUPER_ADMIN 已授 view/manage；SCREEN-LCD 已绑「在场（云阶店）」。探针：health 200、`/screen/screens` 401、带 `?k=` 的 board/playlist 200。教训：presence 推 main 即自动部署生产（ENABLE_DEPLOY=true），deploy 脚本先换前端 dist、删后端 dist，再跑缺表校验——**加表类改动必须先在生产库执行 additive SQL 再推 main**。回滚：`/tmp/server-dist.bak-20261201-183052.tar.gz` 恢复后端 dist、`/tmp/fullyu-dist-{admin,h5}.bak-20261201-183049.tar.gz` 恢复前端、DB DROP 3 表 + 删 2 权限行。未做：测试环境 8.133 未同步（CI 只发生产）、OSS CORS 未验证、双屏真机验收。
