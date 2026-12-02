@@ -80,6 +80,10 @@
         <el-button v-if="type==1" type="primary" icon="el-icon-s-ticket" @click="handleShowGiftCustomerCoupon"
                    style="margin-left: 20px">送券申请
         </el-button>
+        <!-- 名单含客户手机号且免审批直发券，仅超级管理员可见入口 -->
+        <el-button v-if="type==1 && isAdmin" type="primary" icon="el-icon-date"
+                   @click="handleShowMonthlyGiftCoupon" style="margin-left: 20px">月度赠券
+        </el-button>
         <el-button v-if="type==1" type="primary" icon="el-icon-plus" @click="handleShowAddCustomerCoupon"
                    style="margin-left: 20px">添加订单
         </el-button>
@@ -319,6 +323,7 @@
     <refund-form ref="refRefundForm" @submit-success="fetchData"></refund-form>
     <order-detail ref="refDetail"></order-detail>
     <gift-customer-coupon-form ref="refGiftCustomerCouponForm"></gift-customer-coupon-form>
+    <monthly-gift-coupon-form ref="refMonthlyGiftCouponForm"></monthly-gift-coupon-form>
     <add-customer-coupon-form ref="refAddCustomerCouponForm" @submit-success="searchData"></add-customer-coupon-form>
     <appointment-drawer ref="refAppointmentForm" @submit-success="searchData"></appointment-drawer>
     <upd-order-form ref="refOrderForm" @submit-success="fetchData"></upd-order-form>
@@ -335,6 +340,7 @@ import RefundForm from "@/views/order/RefundForm";
 import OrderDetail from "@/views/order/OrderDetail";
 import ShopSelector from "@/views/shop/shopList/ShopSelector";
 import GiftCustomerCouponForm from "@/views/order/GiftCustomerCouponForm";
+import MonthlyGiftCouponForm from "@/views/order/MonthlyGiftCouponForm";
 import AddCustomerCouponForm from "@/views/order/AddCustomerCouponForm";
 import AppointmentDrawer from "../home/AppointmentDrawer";
 import UpdOrderForm from "@/views/home/UpdOrderForm";
@@ -349,7 +355,7 @@ export default {
     CancelOrderDialog,
     CommentForm,
     ConfirmPayDialog,
-    UpdOrderForm, AppointmentDrawer, GiftCustomerCouponForm, ShopSelector, OrderDetail, RefundForm,AddCustomerCouponForm
+    UpdOrderForm, AppointmentDrawer, GiftCustomerCouponForm, MonthlyGiftCouponForm, ShopSelector, OrderDetail, RefundForm,AddCustomerCouponForm
   },
   props: {
     type: {
@@ -402,6 +408,9 @@ export default {
     },
     handleShowGiftCustomerCoupon() {
       this.$refs.refGiftCustomerCouponForm.open()
+    },
+    handleShowMonthlyGiftCoupon() {
+      this.$refs.refMonthlyGiftCouponForm.open()
     },
     handleShowAddCustomerCoupon(){
       this.$refs.refAddCustomerCouponForm.open()
