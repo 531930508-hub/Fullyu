@@ -34,15 +34,13 @@ service.interceptors.response.use(
     const res = response.data
     const headers = response.headers
     const contentType = headers['content-type']
-    if (contentType && contentType != 'application/json') {
+    if (contentType && !/^application\/json\b/i.test(contentType)) {
       return response
     }
     if (res.code !== 200) {
-      Message({
-        message: res.message,
-        type: 'error',
-        duration: 3 * 1000
-      })
+      if (!response.config.localError) {
+        Message({message: res.message, type: 'error', duration: 3 * 1000})
+      }
       resyncShopScope(res.message)
 
       // 401:未登录;
@@ -58,6 +56,12 @@ service.interceptors.response.use(
         })
       }
       Bus.$emit('hideFullLoading')
+      if (response.config.localError) {
+        const error = new Error(res.message || '服务器拒绝本次修改')
+        error.code = res.code
+        error.serverRejected = true
+        return Promise.reject(error)
+      }
       return Promise.reject('error')
     } else {
       return response.data
@@ -65,11 +69,10 @@ service.interceptors.response.use(
   },
   error => {
     console.log('err' + error)// for debug
-    Message({
-      message: error.message,
-      type: 'error',
-      duration: 3 * 1000
-    })
+    if (!error.config || !error.config.localError) {
+      Message({message: error.message, type: 'error', duration: 3 * 1000})
+    }
+    if (error.response && [401, 403].includes(error.response.status)) error.serverRejected = true
     Bus.$emit('hideFullLoading')
     return Promise.reject(error)
   }

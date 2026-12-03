@@ -15,7 +15,7 @@ try {
   const reset = async () => {
     await page.goto('http://127.0.0.1:9011/board');
     await ready();
-    await page.locator('.el-loading-mask').waitFor({state: 'hidden'});
+    await page.locator('.el-loading-mask').first().waitFor({state: 'hidden'});
     await page.evaluate(() => { const p = (window as any).fixture.page(); p.$refs.refScrollContainer.scrollTop = 0; });
   };
   const startDrag = async () => {
@@ -67,8 +67,10 @@ try {
 
   await reset();await page.evaluate(() => (window as any).fixture.rejectSave = true);
   await startDrag();await drop(7, 0);
-  await page.getByRole('button', {name: '确认', exact: true}).click();await settle();
-  check('技能拒绝原因可见且恢复原排期', await page.locator('.el-message').filter({hasText:'未认证'}).isVisible() && await page.evaluate(() => (window as any).fixture.page().dataList[0].orderDetailList[0].id===101));
+  await page.getByRole('button', {name: '确认', exact: true}).click();
+  await page.getByRole('dialog', {name: '调整未完成'}).waitFor();
+  check('座位拒绝原因可见且立即恢复原排期', (await page.getByRole('dialog', {name: '调整未完成'}).innerText()).includes('湿1') && await page.evaluate(() => (window as any).fixture.page().dataList[0].orderDetailList[0].id===101));
+  await page.getByRole('button', {name: '确定', exact: true}).click();await settle();
 
   await reset();await startDrag();await page.mouse.move(1000, 140, {steps:6});await page.mouse.up();await settle();
   check('看板外松手提示不保存', await page.evaluate(() => (window as any).fixture.saves.length===0)&&await page.locator('.el-message').filter({hasText:'列内'}).isVisible());
@@ -87,7 +89,7 @@ try {
   await tablet.route('**/*',(route:any)=>route.request().url().startsWith('http://127.0.0.1:9011/')?route.continue():route.abort());
   await tablet.goto('http://127.0.0.1:9011/board');
   await tablet.waitForFunction(()=>(window as any).fixture&&!(window as any).fixture.page().listLoading&&(window as any).fixture.page().dataList.length===3);
-  await tablet.locator('.el-loading-mask').waitFor({state:'hidden'});
+  await tablet.locator('.el-loading-mask').first().waitFor({state:'hidden'});
   await tablet.evaluate(()=>(window as any).fixture.page().$refs.refScrollContainer.scrollTop=0);
   const card=await tablet.locator('[data-detail-id="101"]').boundingBox();
   const destination=await tablet.locator('.data-item[data-item-id="8"]').boundingBox();

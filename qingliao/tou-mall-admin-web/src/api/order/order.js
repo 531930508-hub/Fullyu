@@ -44,10 +44,12 @@ export default {
       params: {orderId}
     })
   },
-  info(id) {
+  info(id, localError = false) {
     return request({
       url: '/order/info',
       method: 'get',
+      localError,
+      ...(localError ? {timeout: 15000} : {}),
       params: {id}
     })
   },
@@ -69,6 +71,8 @@ export default {
     return request({
       url: '/order/pc/update/order',
       method: 'post',
+      localError: true,
+      timeout: 30000,
       data
     })
   },

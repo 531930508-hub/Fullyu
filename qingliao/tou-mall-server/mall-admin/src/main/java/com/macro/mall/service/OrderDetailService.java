@@ -1970,7 +1970,7 @@ public class OrderDetailService extends BaseService<OrderDetailMapper, OrderDeta
                 }
                 orderDetail.setStartTime(startDateTime);
                 orderDetail.setEndTime(endDateTime);
-                updateById(orderDetail);
+                saveScheduleDetail(orderDetail);
                 return jsonObject;
             }
 
@@ -2001,6 +2001,10 @@ public class OrderDetailService extends BaseService<OrderDetailMapper, OrderDeta
                 }
                 //该疗愈师在这个时段已有排单或正在服务：本次拖动直接不生效，不去改原来那单
                 throwIfOccupied(conflicts, "疗愈师「" + (massagistName != null ? massagistName : massagistId) + "」");
+                if (!projectService.isReceptionOrder(orderDetail.getProjectId())) {
+                    throwIfOccupied(findOverlappingSchedules(shopId, null, orderDetail.getBedId(),
+                            startDateTime, endDateTime, id), bedLabel(orderDetail.getBedId()) + "（需保留）");
+                }
                 if (!massagistId.equals(oldMassagistId)) {
                     recoverSortId(Collections.singletonList(orderDetail), RoundScheduleState.UPDATE);
                     if (!ObjectUtils.isEmpty(orderDetail.getSpecifyType())) {
@@ -2008,21 +2012,12 @@ public class OrderDetailService extends BaseService<OrderDetailMapper, OrderDeta
                     }
                 }
 
-                //本单原来的床位在新时段被占用时，换一张同类型空床位（只动本单），接待任务除外
-                if (!projectService.isReceptionOrder(orderDetail.getProjectId())
-                        && !CollectionUtils.isEmpty(findOverlappingSchedules(shopId, null, orderDetail.getBedId(),
-                        startDateTime, endDateTime, id))) {
-                    Long availableBedId = findAvailableBedId(startDateTime, orderDetail.getProjectId(), orderDetail.getDuration(), shopId);
-                    if (availableBedId != null) {
-                        orderDetail.setBedId(availableBedId);
-                    }
-                }
                 orderDetail.setMassagistId(massagistId);
             }
             orderDetail.setStartTime(startDateTime);
             orderDetail.setEndTime(endDateTime);
 
-            updateById(orderDetail);
+            saveScheduleDetail(orderDetail);
             extendShifts(Collections.singletonList(orderDetail));
             if (massagistId != null && !massagistId.equals(oldMassagistId)) {
                 updateMassagistSort(Collections.singletonList(orderDetail), DateUtil.toYYYYMMDD(startDateTime), orderDetail.getShopId());
@@ -2128,9 +2123,15 @@ public class OrderDetailService extends BaseService<OrderDetailMapper, OrderDeta
             applyBedSwitch(source, targetBedId, sourceProject);
             applyBedSwitch(target, sourceBedId, targetProject);
         } else {
-            //两人各自原来的床位回到对方时段后可能被第三方占着：能换同类型空床就换，换不了就不硬来
-            relocateBedForSwap(source, targetStart, sourceNewEnd, shopId, swapIds);
-            relocateBedForSwap(target, sourceStart, targetNewEnd, shopId, swapIds);
+            assertRetainedBedAvailable(source, targetStart, sourceNewEnd, shopId, swapIds);
+            assertRetainedBedAvailable(target, sourceStart, targetNewEnd, shopId, swapIds);
+            boolean sameBed = source.getBedId() != null && source.getBedId() != 0L
+                    && Objects.equals(source.getBedId(), target.getBedId());
+            boolean sameMassagist = sourceMassagistId != null && Objects.equals(sourceMassagistId, targetMassagistId);
+            if ((sameBed || sameMassagist)
+                    && BookingAvailability.overlaps(targetStart, sourceNewEnd, sourceStart, targetNewEnd, 0)) {
+                throw new BusinessException("互换后保留的座位或疗愈师时段重叠，本次未调整");
+            }
             massagistChanged = switchMassagistForSwap(source, target, targetMassagistId, sourceMassagistId);
         }
 
@@ -2138,8 +2139,8 @@ public class OrderDetailService extends BaseService<OrderDetailMapper, OrderDeta
         source.setEndTime(sourceNewEnd);
         target.setStartTime(sourceStart);
         target.setEndTime(targetNewEnd);
-        updateById(source);
-        updateById(target);
+        saveScheduleDetail(source);
+        saveScheduleDetail(target);
         extendShifts(Arrays.asList(source, target));
         if (!massagistChanged.isEmpty()) {
             //两人只是把对方手上的单接过去，人还在岗，轮次位置不动：advanceQueue=false
@@ -2235,22 +2236,18 @@ public class OrderDetailService extends BaseService<OrderDetailMapper, OrderDeta
         return changed;
     }
 
-    /** 互换后明细的床位在新时段被别的单占着：换一张同类型空床，一张都腾不出来就直接失败（宁可不让换，也不叠单） */
-    private void relocateBedForSwap(OrderDetail detail, LocalDateTime start, LocalDateTime end,
-                                    Long shopId, List<Long> excludeIds) {
-        if (projectService.isReceptionOrder(detail.getProjectId())) {
-            return;
+    private void assertRetainedBedAvailable(OrderDetail detail, LocalDateTime start, LocalDateTime end,
+                                            Long shopId, List<Long> excludeIds) {
+        if (!projectService.isReceptionOrder(detail.getProjectId())) {
+            throwIfSwapBlocked(findOverlappingSchedules(shopId, null, detail.getBedId(), start, end, excludeIds),
+                    bedLabel(detail.getBedId()) + "（需保留）");
         }
-        if (CollectionUtils.isEmpty(findOverlappingSchedules(shopId, null, detail.getBedId(), start, end, excludeIds))) {
-            return;
+    }
+
+    private void saveScheduleDetail(OrderDetail detail) {
+        if (!updateById(detail)) {
+            throw new BusinessException("订单排期保存失败，本次未调整，请刷新后重试");
         }
-        Long availableBedId = findAvailableBedId(start, detail.getProjectId(), detail.getDuration(), shopId,
-                detail.getCustomerId(), excludeIds);
-        if (availableBedId == null) {
-            throw new BusinessException("对方那单在 " + start.toLocalTime() + "~" + end.toLocalTime()
-                    + " 没有可用床位，无法互换，请先调整原来那单或换个时段");
-        }
-        detail.setBedId(availableBedId);
     }
 
     /** 互换时目标资源被第三方挡住的提示：说清是谁挡着，便于运营先调整那一单 */
@@ -2378,7 +2375,15 @@ public class OrderDetailService extends BaseService<OrderDetailMapper, OrderDeta
             orderDetail.setShopId(targetShopId);
             orderDetail.setStartTime(startDateTime);
             orderDetail.setEndTime(endDateTime);
-            updateById(orderDetail);
+            if (massagistChanged && massagistId == null) {
+                UpdateWrapper<OrderDetail> clearTherapist = new UpdateWrapper<>();
+                clearTherapist.eq("id", orderDetail.getId()).set("massagist_id", null);
+                if (!update(orderDetail, clearTherapist)) {
+                    throw new BusinessException("订单排期保存失败，本次未调整，请刷新后重试");
+                }
+            } else {
+                saveScheduleDetail(orderDetail);
+            }
             extendShifts(Collections.singletonList(orderDetail));
             if (orderDetail.getMassagistId() != null && (massagistChanged || timeChanged || shopChanged)) {
                 updateMassagistSort(Collections.singletonList(orderDetail), date, targetShopId);

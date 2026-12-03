@@ -1,6 +1,6 @@
 <template>
   <div class="app-container" :style="{height:winHeight+'px'}">
-    <div class="flex justify-between flex-wrap align-center" ref="refSearch"
+    <div class="flex justify-between flex-wrap align-center" ref="refSearch" :inert="isDragging || pendingMove"
          style="margin-bottom: 24px;background-color: #FFFFFF;padding: 12px 24px;">
       <div class="flex align-center">
         <hamburger class="m-r-10" :toggleClick="toggleSideBar" :isActive="sidebar.opened"></hamburger>
@@ -55,6 +55,11 @@
           </el-dropdown>
         </div>
       </div>
+    </div>
+    <div v-if="moveNotice" role="status" aria-live="polite">
+      <el-alert :title="moveNotice.message" :type="moveNotice.type" :closable="false" show-icon/>
+      <el-button v-if="unresolvedMove && moveNotice.type === 'warning'" :loading="checkingMove"
+                 @click="verifyMoveResult">核实结果（不重复提交）</el-button>
     </div>
     <div class="content" v-loading="listLoading">
       <reception-div v-show="showPrevAndNextDateBtn && !isMassagist" :reception-data="receptionData"></reception-div>
@@ -294,6 +299,9 @@ export default {
       timer: null,
       isDragging: false,
       pendingMove: false,
+      checkingMove: false,
+      unresolvedMove: null,
+      moveNotice: null,
       dragContext: null,
       dragEndedAt: 0,
       boardRequestId: 0,
@@ -773,6 +781,7 @@ export default {
       });
     },
     async showAppointment(item, time) {
+      if (this.isDragging || this.pendingMove) return
       if(this.timeGreyNew(time)){
         return
       }
@@ -817,7 +826,8 @@ export default {
       const id = evt.item.dataset.detailId
       const detail = this.dataList.reduce((list, item) => list.concat(item.orderDetailList || []), [])
         .find(item => String(item.id) === id)
-      this.dragContext = detail ? {detail: {...detail}, query: {...this.searchForm}} : null
+      this.dragContext = detail ? {detail: {...detail}, query: {...this.searchForm},
+        snapshot: JSON.parse(JSON.stringify(this.dataList))} : null
       const event = evt.originalEvent
       if (event) {
         const point = event.touches && event.touches[0] ? event.touches[0] : event
@@ -834,6 +844,9 @@ export default {
       this.isDragging = false
       this.pendingMove = true
       this.dragEndedAt = Date.now()
+      this.moveNotice = null
+      if (context) this.dataList = JSON.parse(JSON.stringify(context.snapshot))
+      let submitted = false
       try {
         if (!context || !this.$refs.refMainWrapper) return
         const sourceItem = context.detail
@@ -894,6 +907,17 @@ export default {
           swapTarget ? '确认互换排期' : '确认调整', {
             confirmButtonText: '确认', cancelButtonText: '取消', type: 'warning', closeOnClickModal: false
           })
+        if (JSON.stringify(query) !== JSON.stringify(this.searchForm)) {
+          throw new Error('看板日期或视图已变化，本次未调整，请重试')
+        }
+        const expected = [this.expectedMove(sourceItem, target, swapTarget ? swapTarget.startTime : newStart, projects)]
+        if (swapTarget) {
+          const originalResource = this.dataList.find(item => item.id == oldId)
+          expected.push(this.expectedMove(swapTarget, originalResource, sourceItem.startTime, projects))
+        }
+        this.unresolvedMove = {expected, acknowledged: false, query, snapshot: context.snapshot}
+        this.moveNotice = {type: 'info', message: '正在保存，请勿重复操作…'}
+        submitted = true
         await orderDetailApi.updateOrderDetail({
           id: sourceItem.id,
           bedId: query.type === 1 ? newId : null,
@@ -901,19 +925,80 @@ export default {
           startTime: newStart,
           swapWithId: swapTarget ? swapTarget.id : null
         })
-        this.$message.success(swapTarget ? '互换成功' : '调整成功')
+        this.unresolvedMove.acknowledged = true
+        await this.verifyMoveResult()
       } catch (error) {
-        if (error !== 'cancel' && error !== 'close' && error !== 'error') {
-          this.$message.error(error.message || '调整失败，请刷新后重试')
+        if (error !== 'cancel' && error !== 'close') {
+          if (submitted && !error.serverRejected) {
+            await this.verifyMoveResult()
+          } else {
+            this.unresolvedMove = null
+            this.moveNotice = {type: 'error', message: (error.message || '服务器拒绝本次修改') + '；本次未调整，已恢复拖拽前的位置。'}
+            await this.$alert(this.moveNotice.message, '调整未完成', {type: 'error', closeOnClickModal: false}).catch(() => {})
+          }
         }
       } finally {
-        this.pendingMove = false
+        this.pendingMove = !!this.unresolvedMove
         this.dragContext = null
         this.dragEndedAt = Date.now()
-        await this.updateData()
+        if (!this.pendingMove) {
+          await this.updateData().catch(() => {
+            if (!this.moveNotice) this.moveNotice = {type: 'warning', message: '看板刷新失败，当前保留上次数据，请恢复网络后刷新。'}
+          })
+        }
       }
     },
-    // 落点时段已被别的单占用时，找出那条单：同一条时段只可能压着一单，压着多单就交回后端按撞单处理
+    expectedMove(detail, resource, startTime, projects) {
+      const expected = {...detail, startTime}
+      expected.endTime = dayjs(startTime).add(detail.duration || 0, 'minute').format('YYYY-MM-DD HH:mm:ss')
+      if (this.searchForm.type === 1) {
+        expected.bedId = resource.id
+        const oldBed = this.dataList.find(item => item.id == detail.bedId)
+        if (Number(detail.state) < 2 && oldBed && oldBed.type !== resource.type) {
+          expected.projectId = projects.find(item => Number(item.type) === Number(resource.type)
+            && Number(item.category) === 1 && Number(item.id) !== 4).id
+        }
+      } else {
+        expected.massagistId = resource.id
+      }
+      return expected
+    },
+    async verifyMoveResult() {
+      if (!this.unresolvedMove || this.checkingMove) return
+      this.checkingMove = true
+      const operation = this.unresolvedMove
+      try {
+        const actual = await Promise.all(operation.expected.map(async detail => (await orderDetailApi.info(detail.id, true)).data))
+        const matches = actual.every((detail, index) => {
+          const expected = operation.expected[index]
+          return detail && ['id', 'bedId', 'massagistId', 'projectId', 'duration'].every(key =>
+            String(detail[key] == null ? '' : detail[key]) === String(expected[key] == null ? '' : expected[key]))
+            && dayjs(detail.startTime).isSame(dayjs(expected.startTime))
+            && dayjs(detail.endTime).isSame(dayjs(expected.endTime))
+        })
+        if (!matches && !operation.acknowledged) throw new Error('结果尚未确认')
+        if (actual.some(detail => !detail)) throw new Error('排期查询不完整')
+        const ids = operation.expected.map(detail => String(detail.id))
+        const field = operation.query.type === 1 ? 'bedId' : 'massagistId'
+        this.dataList = operation.snapshot.map(column => ({...column,
+          orderDetailList: (column.orderDetailList || []).filter(detail => !ids.includes(String(detail.id)))
+            .concat(actual.filter(detail => String(detail[field]) === String(column.id)))
+        }))
+        this.unresolvedMove = null
+        if (matches) {
+          this.moveNotice = {type: 'success', message: `${actual.length === 2 ? '互换' : '调整'}成功，已核对保存后的疗愈师、座位和时间。`}
+          this.$message.success(this.moveNotice.message)
+        } else {
+          this.moveNotice = {type: 'error', message: '保存结果与确认内容不一致，不能视为本次调整成功。当前已显示服务器实际结果，请核对后再调整。'}
+          await this.$alert(this.moveNotice.message, '保存结果不一致', {type: 'error', closeOnClickModal: false}).catch(() => {})
+        }
+      } catch (error) {
+        this.moveNotice = {type: 'warning', message: '结果待核实：网络中断或尚未查到确认结果；当前仍显示拖拽前的数据，不代表修改失败。请勿重复提交，恢复网络后点击“核实结果”。'}
+      } finally {
+        this.checkingMove = false
+        this.pendingMove = !!this.unresolvedMove
+      }
+    },
     findSwapTarget(targetBed, sourceItem, newTime) {
       if (!targetBed || !Array.isArray(targetBed.orderDetailList)) return null
       // 已完成/已取消的单只做事后挪动，不参与互换
@@ -927,6 +1012,7 @@ export default {
         const detailEnd = detailStart.add(detail.duration || 0, 'minute')
         return start.isBefore(detailEnd) && end.isAfter(detailStart)
       })
+      if (candidates.length > 1) throw new Error('落点同时重叠多张订单，无法确定互换对象，请选择只覆盖一张订单的位置；本次未调整')
       return candidates.length === 1 ? candidates[0] : null
     },
     buildMoveMessage(detail, target, newStart, projects = []) {
@@ -941,7 +1027,7 @@ export default {
         if (matches.length !== 1) throw new Error('目标区域项目配置不明确，本次未调整，请检查项目配置')
         project = matches[0].title
       }
-      const newBed = this.searchForm.type === 1 ? target.name : `${oldBedName}（占用时调整到同区空床）`
+      const newBed = this.searchForm.type === 1 ? target.name : `${oldBedName}（保留）`
       const newTherapist = this.searchForm.type === 1 ? `${therapist}（保留）` : target.name
       return `原：${detail.projectTitle || '原项目'} · ${oldBedName} · ${range(detail.startTime)} · ${therapist}\n` +
         `新：${project} · ${newBed} · ${range(newStart)} · ${newTherapist}`

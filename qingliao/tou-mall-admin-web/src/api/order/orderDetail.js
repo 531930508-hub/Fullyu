@@ -8,10 +8,12 @@ export default {
       params: params
     })
   },
-  info(id) {
+  info(id, localError = false) {
     return request({
       url: '/orderDetail/info',
       method: 'get',
+      localError,
+      ...(localError ? {timeout: 15000} : {}),
       params: {id}
     })
   },
@@ -19,6 +21,8 @@ export default {
     return request({
       url: '/orderDetail/update/order/detail',
       method: 'post',
+      localError: true,
+      timeout: 30000,
       params: movedItem
     })
   },

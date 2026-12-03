@@ -104,6 +104,23 @@ class DragScheduleConflictTest {
     }
 
     @Test
+    void orderEditExplicitlyClearsTherapistInPersistedUpdate() {
+        OrderDetail edited = detail(1L, AppointmentState.WAITING.getValue(), 11L, 5L, 14, 0, 60);
+        when(mapper.update(any(OrderDetail.class), any())).thenReturn(1);
+
+        service.applyOrderEdit(Collections.singletonList(edited), edited.getStartTime(),
+                Collections.singletonList(5L), Collections.emptyList(), 1L);
+
+        ArgumentCaptor<com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper> update =
+                ArgumentCaptor.forClass(com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper.class);
+        verify(mapper).update(eq(edited), update.capture());
+        assertTrue(update.getValue().getSqlSet().contains("massagist_id"));
+        assertTrue(update.getValue().getSqlSegment().contains("id"));
+        assertTrue(update.getValue().getParamNameValuePairs().containsValue(null));
+        assertTrue(update.getValue().getParamNameValuePairs().containsValue(1L));
+    }
+
+    @Test
     void dragOntoOccupiedMassagistFailsAndLeavesExistingOrderUntouched() {
         OrderDetail dragged = detail(1L, AppointmentState.WAITING.getValue(), null, 5L, 14, 0, 60);
         OrderDetail occupied = detail(2L, AppointmentState.WAITING.getValue(), 11L, 6L, 14, 30, 60);
@@ -424,6 +441,72 @@ class DragScheduleConflictTest {
                 () -> service.updateDetail(1L, 5L, null, at(14, 30), 2L));
 
         assertNoScheduleWrites();
+    }
+
+    @Test
+    void therapistMoveRejectsOccupiedOriginalBedBeforeQueueChanges() {
+        OrderDetail source = detail(1L, 0, 11L, 5L, 14, 0, 60);
+        source.setSpecifyType(1);
+        OrderDetail blocker = detail(3L, 0, 13L, 5L, 15, 0, 60);
+        givenOccupiedBy(source, blocker);
+        Bed bed = new Bed();
+        bed.setName("湿1");
+        when(bedService.getById(5L)).thenReturn(bed);
+
+        BusinessException error = assertThrows(BusinessException.class,
+                () -> service.updateDetail(1L, null, 12L, at(15, 0)));
+
+        assertTrue(error.getMessage().contains("湿1"));
+        assertEquals(5L, source.getBedId());
+        assertEquals(11L, source.getMassagistId());
+        assertEquals(1, source.getSpecifyType());
+        assertNoScheduleWrites();
+    }
+
+    @Test
+    void therapistSwapRejectsEitherOccupiedOriginalBedBeforeQueueChanges() {
+        for (boolean blockSource : Arrays.asList(true, false)) {
+            setup();
+            OrderDetail source = detail(1L, 0, 11L, 5L, 14, 0, 60);
+            OrderDetail target = detail(2L, 0, 12L, 7L, 15, 0, 60);
+            OrderDetail blocker = detail(3L, 0, 13L, blockSource ? 5L : 7L, blockSource ? 15 : 14, 0, 60);
+            givenOccupiedBy(source, target);
+            when(mapper.findOverlapListByShopAndTime(eq(1L), any(), any()))
+                    .thenReturn(Arrays.asList(source, target, blocker));
+            Bed bed = new Bed();
+            bed.setName("保留座位");
+            when(bedService.getById(blocker.getBedId())).thenReturn(bed);
+
+            BusinessException error = assertThrows(BusinessException.class,
+                    () -> service.updateDetail(1L, null, 12L, at(15, 0), 2L));
+
+            assertTrue(error.getMessage().contains("保留座位"));
+            assertEquals(5L, source.getBedId());
+            assertEquals(7L, target.getBedId());
+            assertNoScheduleWrites();
+        }
+    }
+
+    @Test
+    void therapistSwapRejectsMutualOverlapOnRetainedBed() {
+        OrderDetail source = detail(1L, 0, 11L, 5L, 14, 0, 30);
+        OrderDetail target = detail(2L, 0, 12L, 5L, 14, 30, 90);
+        givenOccupiedBy(source, target);
+
+        assertThrows(BusinessException.class,
+                () -> service.updateDetail(1L, null, 12L, at(14, 30), 2L));
+
+        assertNoScheduleWrites();
+    }
+
+    @Test
+    void unsuccessfulDatabaseUpdateCannotReturnSuccess() {
+        OrderDetail source = detail(1L, 2, 11L, 5L, 14, 0, 60);
+        when(mapper.selectById(1L)).thenReturn(source);
+        when(mapper.updateById(any(OrderDetail.class))).thenReturn(0);
+
+        assertThrows(BusinessException.class,
+                () -> service.updateDetail(1L, null, 11L, at(15, 0)));
     }
 
     @Test
