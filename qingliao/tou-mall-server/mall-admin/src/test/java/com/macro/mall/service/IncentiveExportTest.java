@@ -93,6 +93,14 @@ class IncentiveExportTest {
             }
             return result;
         });
+        when(people.listByIdsAcrossShops(anyCollection())).thenAnswer(inv -> {
+            Collection<?> ids = inv.getArgument(0);
+            List<Massagist> result = new ArrayList<>();
+            for (Massagist person : persons) {
+                if (ids.contains(person.getId())) result.add(person);
+            }
+            return result;
+        });
     }
 
     String export(Integer status) throws Throwable {
@@ -392,6 +400,33 @@ class IncentiveExportTest {
         assertEquals("2026-10", inherited.getMonthCode());
         assertTrue(inherited.isInherited());
         assertEquals(0, new java.math.BigDecimal("70000").compareTo(inherited.getTargetRevenue()));
+    }
+
+    @Test void personalBoardResolvesCrossShopManagerNamesWithoutScopedLookup() {
+        // 生产复现：门店目标引用了非授权门店的店长，补姓名时走行级校验会让本人看板 500。
+        when(access.currentMassagistId()).thenReturn(1L);
+        when(people.getByIdAcrossShops(1L)).thenReturn(persons.get(0));
+        when(access.authorizedShopIds()).thenReturn(Collections.singletonList(5L));
+        ShopIncentiveTargetMapper targets = mock(ShopIncentiveTargetMapper.class);
+        ShopIncentiveTarget row = new ShopIncentiveTarget();
+        row.setShopId(5L);
+        row.setMonthCode("2026-11");
+        row.setMetricType(0);
+        row.setTargetRevenue(new java.math.BigDecimal("1000"));
+        row.setCommissionRate(new java.math.BigDecimal("1"));
+        row.setManagerMassagistId(501L);
+        when(targets.selectList(any())).thenReturn(Collections.singletonList(row));
+        ReflectionTestUtils.setField(service, "targetMapper", targets);
+        when(people.listByIds(anyCollection())).thenAnswer(inv -> {
+            throw new BusinessException("无权访问该门店的数据");
+        });
+
+        IncentiveBoard board = service.currentTherapistBoard("2026-11");
+        assertEquals(Long.valueOf(1), board.getMassagistId());
+
+        List<ShopTargetView> views = service.targets("2026-11", null);
+        assertEquals("合成人员501", views.get(0).getManagerName());
+        verify(people, never()).listByIds(anyCollection());
     }
 
     private ShopIncentiveTarget shopTarget(Long shopId, String monthCode, String targetRevenue, String rate) {

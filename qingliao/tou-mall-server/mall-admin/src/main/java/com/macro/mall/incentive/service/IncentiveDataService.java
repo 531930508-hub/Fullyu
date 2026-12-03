@@ -1661,7 +1661,9 @@ public class IncentiveDataService {
         if (clean.isEmpty()) {
             return new HashMap<>();
         }
-        return massagistService.listByIds(clean).stream()
+        // 这里只为补全店长姓名，目标引用的人可能不在当前账号授权门店内；
+        // 走行级校验会让本人看板/门店目标页直接 500，显示用读取一律跨店。
+        return massagistService.listByIdsAcrossShops(clean).stream()
                 .collect(Collectors.toMap(Massagist::getId, m -> m, (a, b) -> a));
     }
 
