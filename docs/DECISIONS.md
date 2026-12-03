@@ -304,3 +304,4 @@
 **2026-12-03 决定：疗愈师本人激励页（/incentive/mine）补店长姓名改走跨店读取，不再受门店行级校验；修复已提交 main（3417821），未部署。**
 
 现象：果果（后台账号 66 / 疗愈师 46，授权门店 [8]）打开个人结算明细报「该月份数据暂时无法读取」；生产日志 10:18–10:29 多次出现 `[SHOP_SCOPE] 越权访问 entity=Massagist shopId=1 authorized=[8] adminId=66 enforce=true`。根因：12-01 上线的门店目标进度在 loadContext 里为补店长姓名调用 `massagistService.listByIds`，而 1 号店目标的店长不在她的授权门店内，被 BaseService 行级校验拒绝，整个 /incentive/mine 500；前端把任意失败统一显示为这句文案。本人看板/结算数据本就不该按门店权限拦截。修复：姓名补全改用 `listByIdsAcrossShops`，补回归用例（旧实现下该用例报同款「无权访问该门店的数据」）。验证：IncentiveExportTest 21/21；mall-admin 全量 961 用例仅 GiftCardPrepaidLedgerTest 3 个既有 NullPointer 失败（与本次无关）。回滚：`git revert 721ac86`（main 合并提交 3417821）。
+2026-12-03 11:25 已随 `fe46e1a` 发生产（jar + 管理端 dist，先建 12-02 赠券两表；备份 `/server/java/fully/backup/20261203-112538/`、`dist.bak-20261203-112823`，tag `prod-qingliao-mall-api-20261203-1125`）。测试环境同批发 `fe46e1a`，并用果果测试账号实测 `/incentive/mine` 200。详见 `qingliao/docs/ops/生产上线手册.md` §26。
