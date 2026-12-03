@@ -298,3 +298,9 @@
 **2026-12-01 记录：三端小程序文案精简开发版已上传，未设体验版、未提审、未发布线上。**
 
 代码基线 `main` 合并提交 `a804374`（源码 `65bb2d1`，含 `26db2ed` 文档记录）。三端均从 `main` 重打并通过 `mp-release-gate`；轻疗英文界面与券提醒测试 33/33。上传回执：在场 `2026.12.1.1`（AppID `wxa7572dea26f5f4e4`，991,722 B，miniprogram-ci）、时叙 `2026.12.1.1`（AppID `wxd9e4e4568d1bc8bb`，1,174,187 B，开发者工具 CLI）、轻疗 `1.0.25`（AppID `wxeb4e8a99b7eeebf8`，1,205,333 B，开发者工具 CLI）。快照：`~/Desktop/_releases/presence/20261201-233114-v2026.12.1.1`、`~/Desktop/_releases/shixu/20261201-233115-v2026.12.1.1`、`~/Desktop/_releases/qingliao-mini/20261201-233119-v1.0.25`；manifest 的 `dirty_files: 2` 是两份未跟踪的食品经营许可证 PNG，不在小程序包内。推送 `main` 使用 `[skip ci]`，避免 `presence/**` 触发在场生产自动部署；GitHub API 未出现 `a804374` 的工作流运行。三个包均未设体验版、未提审、未发布线上，需公众平台手动完成体验版 → 提审 → 发布。回滚：公众平台回指上一开发版（在场 `2026.11.30.1`、时叙 `2026.11.30.1`、轻疗 `1.0.24`）；代码 `git revert -m 1 a804374`。
+
+---
+
+**2026-12-03 决定：疗愈师本人激励页（/incentive/mine）补店长姓名改走跨店读取，不再受门店行级校验；修复已提交 main（3417821），未部署。**
+
+现象：果果（后台账号 66 / 疗愈师 46，授权门店 [8]）打开个人结算明细报「该月份数据暂时无法读取」；生产日志 10:18–10:29 多次出现 `[SHOP_SCOPE] 越权访问 entity=Massagist shopId=1 authorized=[8] adminId=66 enforce=true`。根因：12-01 上线的门店目标进度在 loadContext 里为补店长姓名调用 `massagistService.listByIds`，而 1 号店目标的店长不在她的授权门店内，被 BaseService 行级校验拒绝，整个 /incentive/mine 500；前端把任意失败统一显示为这句文案。本人看板/结算数据本就不该按门店权限拦截。修复：姓名补全改用 `listByIdsAcrossShops`，补回归用例（旧实现下该用例报同款「无权访问该门店的数据」）。验证：IncentiveExportTest 21/21；mall-admin 全量 961 用例仅 GiftCardPrepaidLedgerTest 3 个既有 NullPointer 失败（与本次无关）。回滚：`git revert 721ac86`（main 合并提交 3417821）。
