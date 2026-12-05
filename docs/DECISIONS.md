@@ -311,3 +311,9 @@
 **2026-12-05 决定：轻疗激励中心作为结算唯一入口（第二批 IA 与灵活用工用词）已部署测试环境 fc7ae02，生产零接触。**
 
 在 §27 第一批（`f8ef715` 统一薪资调整入口）基础上收口：一级分组「数据与劳务服务费」→「数据与激励」；激励中心「薪资调整」→「结算调整」、「培训考核」→「培训认证」；奖励参数/门店目标/统计排除拆为独立菜单「激励设置」（`/salary/settings`，菜单 id 203，sort 76）；「劳务服务费明细 / 劳务服务费设置」隐藏不删（路由、权限保留供财务查历史）；全站口径统一灵活用工（基础服务费、培训奖励、店长奖励比例、合作中疗愈师、现场证明等），CSV 表头列序不变；旧 `/salaryOtherAmount/*` 调整接口补 `requireAdjuster()`，店长直调被拒。菜单脚本 `sql/2026-12-05-incentive-ia-wording.sql` 在 `tou_mall_test` 执行（备份表 `ums_menu_bak_20261205`、`ums_role_menu_relation_bak_20261205`，激励设置授权角色 5/10/11）。测试环境 `deploy-test.sh --with-web` 发 `fc7ae02`：jar 311,778,970 B（`Implementation-Build fc7ae02…`，PID 3655403）、admin-dist build-info `fc7ae02` + 25/25 标记、健康 200；自签 token 实测财务/超管/总助菜单与接口正常、店长被拒、三个 CSV 文件名与表头正确。回滚：备份 `/opt/fullyu-mall-test/backup/deploy-20261205-1927/` + 脚本末尾 SQL 回滚注释。详见 `qingliao/docs/ops/生产上线手册.md` §28。生产未部署，需单独授权。
+
+---
+
+**2026-12-06 决定：轻疗激励中心统一入口与灵活用工用词（第二批）已发生产 `4c2cfc3`（jar 03:09 / 管理端 dist 03:11 / 菜单 SQL 03:12）。**
+
+发布顺序 **jar → dist → 菜单 SQL**：菜单改名与新增只影响前端入口，旧 dist 不认识 `incentiveSettings` 路由，先换 dist 再改菜单，避免旧页面点到新菜单 404。生产库快照 `tou_mall_current-20261205T190714Z.sql.gz`（174 表），预检 0 FAIL。菜单脚本 `sql/prod/2026-12-05-incentive-ia-wording.sql`：备份表 `ums_menu_bak_20261205` / `ums_role_menu_relation_bak_20261205`；`analysis`→「数据与激励」；`salaryDetail/salarySet hidden=1`；新增 `incentiveSettings`(203)，按原激励中心持有角色授权 **5/7/9/10/11**（生产比测试多店铺运营、店长，与「能看到激励中心即可看到激励设置」一致）。探针：jar `Implementation-Build=4c2cfc3…` PID 3407621、dist 双域名 build-info `4c2cfc3` + 25/25 标记、健康 200、启动后三类日志指纹 0；tag `prod-qingliao-mall-api-20261206-0309` / `prod-qingliao-mall-web-20261206-0311`。回滚：jar `/server/java/fully/backup/20261206-030911/`，dist `dist.bak-20261206-031129`，SQL 回滚语句见脚本末尾注释。详见 `qingliao/docs/ops/生产上线手册.md` §29。遗留：生产账号实际点击验收（菜单/页签/保存/移动端）。
