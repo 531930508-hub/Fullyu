@@ -6,6 +6,7 @@ import com.macro.mall.common.exception.BusinessException;
 import com.macro.mall.entity.GiftCard;
 import com.macro.mall.entity.GiftCardPayment;
 import com.macro.mall.entity.GiftCardPrepaidLog;
+import com.macro.mall.entity.Order;
 import com.macro.mall.enums.GiftCardStatus;
 import com.macro.mall.mapper.GiftCardMapper;
 import com.macro.mall.mapper.GiftCardPaymentMapper;
@@ -28,6 +29,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -179,6 +181,18 @@ class GiftCardPaymentServiceTest {
         assertEquals(ORDER_SN, view.get("orderSn"));
         assertEquals(Boolean.TRUE, view.get("resumed"));
         verify(paymentMapper, never()).insert(any());
+    }
+
+    /** 实际出码与微信落地页支付也只使用总公司商户，不继承礼品卡门店。 */
+    @Test
+    void syntheticPayOrdersUseHeadOfficeMerchantRoute() {
+        when(paymentMapper.selectOne(any())).thenReturn(payment(GiftCardPayment.STATE_PENDING));
+
+        Order qrOrder = service.buildQrPayOrder(ORDER_SN, PayChannel.A_NATIVE);
+        Order wxOrder = service.buildWxPayOrder(ORDER_SN);
+
+        assertNull(qrOrder.getShopId());
+        assertNull(wxOrder.getShopId());
     }
 
     /** 金额必须大于 0 且最多两位小数。 */
@@ -381,6 +395,9 @@ class GiftCardPaymentServiceTest {
         Map<String, Object> view = service.createQrPayment(CARD_ID, "WECHAT", new BigDecimal("300"), OPERATOR);
 
         assertTrue(String.valueOf(view.get("orderSn")).startsWith("R"));
+        ArgumentCaptor<Order> payOrderCaptor = ArgumentCaptor.forClass(Order.class);
+        verify(payService).generatePay(payOrderCaptor.capture(), any(), anyString());
+        assertNull(payOrderCaptor.getValue().getShopId());
         ArgumentCaptor<GiftCardPayment> captor = ArgumentCaptor.forClass(GiftCardPayment.class);
         verify(paymentMapper).updateById(captor.capture());
         GiftCardPayment saved = captor.getValue();
