@@ -148,6 +148,7 @@ export interface BankTxnFact {
   id: string
   entityCode: string
   storeName: string | null
+  accountNo: string
   txnDate: Date
   direction: string
   amount: number

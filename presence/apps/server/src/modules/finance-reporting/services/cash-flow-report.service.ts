@@ -9,9 +9,27 @@ export interface CashFlowAccountReconciliation {
   entityCode: string
   accountNo: string
   opening: number | null
+  inflow: number
+  outflow: number
   closing: number | null
   netMovement: number
   diff: number | null
+}
+
+export interface CashFlowPendingTxn {
+  id: string
+  entityCode: string
+  storeName: string | null
+  accountNo: string
+  txnDate: Date
+  direction: string
+  amount: number
+  counterpartyName: string
+  memo: string | null
+  serialNo: string
+  suggestedCategory: CashFlowCategory
+  suggestedSubcategory: string | null
+  ruleCode: string
 }
 
 export interface CashFlowReportData {
@@ -24,6 +42,7 @@ export interface CashFlowReportData {
     accounts: CashFlowAccountReconciliation[]
   }
   bySubcategory: Array<{ category: string; subcategory: string; amount: number; count: number }>
+  pendingClassifications: CashFlowPendingTxn[]
 }
 
 interface ClassifiedTxn {
@@ -90,6 +109,23 @@ export class CashFlowReportService {
         lines,
         reconciliation,
         bySubcategory: this.subcategories(classified),
+        pendingClassifications: classified
+          .filter((row) => !row.confirmed)
+          .map((row) => ({
+            id: row.txn.id,
+            entityCode: row.txn.entityCode,
+            storeName: row.txn.storeName,
+            accountNo: row.txn.accountNo,
+            txnDate: row.txn.txnDate,
+            direction: row.txn.direction,
+            amount: row.txn.amount,
+            counterpartyName: row.txn.counterpartyName,
+            memo: row.txn.memo,
+            serialNo: row.txn.serialNo,
+            suggestedCategory: row.category,
+            suggestedSubcategory: row.subcategory,
+            ruleCode: row.ruleCode,
+          })),
       },
       gaps,
       sources: await this.buildSources(facts),
@@ -192,15 +228,22 @@ export class CashFlowReportService {
         : before
           ? Number(before.balance)
           : null
-      const netMovement = this.sum(
-        facts
-          .filter((txn) => txn.entityCode === account.entityCode)
-          .map((txn) => this.signed(txn.direction, txn.amount)),
+      const accountFacts = facts.filter(
+        (txn) => txn.entityCode === account.entityCode && txn.accountNo === account.accountNo,
       )
+      const inflow = this.sum(
+        accountFacts.filter((txn) => txn.direction === 'IN').map((txn) => txn.amount),
+      )
+      const outflow = this.sum(
+        accountFacts.filter((txn) => txn.direction === 'OUT').map((txn) => txn.amount),
+      )
+      const netMovement = this.round2(inflow - outflow)
       rows.push({
         entityCode: account.entityCode,
         accountNo: account.accountNo,
         opening: opening === null ? null : this.round2(opening),
+        inflow,
+        outflow,
         closing: closing === null ? null : this.round2(closing),
         netMovement,
         diff: opening === null || closing === null ? null : this.round2(opening + netMovement - closing),

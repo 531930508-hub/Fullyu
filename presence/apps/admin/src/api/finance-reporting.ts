@@ -121,9 +121,27 @@ export interface CashFlowAccount {
   entityCode: string
   accountNo: string
   opening: number | null
+  inflow: number
+  outflow: number
   closing: number | null
   netMovement: number
   diff: number | null
+}
+
+export interface CashFlowPendingTxn {
+  id: string
+  entityCode: string
+  storeName: string | null
+  accountNo: string
+  txnDate: string
+  direction: string
+  amount: number
+  counterpartyName: string
+  memo: string | null
+  serialNo: string
+  suggestedCategory: string
+  suggestedSubcategory: string | null
+  ruleCode: string
 }
 
 export interface CashFlowData {
@@ -136,6 +154,7 @@ export interface CashFlowData {
     accounts: CashFlowAccount[]
   }
   bySubcategory: Array<{ category: string; subcategory: string; amount: number; count: number }>
+  pendingClassifications: CashFlowPendingTxn[]
 }
 
 export interface ChannelData {

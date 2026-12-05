@@ -6,6 +6,7 @@ function bankTxn(overrides: Record<string, unknown> = {}) {
     id: 't1',
     entityCode: 'FU',
     storeName: '来福士店',
+    accountNo: '6222',
     txnDate: new Date('2026-01-10T00:00:00.000Z'),
     direction: 'IN',
     amount: 500,

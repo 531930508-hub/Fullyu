@@ -201,6 +201,7 @@ export class ReportSourceService {
         id: row.id,
         entityCode: row.entityCode,
         storeName: row.storeName,
+        accountNo: row.accountNo,
         txnDate: row.txnDate,
         direction: row.direction,
         amount: Number(row.amount),
