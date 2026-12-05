@@ -93,7 +93,7 @@ public class IncentiveAccessService {
 
     public void requireGlobal() {
         if (!isGlobal()) {
-            throw new BusinessException("仅运营/财务角色可维护激励参数、考核记录和导出");
+            throw new BusinessException("仅运营/财务角色可维护激励参数、认证记录和导出");
         }
     }
 
@@ -174,15 +174,15 @@ public class IncentiveAccessService {
     }
 
     /**
-     * 内训师提交考核前的统一校验：开关、档案关联、身份、在职、账号可用。
+     * 内训师提交认证前的统一校验：开关、档案关联、身份、合作状态、账号可用。
      */
     public Massagist requireTrainer() {
         if (!teamCertProperties.enabled()) {
-            throw new BusinessException("内训考核功能尚未开放");
+            throw new BusinessException("内训认证功能尚未开放");
         }
         Long massagistId = currentMassagistIdOrNull();
         if (massagistId == null) {
-            throw new BusinessException("当前账号未关联疗愈师档案，无法进行内训考核");
+            throw new BusinessException("当前账号未关联疗愈师档案，无法进行内训认证");
         }
         // 读的是登录账号自己的档案，不受门店作用域限制（内训师账号的 ums_admin 未必配置门店）。
         Massagist trainer = massagistService.getByIdAcrossShops(massagistId);
@@ -190,10 +190,10 @@ public class IncentiveAccessService {
             throw new BusinessException("疗愈师档案不存在");
         }
         if (!Integer.valueOf(1).equals(trainer.getIsTrainer())) {
-            throw new BusinessException("当前账号不是内训师，无法进行内训考核");
+            throw new BusinessException("当前账号不是内训师，无法进行内训认证");
         }
         if (!Integer.valueOf(1).equals(trainer.getStatus())) {
-            throw new BusinessException("当前内训师已不在职");
+            throw new BusinessException("当前内训师已结束合作");
         }
         UmsAdmin admin = currentAdmin();
         if (!Integer.valueOf(1).equals(admin.getStatus())) {
@@ -203,16 +203,16 @@ public class IncentiveAccessService {
     }
 
     /**
-     * 管理端考核数据：全局角色看全部，店长看授权门店；仅有内训师身份的账号被明确挡回 H5。
+     * 管理端认证数据：全局角色看全部，店长看授权门店；仅有内训师身份的账号被明确挡回 H5。
      */
     public void requireManagement() {
         if (isGlobal() || isShopManager()) {
             return;
         }
         if (isTrainerOnly()) {
-            throw new BusinessException("当前账号仅可进行内训考核");
+            throw new BusinessException("当前账号仅可进行内训认证");
         }
-        throw new BusinessException("仅运营/财务/店长可查看考核数据");
+        throw new BusinessException("仅运营/财务/店长可查看认证数据");
     }
 
     public void requireSuperAdmin() {
@@ -222,7 +222,7 @@ public class IncentiveAccessService {
     }
 
     /**
-     * 人工薪资调整的维护角色。与全局角色分开配置，避免运营在未授权的情况下改钱。
+     * 人工结算调整的维护角色。与全局角色分开配置，避免运营在未授权的情况下改钱。
      */
     public boolean isAdjuster() {
         UmsAdmin admin = currentAdmin();
@@ -235,7 +235,7 @@ public class IncentiveAccessService {
 
     public void requireAdjuster() {
         if (!isAdjuster()) {
-            throw new BusinessException("仅超级管理员/总助/财务可维护薪资调整");
+            throw new BusinessException("仅超级管理员/总助/财务可维护结算调整");
         }
     }
 

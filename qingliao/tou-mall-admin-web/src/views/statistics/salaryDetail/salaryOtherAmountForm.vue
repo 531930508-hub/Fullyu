@@ -1,7 +1,7 @@
 <template>
   <div class="salaryOtherAmountForm">
     <el-dialog
-      :title="incentiveMode ? '薪资调整' : '劳务服务费调整'"
+      :title="incentiveMode ? '结算调整' : '劳务服务费调整'"
       :visible.sync="dialogVisible"
       width="30%"
       :before-close="handleClose">
@@ -42,12 +42,12 @@
           <el-input @input="handleInput1" v-model="form.amount"></el-input>
         </el-form-item>
 
-        <el-form-item label="动账标题" prop="title"
-                      :rules="[{required: true, message: `请输入动账标题`, trigger: ['blur', 'change']}]">
+        <el-form-item label="调整标题" prop="title"
+                      :rules="[{required: true, message: `请输入调整标题`, trigger: ['blur', 'change']}]">
           <el-input  v-model="form.title"></el-input>
         </el-form-item>
-        <el-form-item label="动账原因" prop="content"
-                      :rules="[{required: true, message: `请输入动账原因`, trigger: ['blur', 'change']}]">
+        <el-form-item label="调整说明" prop="content"
+                      :rules="[{required: true, message: `请输入调整说明`, trigger: ['blur', 'change']}]">
           <el-input  v-model="form.content"></el-input>
         </el-form-item>
 

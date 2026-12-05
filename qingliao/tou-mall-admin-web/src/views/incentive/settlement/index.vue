@@ -3,7 +3,7 @@
     <div class="page-head">
       <div>
         <h2>月度结算单</h2>
-        <p>生成后金额即冻结为快照，确认/发布不再随排班、考核与规则变化；发放仍以财务审批和打款为准。</p>
+        <p>生成后金额即冻结为快照，确认/发布不再随排班、认证与规则变化；发放仍以财务审批和打款为准。</p>
       </div>
       <div class="head-actions">
         <el-button size="small" icon="el-icon-refresh" :loading="loading" @click="loadAll">刷新</el-button>
@@ -116,7 +116,7 @@
               <div class="snapshot-head">
                 <div>
                   <b>快照信息 · {{ scope.row.monthCode }}</b>
-                  <small>金额与构成在生成时固化，之后排班、考核与规则变化不再回写；完整明细见「明细」抽屉。</small>
+                  <small>金额与构成在生成时固化，之后排班、认证与规则变化不再回写；完整明细见「明细」抽屉。</small>
                 </div>
                 <el-button type="text" size="mini" @click.stop="openDetail(scope.row)">查看完整快照</el-button>
               </div>
@@ -175,7 +175,7 @@
                   </template>
                   <p v-else class="warning-line none">快照生成时无口径提醒</p>
                   <p v-if="repurchaseGap(scope.row) > 0" class="warning-line potential">
-                    复购未达门槛潜力 ¥{{ money(repurchaseGap(scope.row)) }}，未计入本月应发。
+                    复购未达标准潜力 ¥{{ money(repurchaseGap(scope.row)) }}，未计入本月应发。
                   </p>
                 </div>
               </div>
@@ -198,7 +198,7 @@
         <el-table-column label="折算时长" width="100" align="right">
           <template slot-scope="scope">{{ money(scope.row.countedMinutes, 0) }} 分</template>
         </el-table-column>
-        <el-table-column label="基础薪资" width="110" align="right">
+        <el-table-column label="基础服务费" width="110" align="right">
           <template slot-scope="scope">¥{{ money(scope.row.baseAmount) }}</template>
         </el-table-column>
         <el-table-column label="培训" width="96" align="right">
@@ -298,7 +298,7 @@
 
     <el-dialog title="财务备注" :visible.sync="remarkVisible" width="420px">
       <el-input v-model="remarkText" type="textarea" :rows="4" maxlength="255" show-word-limit
-                placeholder="例如：本月含 3 天年假补贴，按店长确认口径发放"/>
+                placeholder="例如：本月含 3 天其他调整，按店长确认口径结算"/>
       <span slot="footer">
         <el-button size="small" @click="remarkVisible = false">取消</el-button>
         <el-button size="small" type="primary" :loading="remarkSaving" @click="saveRemark">保存</el-button>
@@ -323,7 +323,7 @@ function currentMonth() {
 }
 
 const GLOBAL_ROLES = ['超级管理员', '总助', '运营', '财务', 'admin']
-// 金额调整沿用「劳务服务费设置」菜单的授权范围，避免运营等角色在结算页绕过菜单直接改数
+// 金额调整沿用「结算调整」的授权范围，避免运营等角色在结算页绕过菜单直接改数
 const ADJUST_ROLES = ['超级管理员', '总助', '财务', 'admin']
 
 export default {
@@ -358,7 +358,7 @@ export default {
       remarkRow: null,
       monthOptions: {
         disabledDate(date) {
-          // 2026-11 之前的薪资在旧版工资系统，避免两套数字并存
+          // 2026-11 之前的结算在历史劳务结算系统，避免两套数字并存
           return date.getTime() > Date.now() || date.getTime() < new Date(2026, 10, 1).getTime()
         }
       }

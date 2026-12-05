@@ -7,7 +7,7 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 /**
- * 激励中心薪资调整列表项。
+ * 激励中心结算调整列表项。
  */
 @Data
 public class IncentiveAdjustmentView {

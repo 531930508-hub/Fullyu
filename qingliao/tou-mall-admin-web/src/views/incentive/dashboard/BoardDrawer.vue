@@ -19,7 +19,7 @@
         </div>
         <div class="hero-foot">
           <span>数据截止 {{ board.cutoff }}</span>
-          <span v-if="meta && meta.snapshot">生成时快照，金额不随排班/考核/规则变化</span>
+          <span v-if="meta && meta.snapshot">生成时快照，金额不随排班/认证/规则变化</span>
           <span v-else>预估，最终以财务结算为准</span>
         </div>
         <div v-if="meta" class="hero-meta">
@@ -43,7 +43,7 @@
 
       <div v-if="meta && numberValue(meta.pendingAdjustmentAmount) !== 0" class="pending-box">
         <i class="el-icon-warning-outline"></i>
-        快照生成后薪资调整台账又有 {{ signedMoney(meta.pendingAdjustmentAmount) }} 变化，不会自动回写本单；
+        快照生成后结算调整台账又有 {{ signedMoney(meta.pendingAdjustmentAmount) }} 变化，不会自动回写本单；
         <template v-if="meta.frozen">需先撤销确认并重新生成草稿。</template>
         <template v-else>重新生成草稿后生效。</template>
       </div>
@@ -55,11 +55,11 @@
         </div>
         <div class="amount-grid">
           <div class="amount-item">
-            <small>基础薪资</small>
+            <small>基础服务费</small>
             <strong>{{ money(board.base.amount) }}</strong>
           </div>
           <div class="amount-item">
-            <small>培训达标奖励</small>
+            <small>培训奖励</small>
             <strong>{{ money(board.training.earnedAmount) }}</strong>
           </div>
           <div class="amount-item">
@@ -84,7 +84,7 @@
           </div>
         </div>
         <div v-if="numberValue(board.repurchase.potentialAmount) > numberValue(board.repurchase.totalAmount)" class="subtle-line">
-          复购潜力 ¥{{ money(board.repurchase.potentialAmount) }}；未计入部分可能因老客留存未达门槛、新客样本不足或下一档尚未达成，详见下方说明。
+          复购潜力 ¥{{ money(board.repurchase.potentialAmount) }}；未计入部分可能因老客留存未达标准、新客样本不足或下一档尚未达成，详见下方说明。
         </div>
 
         <div v-if="adjustments.length" class="adjust-box">
@@ -94,7 +94,7 @@
           </div>
           <div v-for="(item, index) in adjustments" :key="item.id || index" class="adjust-item">
             <div class="adjust-main">
-              <b>{{ item.title || '薪资调整' }}</b>
+              <b>{{ item.title || '结算调整' }}</b>
               <small v-if="item.content">{{ item.content }}</small>
             </div>
             <div class="adjust-meta">
@@ -110,7 +110,7 @@
 
       <section class="detail-section">
         <div class="section-title">
-          <h3>基础薪资</h3>
+          <h3>基础服务费</h3>
           <span>{{ money(board.base.minutes) }} 分钟 × {{ decimal(board.base.coefficient) }} 元/分钟</span>
         </div>
         <div class="band-track">
@@ -129,7 +129,7 @@
         <div class="compose-box">
           <div class="compose-head">
             <span>折算时长构成</span>
-            <small>服务 + 接待 + 工时调整 = 计入基础薪资的分钟</small>
+            <small>服务 + 接待 + 工时调整 = 计入基础服务费的分钟</small>
           </div>
           <div class="compose-row">
             <span>服务折算</span>
@@ -165,7 +165,7 @@
         </div>
         <div class="gate-box" :class="{passed: board.repurchase.retentionEligible}">
           <div class="gate-head">
-            <span>老客 60 天留存门槛</span>
+            <span>老客 60 天留存标准</span>
             <b>{{ percent(board.repurchase.retentionRate) }} / {{ percent(board.repurchase.retentionThreshold, 0) }}</b>
           </div>
           <el-progress
@@ -179,9 +179,9 @@
             <template v-else-if="board.repurchase.retentionSample < (board.repurchase.minRetentionSample || 0)">
               样本不足 {{ board.repurchase.minRetentionSample }} 人次，留存率仅展示、不判定合格。
             </template>
-            <template v-else-if="!board.repurchase.retentionEligible">门槛未达成，复购奖励暂不计入。</template>
-            <template v-else-if="numberValue(board.repurchase.appliedTierAmount) === 0">门槛已达成，但本月未达复购档位。</template>
-            <template v-else>门槛已达成，复购奖励计入本月。</template>
+            <template v-else-if="!board.repurchase.retentionEligible">留存标准未达成，复购奖励暂不计入。</template>
+            <template v-else-if="numberValue(board.repurchase.appliedTierAmount) === 0">留存标准已达成，但本月未达到复购档位。</template>
+            <template v-else>留存标准已达成，复购奖励计入本月。</template>
           </p>
         </div>
 
@@ -196,7 +196,7 @@
               :stroke-width="6"
               :show-text="false"
               :color="board.repurchase.retentionEligible ? '#6750A4' : '#C7A15A'"/>
-            <small>门槛 {{ percent(board.repurchase.retentionThreshold, 0) }}，未达成时复购奖励不计入</small>
+            <small>标准 {{ percent(board.repurchase.retentionThreshold, 0) }}，未达成时复购奖励不计入</small>
           </div>
           <div class="progress-item">
             <div class="progress-head">
@@ -247,7 +247,7 @@
               :stroke-width="8"
               :show-text="false"
               :color="repurchaseProgress >= 100 ? '#6750A4' : '#C7A15A'"/>
-            <small>理论可得 ¥{{ money(board.repurchase.potentialAmount) }}，未计入部分待门槛/档位达成后自动补入</small>
+            <small>理论可得 ¥{{ money(board.repurchase.potentialAmount) }}，未计入部分待标准/档位达成后自动补入</small>
           </div>
         </div>
 
@@ -317,16 +317,16 @@
 
       <section class="detail-section">
         <div class="section-title">
-          <h3>培训达标奖励</h3>
-          <span>已达标 {{ board.training.completedCount || 0 }} / {{ board.training.projectCount || 0 }} 项</span>
+          <h3>培训奖励</h3>
+          <span>已达成 {{ board.training.completedCount || 0 }} / {{ board.training.projectCount || 0 }} 项</span>
         </div>
         <div v-for="group in trainingGroups" :key="group.name" class="training-group">
           <h4>{{ group.name }}</h4>
           <div v-for="project in group.projects" :key="project.projectKey" class="training-row">
             <div class="training-name">
               <span>{{ project.projectName }}</span>
-              <small v-if="project.passedAt">考核日 {{ project.passedAt }}，次日起算</small>
-              <small v-else>尚未登记考核</small>
+              <small v-if="project.passedAt">认证日 {{ project.passedAt }}，次日起算</small>
+              <small v-else>尚未登记认证</small>
             </div>
             <div class="training-progress">
               <span>{{ project.count || 0 }} / {{ project.target || 0 }}</span>
@@ -338,11 +338,11 @@
             </div>
             <div class="training-status">
               <el-tag size="mini" :type="status(project).type" effect="plain">{{ status(project).text }}</el-tag>
-              <small v-if="project.status === 'paid'">已计发 {{ project.paidMonth }}</small>
+              <small v-if="project.status === 'paid'">已计入 {{ project.paidMonth }}</small>
               <small v-else-if="project.completionDate">{{ project.completionDate }}</small>
               <small v-else-if="project.remaining !== null">还差 {{ project.remaining }} 单</small>
             </div>
-            <b class="training-amount">{{ project.status === 'paid' ? '已计发' : money(project.earnedAmount) }}</b>
+            <b class="training-amount">{{ project.status === 'paid' ? '已计入' : money(project.earnedAmount) }}</b>
           </div>
         </div>
       </section>
@@ -350,12 +350,12 @@
       <section v-if="board.manager && board.manager.manager" class="detail-section">
         <div class="section-title">
           <h3>店长奖励</h3>
-          <span>按门店目标实际值 × 提点（业绩 / 复购）</span>
+          <span>按门店目标实际值 × 奖励比例（业绩 / 复购）</span>
         </div>
         <div v-for="shop in board.manager.shops" :key="shop.shopId" class="manager-row">
           <div>
             <b>{{ shop.shopName || ('门店 ' + shop.shopId) }}</b>
-            <small>{{ shop.metricType === 1 ? '复购' : '实收' }} {{ money(shop.actualRevenue) }} / 目标 {{ money(shop.targetRevenue) }}，提点 {{ percent(shop.commissionRate, 0) }}</small>
+            <small>{{ shop.metricType === 1 ? '复购' : '实收' }} {{ money(shop.actualRevenue) }} / 目标 {{ money(shop.targetRevenue) }}，奖励比例 {{ percent(shop.commissionRate, 0) }}</small>
           </div>
           <el-tag size="mini" :type="shop.achieved ? 'success' : 'info'" effect="plain">
             {{ shop.achieved ? '已达成' : '未达成' }}
@@ -370,9 +370,9 @@
           <span>仅作预览，不写入正式结算单</span>
         </div>
         <div class="settlement-grid">
-          <div><span>基础薪资</span><b>¥{{ money(board.settlement.baseReward) }}</b></div>
+          <div><span>基础服务费</span><b>¥{{ money(board.settlement.baseReward) }}</b></div>
           <div><span>店长奖励</span><b>¥{{ money(board.settlement.managerReward) }}</b></div>
-          <div><span>培训达标奖励</span><b>¥{{ money(board.settlement.trainingReward) }}</b></div>
+          <div><span>培训奖励</span><b>¥{{ money(board.settlement.trainingReward) }}</b></div>
           <div><span>复购接单奖励</span><b>¥{{ money(board.settlement.repurchaseReward) }}</b></div>
           <div><span>激励小计（调整前）</span><b>¥{{ money(board.settlement.subtotal) }}</b></div>
           <div><span>其他调整</span><b>{{ signedMoney(board.settlement.adjustment) }}</b></div>
@@ -457,7 +457,7 @@ export default {
       })
       return groups
     },
-    /** 30 天档位进度：当前复购率 / 下一档门槛，到顶视为 100。 */
+    /** 30 天档位进度：当前复购率 / 下一档标准，到顶视为 100。 */
     tierProgress() {
       const repurchase = this.board && this.board.repurchase
       if (!repurchase) {
@@ -536,7 +536,7 @@ export default {
       if (num >= 100) return 100
       return Math.round(num * 10) / 10
     },
-    /** 比率相对门槛的完成度（0-100）。 */
+    /** 比率相对标准的完成度（0-100）。 */
     ratePercent(rate, threshold) {
       const target = numberValue(threshold)
       if (target <= 0) {
@@ -1136,7 +1136,7 @@ export default {
   color: #79747E;
 }
 
-/* 基础薪资构成明细 */
+/* 基础服务费构成明细 */
 .compose-box {
   margin-top: 14px;
   border: 1px solid #EDE8F2;
@@ -1209,7 +1209,7 @@ export default {
   }
 }
 
-/* 复购门槛进度 */
+/* 复购标准进度 */
 .progress-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;

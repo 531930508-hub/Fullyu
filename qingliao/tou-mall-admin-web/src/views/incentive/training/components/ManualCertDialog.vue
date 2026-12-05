@@ -8,7 +8,7 @@
     :before-close="close"
     @closed="reset">
     <p class="mc-tip">
-      人工特批会直接生成认证台账，不经过三人考核。请填写原因，操作会写入激励日志。
+      人工特批会直接生成认证台账，不经过三人认证。请填写原因，操作会写入激励日志。
     </p>
     <el-form label-width="88px" size="small" :disabled="saving">
       <el-form-item label="疗愈师" required>
@@ -54,7 +54,7 @@
           :rows="3"
           maxlength="200"
           show-word-limit
-          placeholder="例如：外聘老师已完成线下考核，附考核记录编号"/>
+          placeholder="例如：外聘老师已完成线下认证，附认证记录编号"/>
       </el-form-item>
     </el-form>
     <span slot="footer">

@@ -29,19 +29,19 @@ export function trainingStatus(progress) {
     return {text: '未登记', type: 'info'}
   }
   if (progress.status === 'uncertified') {
-    return {text: '未通过考核', type: 'info'}
+    return {text: '未通过认证', type: 'info'}
   }
   if (progress.status === 'upcoming') {
-    return {text: '考核日次日起算', type: 'warning'}
+    return {text: '认证日次日起算', type: 'warning'}
   }
   if (progress.status === 'completed-this-month') {
-    return {text: '本月达标', type: 'success'}
+    return {text: '本月达成', type: 'success'}
   }
   if (progress.status === 'completed') {
-    return {text: '已达标', type: 'success'}
+    return {text: '已达成', type: 'success'}
   }
   if (progress.status === 'paid') {
-    return {text: '已计发', type: 'info'}
+    return {text: '已计入', type: 'info'}
   }
   return {text: '累计中', type: 'primary'}
 }

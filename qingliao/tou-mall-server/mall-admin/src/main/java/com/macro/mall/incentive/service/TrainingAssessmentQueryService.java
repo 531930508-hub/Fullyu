@@ -39,12 +39,12 @@ import java.util.Objects;
 import java.util.stream.Collectors;
 
 /**
- * 考核查询：内训师只看本人提交（完全盲考），管理端按门店范围看记录、看板与导出。
+ * 认证查询：内训师只看本人提交（完全盲考），管理端按门店范围看记录、看板与导出。
  */
 @Service
 public class TrainingAssessmentQueryService {
 
-    /** 明细页最多回溯的考核流水数，用于汇总在岗证明照片。 */
+    /** 明细页最多回溯的认证流水数，用于汇总现场证明照片。 */
     private static final int MAX_PROOF_ROWS = 50;
 
     @Autowired
@@ -136,7 +136,7 @@ public class TrainingAssessmentQueryService {
         if (massagistId == null) {
             throw new BusinessException("请选择疗愈师");
         }
-        // 盲考：被考核疗愈师可以属于任意门店，不能套门店作用域。
+        // 盲考：被认证疗愈师可以属于任意门店，不能套门店作用域。
         if (massagistService.getByIdAcrossShops(massagistId) == null) {
             throw new BusinessException("疗愈师档案不存在");
         }
@@ -151,11 +151,11 @@ public class TrainingAssessmentQueryService {
             option.setProjectGroup(project.getProjectGroup());
             option.setProjectName(project.getProjectName());
             option.setDurationMinutes(project.getDurationMinutes());
-            // 盲考：只暴露“待考核/已认证”，不返回票数、内训师名单或失败记录。
+            // 盲考：只暴露“待认证/已认证”，不返回票数、内训师名单或失败记录。
             boolean certified = certificationService.findByTargetAndProject(
                     massagistId, project.getProjectKey()) != null;
             option.setStatus(certified ? "CERTIFIED" : "PENDING");
-            option.setStatusLabel(certified ? "已认证" : "待考核");
+            option.setStatusLabel(certified ? "已认证" : "待认证");
             result.add(option);
         }
         return result;
@@ -180,7 +180,7 @@ public class TrainingAssessmentQueryService {
         List<MassagistTrainingAssessment> rows = assessmentMapper.selectList(wrapper);
         List<Long> targetIds = rows.stream().map(MassagistTrainingAssessment::getMassagistId)
                 .distinct().collect(Collectors.toList());
-        // 记录已按 trainerMassagistId 收敛到本人，被考核人可能来自任意门店，故跨店读取。
+        // 记录已按 trainerMassagistId 收敛到本人，被认证人可能来自任意门店，故跨店读取。
         Map<Long, Massagist> targets = targetIds.isEmpty() ? Collections.emptyMap()
                 : massagistService.listByIdsAcrossShops(targetIds).stream()
                 .collect(Collectors.toMap(Massagist::getId, e -> e));
@@ -365,7 +365,7 @@ public class TrainingAssessmentQueryService {
     }
 
     /**
-     * 在岗证明照片按时间倒序挂到最大的一份证明上，便于前台核验，不必逐票翻找。
+     * 现场证明照片按时间倒序挂到最大的一份证明上，便于前台核验，不必逐票翻找。
      */
     private void applyProofPhotos(TrainingAssessmentDetail detail,
                                   TrainingAssessmentQueryMapper queryMapper) {

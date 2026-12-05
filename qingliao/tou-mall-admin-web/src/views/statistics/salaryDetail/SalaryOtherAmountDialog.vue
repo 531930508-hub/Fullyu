@@ -1,7 +1,7 @@
 <template>
   <div class="SalaryOtherAmountDialog">
     <el-dialog
-      :title="incentiveMode ? '薪资调整导入' : '其他调整'"
+      :title="incentiveMode ? '结算调整导入' : '其他调整'"
       :visible.sync="dialogVisible"
       width="500px"
       :before-close="handleClose">
@@ -83,7 +83,7 @@ export default {
         this.$message.warning('请先选择要导入的 Excel 文件')
         return
       }
-      await this.notifyConfirm("确定要提交薪资调整吗？")
+      await this.notifyConfirm("确定要提交结算调整吗？")
       this.showFullLoading()
       try {
         if (this.incentiveMode) {

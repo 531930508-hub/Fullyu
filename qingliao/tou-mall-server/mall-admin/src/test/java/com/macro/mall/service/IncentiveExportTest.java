@@ -127,7 +127,7 @@ class IncentiveExportTest {
         String csv = service.exportCsv("2026-11", null);
         String[] lines = csv.split("\n");
         String header = lines[1];
-        assertTrue(header.contains("考核通过部位"), header);
+        assertTrue(header.contains("认证通过部位"), header);
         assertTrue(header.contains("老客60天留存率(%)"), header);
         assertTrue(header.contains("新客30天复购率(%)"), header);
         assertTrue(header.contains("新客10天复购(单)"), header);
