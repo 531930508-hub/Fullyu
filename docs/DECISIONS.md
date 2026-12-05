@@ -305,3 +305,9 @@
 
 现象：果果（后台账号 66 / 疗愈师 46，授权门店 [8]）打开个人结算明细报「该月份数据暂时无法读取」；生产日志 10:18–10:29 多次出现 `[SHOP_SCOPE] 越权访问 entity=Massagist shopId=1 authorized=[8] adminId=66 enforce=true`。根因：12-01 上线的门店目标进度在 loadContext 里为补店长姓名调用 `massagistService.listByIds`，而 1 号店目标的店长不在她的授权门店内，被 BaseService 行级校验拒绝，整个 /incentive/mine 500；前端把任意失败统一显示为这句文案。本人看板/结算数据本就不该按门店权限拦截。修复：姓名补全改用 `listByIdsAcrossShops`，补回归用例（旧实现下该用例报同款「无权访问该门店的数据」）。验证：IncentiveExportTest 21/21；mall-admin 全量 961 用例仅 GiftCardPrepaidLedgerTest 3 个既有 NullPointer 失败（与本次无关）。回滚：`git revert 721ac86`（main 合并提交 3417821）。
 2026-12-03 11:25 已随 `fe46e1a` 发生产（jar + 管理端 dist，先建 12-02 赠券两表；备份 `/server/java/fully/backup/20261203-112538/`、`dist.bak-20261203-112823`，tag `prod-qingliao-mall-api-20261203-1125`）。测试环境同批发 `fe46e1a`，并用果果测试账号实测 `/incentive/mine` 200。详见 `qingliao/docs/ops/生产上线手册.md` §26。
+
+---
+
+**2026-12-05 决定：财务报表模块独立于集团财务导入/凭证模块，读取 fg_* 事实表；旧门店 P&L 只复用样式，不作为数据源。轻疗实收在履约确认前单列待确认收入，缺失数据不按 0 处理。报销与正式凭证未建立关联时，保守暂停报销管理层并报阻塞缺口。**
+
+落地：`feat/finance-reporting-module-20261205` 分支（基线 `ad62c2c`），后端 `apps/server/src/modules/finance-reporting`，管理端 `/finance/reports/*` 共 8 个页面；旧 `/finance/group/pnl` 仅保留重定向。现金流按「主体+账号」勾稽，余额缺失返回 null 并报缺口；导出每次生成快照与来源指纹，重新下载按快照 payload 重建并回比 SHA-256（单测覆盖 hashMatches）。渠道佣金/推广费无渠道级数据源时显示「—」，不按比例分摊；公司间抵销四件套缺件时前端禁止确认。验证：服务端 build、42+4 个财务报表单测通过，管理端 `vue-tsc && vite build` 通过。未验证：真实工作簿导入（本机无 MySQL/Docker 与 `.env`）、浏览器角色验收与黄金路径。未部署，未推送远端，生产零接触。
