@@ -17,6 +17,10 @@ const QINGLIAO_OPERATING_FILE = path.join(
   DATA_DIR,
   '03-数据源与历史账/清洗结果/轻疗/轻疗_经营数据_202510-202611_v1.xlsx',
 )
+const QINGLIAO_LABOR_FILE = path.join(
+  DATA_DIR,
+  '03-数据源与历史账/清洗结果/轻疗/轻疗_劳务服务费_202510-202610_v1.xlsx',
+)
 
 const FILES: Record<FgDataset, string> = {
   COA: COA_FILE,
@@ -31,6 +35,7 @@ const FILES: Record<FgDataset, string> = {
   INTERNAL_TRANSFER: BANK_FILE,
   R09_VOUCHER: R09_FILE,
   QINGLIAO_OPERATING: QINGLIAO_OPERATING_FILE,
+  QINGLIAO_LABOR: QINGLIAO_LABOR_FILE,
 }
 
 const ORDER: FgDataset[] = [
@@ -45,6 +50,7 @@ const ORDER: FgDataset[] = [
   'INTERNAL_TRANSFER',
   'R09_VOUCHER',
   'QINGLIAO_OPERATING',
+  'QINGLIAO_LABOR',
 ]
 
 async function main() {

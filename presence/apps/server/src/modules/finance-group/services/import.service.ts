@@ -9,6 +9,7 @@ import { parseExceptionWorkbook } from '../parsers/exception.parser'
 import { parseInternalTransferWorkbook } from '../parsers/internal-transfer.parser'
 import { parseInvoiceWorkbook } from '../parsers/invoice.parser'
 import { MonthlyDetailMeta, parseMonthlyDetailWorkbook } from '../parsers/monthly-detail.parser'
+import { parseQingliaoLaborWorkbook } from '../parsers/qingliao-labor.parser'
 import { parseQingliaoOperatingWorkbook } from '../parsers/qingliao-operating.parser'
 import { parseR09VoucherWorkbook } from '../parsers/r09-voucher.parser'
 import {
@@ -206,6 +207,8 @@ export class ImportService {
         return parseR09VoucherWorkbook(wb)
       case 'QINGLIAO_OPERATING':
         return parseQingliaoOperatingWorkbook(wb, fileName, fileHash)
+      case 'QINGLIAO_LABOR':
+        return parseQingliaoLaborWorkbook(wb, fileName, fileHash)
       default:
         throw new BadRequestException(`不支持的数据集：${dataset}`)
     }
@@ -251,6 +254,8 @@ export class ImportService {
         return this.writeR09VoucherGroups(rows, operator)
       case 'QINGLIAO_OPERATING':
         return this.writeChunks(rows, (row) => this.upsertQingliaoOperating(row.data, batchId))
+      case 'QINGLIAO_LABOR':
+        return this.writeChunks(rows, (row) => this.upsertQingliaoLabor(row.data, batchId))
       default:
         throw new BadRequestException(`不支持的数据集：${dataset}`)
     }
@@ -438,6 +443,31 @@ export class ImportService {
       importBatchId: batchId,
     }
     return this.prisma.fgQingliaoOperating.upsert({
+      where: { dedupeKey: data.dedupeKey },
+      update: payload,
+      create: { ...payload, dedupeKey: data.dedupeKey },
+    })
+  }
+
+  private async upsertQingliaoLabor(data: any, batchId: string) {
+    const payload = {
+      period: data.period,
+      entityCode: data.entityCode,
+      storeName: data.storeName,
+      therapist: data.therapist,
+      duration: new Prisma.Decimal(Number(data.duration).toFixed(2)),
+      coefficient: new Prisma.Decimal(Number(data.coefficient).toFixed(4)),
+      payAmount: new Prisma.Decimal(Number(data.payAmount).toFixed(2)),
+      adjustment: new Prisma.Decimal(Number(data.adjustment).toFixed(2)),
+      pretaxAmount: new Prisma.Decimal(Number(data.pretaxAmount).toFixed(2)),
+      taxWithheld: new Prisma.Decimal(Number(data.taxWithheld).toFixed(2)),
+      netPay: new Prisma.Decimal(Number(data.netPay).toFixed(2)),
+      sourceFile: data.sourceFile,
+      sourceSheet: data.sourceSheet,
+      sourceRow: data.sourceRow,
+      importBatchId: batchId,
+    }
+    return this.prisma.fgQingliaoLabor.upsert({
       where: { dedupeKey: data.dedupeKey },
       update: payload,
       create: { ...payload, dedupeKey: data.dedupeKey },

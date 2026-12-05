@@ -645,6 +645,7 @@ export const DATASET_NAMES: Record<string, string> = {
   INTERNAL_TRANSFER: '内部往来',
   R09_VOUCHER: 'R-09 平台凭证',
   QINGLIAO_OPERATING: '轻疗经营数据',
+  QINGLIAO_LABOR: '轻疗劳务数据',
 }
 export const DATASET_HINTS: Record<string, string> = {
   BANK: '招商银行收支记录导出原件或清洗后的流水汇总表；工作表名称不限，自动识别表头',
@@ -659,6 +660,7 @@ export const DATASET_HINTS: Record<string, string> = {
   INTERNAL_TRANSFER: '银行流水文件 sheet「内部往来」，用于 7×7 公司间往来矩阵',
   R09_VOUCHER: '美团平台 R-09 正式凭证，sheet「凭证-门店」「凭证-总部」，按批次入总账',
   QINGLIAO_OPERATING: '读取「渠道明细」，实收单独列示，不自动确认收入',
+  QINGLIAO_LABOR: '按疗愈师工时×系数归集门店，法定账仍在总部',
 }
 
 export const financeGroupApi = {
