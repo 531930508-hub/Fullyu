@@ -134,7 +134,9 @@ public class MonthlySettlementService extends BaseService<MonthlySettlementMappe
             }
             BigDecimal subtotal = zero(board.getSettlement().getSubtotal());
             BigDecimal minutes = zero(board.getBase().getMinutes());
-            if (subtotal.signum() == 0 && minutes.signum() == 0) {
+            // 只有人工调整、没有服务数据的疗愈师（含暂挂合作）也要生成结算单，调整同样要发钱。
+            BigDecimal adjustment = zero(board.getSettlement().getAdjustment());
+            if (subtotal.signum() == 0 && minutes.signum() == 0 && adjustment.signum() == 0) {
                 skippedEmpty++;
                 continue;
             }

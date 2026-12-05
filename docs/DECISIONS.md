@@ -305,3 +305,9 @@
 
 现象：果果（后台账号 66 / 疗愈师 46，授权门店 [8]）打开个人结算明细报「该月份数据暂时无法读取」；生产日志 10:18–10:29 多次出现 `[SHOP_SCOPE] 越权访问 entity=Massagist shopId=1 authorized=[8] adminId=66 enforce=true`。根因：12-01 上线的门店目标进度在 loadContext 里为补店长姓名调用 `massagistService.listByIds`，而 1 号店目标的店长不在她的授权门店内，被 BaseService 行级校验拒绝，整个 /incentive/mine 500；前端把任意失败统一显示为这句文案。本人看板/结算数据本就不该按门店权限拦截。修复：姓名补全改用 `listByIdsAcrossShops`，补回归用例（旧实现下该用例报同款「无权访问该门店的数据」）。验证：IncentiveExportTest 21/21；mall-admin 全量 961 用例仅 GiftCardPrepaidLedgerTest 3 个既有 NullPointer 失败（与本次无关）。回滚：`git revert 721ac86`（main 合并提交 3417821）。
 2026-12-03 11:25 已随 `fe46e1a` 发生产（jar + 管理端 dist，先建 12-02 赠券两表；备份 `/server/java/fully/backup/20261203-112538/`、`dist.bak-20261203-112823`，tag `prod-qingliao-mall-api-20261203-1125`）。测试环境同批发 `fe46e1a`，并用果果测试账号实测 `/incentive/mine` 200。详见 `qingliao/docs/ops/生产上线手册.md` §26。
+
+---
+
+**2026-12-05 决定：激励中心看板默认不按合作状态过滤（全部状态），只展示当月有数据的人；月度结算单生成把“仅有人工调整、没有服务数据”的疗愈师（含暂挂合作）也算有数据。**
+
+原因：暂挂疗愈师可能只做一笔单独调整，而调整不计入 subtotal，旧逻辑按“subtotal=0 且分钟=0”跳过，导致结算单不生成、无法确认发布，本人也看不到结算；看板默认只看合作中同样挡住暂挂人员。统一口径：服务分钟≠0 或 薪资小计≠0 或 调整≠0 才算“有数据”，看板与结算生成共用此口径。改动：`MonthlySettlementService.doGenerate`、`IncentiveDataService.fullDashboard`、看板页默认 `status=-1`；`IncentiveExportTest` 补“暂挂只有调整也展示 / 无数据不展示”用例（23/23 通过）。状态：已提交本分支，未发布测试环境，生产零接触。

@@ -288,7 +288,8 @@ export default {
     return {
       month: currentMonth(),
       shopId: null,
-      status: 1,
+      // 默认不限合作状态：当月有数据的人全部展示（含暂挂/已结束），没数据的不展示。
+      status: -1,
       page: 1,
       size: 20,
       shops: [],

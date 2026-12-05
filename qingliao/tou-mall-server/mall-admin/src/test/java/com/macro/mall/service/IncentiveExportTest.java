@@ -49,6 +49,10 @@ class IncentiveExportTest {
         TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), "export-test"), Massagist.class);
         service = new IncentiveDataService();
         access = mock(IncentiveAccessService.class);
+        // 未显式指定门店时按全局账号处理，否则 Mockito 会把 Long 默认成 0、把列表默认成空，
+        // 调整数据会被「门店范围」误过滤，看板只剩空行（也会让“有数据才展示”变成全员隐藏）。
+        when(access.resolveShopId(any())).thenReturn(null);
+        when(access.authorizedShopIds()).thenReturn(null);
         people = mock(MassagistService.class);
         query = mock(IncentiveQueryMapper.class);
         ReflectionTestUtils.setField(service, "accessService", access);
@@ -57,7 +61,8 @@ class IncentiveExportTest {
         ReflectionTestUtils.setField(service, "certMapper", mock(MassagistTrainingCertMapper.class));
         ReflectionTestUtils.setField(service, "targetMapper", mock(ShopIncentiveTargetMapper.class));
         ReflectionTestUtils.setField(service, "adjustService", mock(AdjustService.class));
-        ReflectionTestUtils.setField(service, "salaryOtherAmountService", mock(SalaryOtherAmountService.class));
+        SalaryOtherAmountService amounts = mock(SalaryOtherAmountService.class);
+        ReflectionTestUtils.setField(service, "salaryOtherAmountService", amounts);
         ReflectionTestUtils.setField(service, "salaryRecordService", mock(SalaryRecordService.class));
         IncentiveConfigBundle bundle = new IncentiveConfigBundle();
         bundle.setRule(new IncentiveRule());
@@ -103,6 +108,19 @@ class IncentiveExportTest {
             }
             return result;
         });
+        // 新口径：看板与导出只展示当月有数据的人；给每位合成人员一笔 ¥1 调整作为“有数据”。
+        List<SalaryOtherAmount> monthData = new ArrayList<>();
+        for (Massagist person : persons) {
+            SalaryOtherAmount amount = new SalaryOtherAmount();
+            amount.setId(1000L + person.getId());
+            amount.setMassagistId(person.getId());
+            amount.setShopId(person.getShopId());
+            amount.setType(1);
+            amount.setAmount(new java.math.BigDecimal("1"));
+            amount.setTitle("合成调整");
+            monthData.add(amount);
+        }
+        when(amounts.findSalaryOtherAmountList(anyString(), isNull())).thenReturn(monthData);
     }
 
     String export(Integer status) throws Throwable {
@@ -189,6 +207,32 @@ class IncentiveExportTest {
         String csv = service.exportCsv("2026-11", null);
         assertTrue(csv.contains("活动补发 +¥100.00（财务甲）"), csv);
         assertTrue(csv.contains("物料扣回 -¥30.00（财务甲）"), csv);
+    }
+
+    @Test void dashboardShowsSuspendedAdjustmentOnlyAndHidesTherapistsWithoutMonthData() {
+        SalaryOtherAmountService amounts = mock(SalaryOtherAmountService.class);
+        SalaryOtherAmount only = new SalaryOtherAmount();
+        only.setId(21L);
+        only.setMassagistId(2L);
+        only.setShopId(5L);
+        only.setType(1);
+        only.setAmount(new java.math.BigDecimal("500"));
+        only.setTitle("暂挂单独调整");
+        when(amounts.findSalaryOtherAmountList(anyString(), isNull()))
+                .thenReturn(Collections.singletonList(only));
+        ReflectionTestUtils.setField(service, "salaryOtherAmountService", amounts);
+        persons.get(1).setStatus(2);
+
+        // 默认 (-1) 不限合作状态：只留当月有数据的人，暂挂且只有人工调整的也要出现。
+        IncentiveDashboard dashboard = service.dashboard("2026-11", null, -1, 1, 20);
+        assertEquals(1, dashboard.getTherapistCount());
+        IncentiveBoard board = dashboard.getTherapists().get(0);
+        assertEquals(Long.valueOf(2), board.getMassagistId());
+        assertEquals(0, new java.math.BigDecimal("500").compareTo(board.getSettlement().getAdjustment()));
+
+        // 显式筛选合作状态时同样不展示无数据的人。
+        assertEquals(0, service.dashboard("2026-11", null, 1, 1, 20).getTherapistCount());
+        assertEquals(1, service.dashboard("2026-11", null, 2, 1, 20).getTherapistCount());
     }
 
     @Test void missingSampleLeavesRateBlankInsteadOfZero() throws Throwable {
