@@ -311,3 +311,11 @@
 **2026-12-05 决定：财务报表模块独立于集团财务导入/凭证模块，读取 fg_* 事实表；旧门店 P&L 只复用样式，不作为数据源。轻疗实收在履约确认前单列待确认收入，缺失数据不按 0 处理。报销与正式凭证未建立关联时，保守暂停报销管理层并报阻塞缺口。**
 
 落地：`feat/finance-reporting-module-20261205` 分支（基线 `ad62c2c`），后端 `apps/server/src/modules/finance-reporting`，管理端 `/finance/reports/*` 共 8 个页面；旧 `/finance/group/pnl` 仅保留重定向。现金流按「主体+账号」勾稽，余额缺失返回 null 并报缺口；导出每次生成快照与来源指纹，重新下载按快照 payload 重建并回比 SHA-256（单测覆盖 hashMatches）。渠道佣金/推广费无渠道级数据源时显示「—」，不按比例分摊；公司间抵销四件套缺件时前端禁止确认。验证：服务端 build、42+4 个财务报表单测通过，管理端 `vue-tsc && vite build` 通过。未验证：真实工作簿导入（本机无 MySQL/Docker 与 `.env`）、浏览器角色验收与黄金路径。未部署，未推送远端，生产零接触。
+
+---
+
+**2026-12-05 发布记录：财务报表模块发 presence 测试环境（8.133），生产零接触；上线时发现并修复两处 schema 缺陷。**
+
+代码：分支 `feat/finance-reporting-module-20261205`，部署 commit `0d5ed77`（含修复：① 公司间抵销唯一索引名超过 MySQL 64 字符上限，改为 `fg_ic_elim_period_line_left_right_key`；② `FgStoreAlias.entityCode/storeName` 缺 `@map`，与建表列 `entity_code/store_name` 不一致）。产物：server `dist/main.js` sha256 `a2f77a35…`、admin `dist/index.html` sha256 `b87a8803…`，本地与测试服一致；公网 admin 入口为 `https://test-presence.fullyu.cn/`（`/admin/assets/*` 非静态根，assets 在站点根 `/assets/`）。验证：12 套财务报表演示 45/45 单测通过；服务端/管理端构建通过；`presence-test` active，启动日志 11 条 `/api/v1/finance/reports/*` 路由全部 Mapped、无启动错误；`/api/v1/health` 200、`/api/v1/finance/reports/overview` 无 token 401、新前端 chunk 公网 200。
+
+DB（仅 `fullyu_test`）：执行 `additive-finance-reporting-v1.sql`（枚举 +2 值、9 张新表，幂等），种子写入 4 个 `finance:report:*` 权限并授予 `SUPER_ADMIN`/`HQ_FINANCE`（8 条映射）、16 条 P&L 行映射、6 条门店别名、2 家门店；9 个新模型 `count+findMany` 冒烟全通过。测试库现有 45 张凭证/378 分录、3059 笔银行流水、2428 笔报销可作为报表数据源；轻疗营业/劳务事实仍为 0，页面应显示缺口而非 0。备份：`/root/backups/fullyu_test-20261205-pre-finance-reporting.sql.gz`（3.0MB）、`/root/backups/test-presence-prisma-shared-20261205-165355.tgz`（schema+Prisma client+shared dist）、`/root/backups/test-presence-20261205-165620.tar.gz`（后端 dist）。回滚：后端 `rm -rf server/dist && tar -xzf test-presence-20261205-165620.tar.gz -C server/dist && systemctl restart presence-test`；Prisma/shared 解 165355 包后 `prisma generate`；DB `DROP` 9 张新表并把 `fg_import_batch.dataset` 枚举改回 11 值（或整库恢复 pre 备份）；admin 本次脚本未备份（已知缺口，回滚可重建 origin/main 版或恢复 `/root/backups/test-presence-admin-20261201-094658.tar.gz`）。未验证：真实工作簿导入、浏览器登录后角色/菜单与导出全流程；`HQ_FINANCE` 之外角色默认无新权限。生产未推送 main、未改 120.55。
