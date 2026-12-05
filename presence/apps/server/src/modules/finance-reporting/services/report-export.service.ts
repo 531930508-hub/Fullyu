@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common'
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common'
 import { Prisma } from '@prisma/client'
 import { createHash } from 'crypto'
 import { PrismaService } from '../../../common/prisma.service'
@@ -91,6 +91,30 @@ export class ReportExportService {
       base64: buffer.toString('base64'),
       rowCount,
       snapshotId: snapshot.id,
+      exportId: record.id,
+    }
+  }
+
+  async rebuild(exportId: string): Promise<ExportResult & { hashMatches: boolean; snapshotStatus: string }> {
+    const record = await this.prisma.fgReportExport.findUnique({ where: { id: exportId } })
+    if (!record) throw new NotFoundException('导出记录不存在')
+    if (!record.snapshotId) throw new BadRequestException('导出记录没有关联快照，无法重新生成')
+    const snapshot = await this.prisma.fgReportSnapshot.findUnique({ where: { id: record.snapshotId } })
+    if (!snapshot) throw new NotFoundException('报表快照不存在，无法重新生成')
+
+    const payload = snapshot.payload as unknown as ReportPayload<any>
+    const { workbook, rowCount } = buildReportWorkbook(payload, snapshot.sourceFingerprint)
+    const buffer = Buffer.from(await workbook.xlsx.writeBuffer())
+    const fileHash = createHash('sha256').update(buffer).digest('hex')
+
+    return {
+      fileName: record.fileName,
+      base64: buffer.toString('base64'),
+      rowCount,
+      fileHash,
+      hashMatches: fileHash === record.fileHash,
+      snapshotId: snapshot.id,
+      snapshotStatus: snapshot.status,
       exportId: record.id,
     }
   }

@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Get, Post, Query, Req } from '@nestjs/common'
+import { BadRequestException, Body, Controller, ForbiddenException, Get, Param, Post, Query, Req } from '@nestjs/common'
 import { ApiOperation, ApiTags } from '@nestjs/swagger'
 import { hasPermission } from '@fullyu/shared'
 import { AdminAuth } from '../../common/decorators/admin-auth.decorator'
@@ -208,6 +208,13 @@ export class FinanceReportingController {
   @ApiOperation({ summary: '导出记录' })
   async exports(@Query('page') page?: string, @Query('pageSize') pageSize?: string) {
     return this.reporting.listExports(page, pageSize)
+  }
+
+  @Get('exports/:id/download')
+  @AdminAuth('finance:report:export')
+  @ApiOperation({ summary: '按快照重新生成导出文件' })
+  async reDownload(@Param('id') id: string) {
+    return this.exporter.rebuild(id)
   }
 
   @Get('snapshots/detail')

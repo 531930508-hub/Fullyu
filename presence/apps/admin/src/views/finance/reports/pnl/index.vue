@@ -155,6 +155,7 @@ import {
 import ReportPeriodFilter from '../components/ReportPeriodFilter.vue'
 import ReportGapTable from '../components/ReportGapTable.vue'
 import PnlMatrix from '../components/PnlMatrix.vue'
+import { downloadBase64 } from '../components/report-download'
 
 const router = useRouter()
 const loading = ref(false)
@@ -331,23 +332,6 @@ async function doExport() {
   } finally {
     exporting.value = false
   }
-}
-
-function downloadBase64(base64: string, fileName: string) {
-  const binary = atob(base64)
-  const bytes = new Uint8Array(binary.length)
-  for (let index = 0; index < binary.length; index += 1) {
-    bytes[index] = binary.charCodeAt(index)
-  }
-  const blob = new Blob([bytes], {
-    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  })
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = fileName
-  link.click()
-  URL.revokeObjectURL(url)
 }
 
 function money(value: number) {

@@ -309,6 +309,12 @@ export interface ExportRecord {
   rowCount: number
   exportedBy: string
   exportedAt: string
+  snapshot: {
+    id: string
+    status: string
+    sourceFingerprint: string
+    createdAt: string
+  } | null
 }
 
 export const financeReportingApi = {
@@ -335,4 +341,6 @@ export const financeReportingApi = {
     post<ExportResult>('/finance/reports/export', data),
   exports: (query: { page?: number; pageSize?: number }) =>
     get<{ total: number; page: number; pageSize: number; items: ExportRecord[] }>('/finance/reports/exports', query),
+  reDownload: (id: string) =>
+    get<ExportResult & { hashMatches: boolean; snapshotStatus: string }>(`/finance/reports/exports/${id}/download`),
 }

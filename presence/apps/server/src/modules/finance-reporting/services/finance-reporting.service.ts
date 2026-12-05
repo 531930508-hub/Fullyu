@@ -204,7 +204,25 @@ export class FinanceReportingService {
         take: pageSize,
       }),
     ])
-    return { total, page, pageSize, items }
+    const snapshotIds = items
+      .map((item) => item.snapshotId)
+      .filter((id): id is string => Boolean(id))
+    const snapshots = snapshotIds.length
+      ? await this.prisma.fgReportSnapshot.findMany({
+          where: { id: { in: snapshotIds } },
+          select: { id: true, status: true, sourceFingerprint: true, createdAt: true },
+        })
+      : []
+    const snapshotMap = new Map(snapshots.map((snapshot) => [snapshot.id, snapshot]))
+    return {
+      total,
+      page,
+      pageSize,
+      items: items.map((item) => ({
+        ...item,
+        snapshot: item.snapshotId ? snapshotMap.get(item.snapshotId) || null : null,
+      })),
+    }
   }
 
   async getSnapshot(id: string) {

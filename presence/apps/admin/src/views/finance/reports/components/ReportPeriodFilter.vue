@@ -56,7 +56,7 @@ import { financeGroupApi, type FgEntity, type FgStore } from '@/api/finance-grou
 import type { ReportQuery } from '@/api/finance-reporting'
 
 const props = withDefaults(
-  defineProps<{ showEntity?: boolean; showStore?: boolean }>(),
+  defineProps<{ showEntity?: boolean; showStore?: boolean; initialPeriod?: string }>(),
   { showEntity: true, showStore: true },
 )
 const emit = defineEmits<{ (e: 'change', query: ReportQuery): void }>()
@@ -78,6 +78,14 @@ const storeOptions = computed(() => {
 })
 
 onMounted(async () => {
+  if (props.initialPeriod) {
+    if (props.initialPeriod.includes('..')) {
+      mode.value = 'range'
+      rangeText.value = props.initialPeriod
+    } else if (/^\d{4}-\d{2}$/.test(props.initialPeriod)) {
+      month.value = dayjs(`${props.initialPeriod}-01`)
+    }
+  }
   try {
     const [entityList, storeList] = await Promise.all([financeGroupApi.entities(), financeGroupApi.stores()])
     entities.value = entityList
