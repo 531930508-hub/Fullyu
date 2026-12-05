@@ -9,6 +9,7 @@ import { parseExceptionWorkbook } from '../parsers/exception.parser'
 import { parseInternalTransferWorkbook } from '../parsers/internal-transfer.parser'
 import { parseInvoiceWorkbook } from '../parsers/invoice.parser'
 import { MonthlyDetailMeta, parseMonthlyDetailWorkbook } from '../parsers/monthly-detail.parser'
+import { parseQingliaoOperatingWorkbook } from '../parsers/qingliao-operating.parser'
 import { parseR09VoucherWorkbook } from '../parsers/r09-voucher.parser'
 import {
   parseMainLedgerWorkbook,
@@ -101,7 +102,7 @@ export class ImportService {
 
     try {
       const wb = await loadWorkbookFromBase64(base64)
-      const result = await this.dispatchParse(dataset, wb, safeName, monthlyMeta)
+      const result = await this.dispatchParse(dataset, wb, safeName, hash, monthlyMeta)
       const rows = result.rows
       if (!rows.length && result.errors.length) {
         throw new BadRequestException(result.errors[0]?.message || '没有可导入的数据行')
@@ -176,6 +177,7 @@ export class ImportService {
     dataset: FgDataset,
     wb: Awaited<ReturnType<typeof loadWorkbookFromBase64>>,
     fileName: string,
+    fileHash: string,
     monthlyMeta: MonthlyDetailMeta | null,
   ) {
     switch (dataset) {
@@ -202,6 +204,8 @@ export class ImportService {
         return parseInternalTransferWorkbook(wb, fileName)
       case 'R09_VOUCHER':
         return parseR09VoucherWorkbook(wb)
+      case 'QINGLIAO_OPERATING':
+        return parseQingliaoOperatingWorkbook(wb, fileName, fileHash)
       default:
         throw new BadRequestException(`不支持的数据集：${dataset}`)
     }
@@ -212,6 +216,7 @@ export class ImportService {
     if (typeof data.total === 'number') return Math.abs(data.total)
     if (typeof data.amountTotal === 'number') return Math.abs(data.amountTotal)
     if (typeof data.amountAbs === 'number') return Math.abs(data.amountAbs)
+    if (typeof data.netAmount === 'number') return Math.abs(data.netAmount)
     if (typeof data.amount === 'number') return Math.abs(data.amount)
     if (typeof data.debit === 'number') return Math.abs(data.debit)
     return 0
@@ -244,6 +249,8 @@ export class ImportService {
         return this.writeChunks(rows, (row) => this.upsertInternalTransfer(row.data, batchId))
       case 'R09_VOUCHER':
         return this.writeR09VoucherGroups(rows, operator)
+      case 'QINGLIAO_OPERATING':
+        return this.writeChunks(rows, (row) => this.upsertQingliaoOperating(row.data, batchId))
       default:
         throw new BadRequestException(`不支持的数据集：${dataset}`)
     }
@@ -408,6 +415,29 @@ export class ImportService {
       importBatchId: batchId,
     }
     return this.prisma.fgInternalTransfer.upsert({
+      where: { dedupeKey: data.dedupeKey },
+      update: payload,
+      create: { ...payload, dedupeKey: data.dedupeKey },
+    })
+  }
+
+  private async upsertQingliaoOperating(data: any, batchId: string) {
+    const payload = {
+      period: data.period,
+      entityCode: data.entityCode,
+      storeName: data.storeName,
+      category: data.category,
+      channel: data.channel,
+      orderCount: data.orderCount,
+      amount: new Prisma.Decimal(Number(data.amount).toFixed(2)),
+      refund: new Prisma.Decimal(Number(data.refund).toFixed(2)),
+      netAmount: new Prisma.Decimal(Number(data.netAmount).toFixed(2)),
+      sourceFile: data.sourceFile,
+      sourceSheet: data.sourceSheet,
+      sourceRow: data.sourceRow,
+      importBatchId: batchId,
+    }
+    return this.prisma.fgQingliaoOperating.upsert({
       where: { dedupeKey: data.dedupeKey },
       update: payload,
       create: { ...payload, dedupeKey: data.dedupeKey },

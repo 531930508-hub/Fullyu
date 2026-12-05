@@ -13,6 +13,10 @@ const REIMB_FILE = path.join(DATA_DIR, '03-数据源与历史账/清洗结果/20
 const INVOICE_FILE = path.join(DATA_DIR, '03-数据源与历史账/清洗结果/202611/FY_发票全量_进销项_202504-202610_v2.xlsx')
 const COA_FILE = path.join(DATA_DIR, '01-基础架构/02-COA集团统一科目表-v2-对齐金蝶.xlsx')
 const R09_FILE = path.join(DATA_DIR, '05-月度账务/历史凭证/FY_美团平台凭证_202507-202610_v1.xlsx')
+const QINGLIAO_OPERATING_FILE = path.join(
+  DATA_DIR,
+  '03-数据源与历史账/清洗结果/轻疗/轻疗_经营数据_202510-202611_v1.xlsx',
+)
 
 const FILES: Record<FgDataset, string> = {
   COA: COA_FILE,
@@ -26,6 +30,7 @@ const FILES: Record<FgDataset, string> = {
   MONTHLY_DETAIL: '',
   INTERNAL_TRANSFER: BANK_FILE,
   R09_VOUCHER: R09_FILE,
+  QINGLIAO_OPERATING: QINGLIAO_OPERATING_FILE,
 }
 
 const ORDER: FgDataset[] = [
@@ -39,6 +44,7 @@ const ORDER: FgDataset[] = [
   'EXCEPTION',
   'INTERNAL_TRANSFER',
   'R09_VOUCHER',
+  'QINGLIAO_OPERATING',
 ]
 
 async function main() {
