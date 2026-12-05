@@ -1,7 +1,8 @@
 package com.macro.mall.incentive.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.github.pagehelper.PageHelper;
+import com.github.pagehelper.PageInfo;
 import com.macro.mall.common.exception.BusinessException;
 import com.macro.mall.entity.Massagist;
 import com.macro.mall.entity.SalaryOtherAmount;
@@ -65,8 +66,9 @@ public class IncentiveAdjustmentService {
         int no = pageNo == null || pageNo < 1 ? 1 : pageNo;
         int size = pageSize == null || pageSize < 1 ? 20 : Math.min(pageSize, 200);
         LambdaQueryWrapper<SalaryOtherAmount> wrapper = buildWrapper(selected, shopId, massagistId, keyword);
-        Page<SalaryOtherAmount> page = salaryOtherAmountService.page(new Page<>(no, size), wrapper);
-        List<SalaryOtherAmount> rows = page.getRecords();
+        PageHelper.startPage(no, size);
+        List<SalaryOtherAmount> rows = salaryOtherAmountService.list(wrapper);
+        long total = new PageInfo<>(rows).getTotal();
         List<IncentiveAdjustmentView> list = toViews(rows);
 
         List<SalaryOtherAmount> all = salaryOtherAmountService.list(wrapper);
@@ -90,7 +92,7 @@ public class IncentiveAdjustmentService {
         result.put("month", selected);
         result.put("shopId", shopId);
         result.put("list", list);
-        result.put("total", page.getTotal());
+        result.put("total", total);
         result.put("pageNum", no);
         result.put("pageSize", size);
         result.put("summary", summary);
