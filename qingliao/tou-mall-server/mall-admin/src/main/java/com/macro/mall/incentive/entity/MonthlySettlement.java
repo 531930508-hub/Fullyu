@@ -52,6 +52,14 @@ public class MonthlySettlement extends BaseEntity {
 
     private BigDecimal adjustmentAmount;
 
+    /** 当前薪资调整台账合计，仅查询时计算，不落库。 */
+    @TableField(exist = false)
+    private BigDecimal currentAdjustmentAmount;
+
+    /** 当前台账与快照的差额，仅查询时计算，不落库。 */
+    @TableField(exist = false)
+    private BigDecimal pendingAdjustmentAmount;
+
     private BigDecimal subtotal;
 
     private BigDecimal gross;

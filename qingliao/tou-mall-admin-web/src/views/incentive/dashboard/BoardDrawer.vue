@@ -41,6 +41,13 @@
         </p>
       </div>
 
+      <div v-if="meta && numberValue(meta.pendingAdjustmentAmount) !== 0" class="pending-box">
+        <i class="el-icon-warning-outline"></i>
+        快照生成后薪资调整台账又有 {{ signedMoney(meta.pendingAdjustmentAmount) }} 变化，不会自动回写本单；
+        <template v-if="meta.frozen">需先撤销确认并重新生成草稿。</template>
+        <template v-else>重新生成草稿后生效。</template>
+      </div>
+
       <section class="detail-section">
         <div class="section-title">
           <h3>本月奖励构成</h3>
@@ -64,16 +71,40 @@
             <strong>{{ money(board.manager.totalAmount) }}</strong>
           </div>
           <div class="amount-item">
+            <small>激励小计（调整前）</small>
+            <strong>{{ money(board.settlement.subtotal) }}</strong>
+          </div>
+          <div class="amount-item">
             <small>其他调整</small>
-            <strong>{{ money(board.settlement.adjustment) }}</strong>
+            <strong>{{ signedMoney(board.settlement.adjustment) }}</strong>
           </div>
           <div class="amount-item total">
-            <small>激励合计</small>
-            <strong>{{ money(board.settlement.subtotal) }}</strong>
+            <small>调整后合计</small>
+            <strong>{{ money(board.settlement.gross) }}</strong>
           </div>
         </div>
         <div v-if="numberValue(board.repurchase.potentialAmount) > numberValue(board.repurchase.totalAmount)" class="subtle-line">
           复购潜力 ¥{{ money(board.repurchase.potentialAmount) }}；未计入部分可能因老客留存未达门槛、新客样本不足或下一档尚未达成，详见下方说明。
+        </div>
+
+        <div v-if="adjustments.length" class="adjust-box">
+          <div class="adjust-head">
+            <span>人工调整明细</span>
+            <small>共 {{ adjustments.length }} 笔 · 合计 {{ signedMoney(board.settlement.adjustment) }}</small>
+          </div>
+          <div v-for="(item, index) in adjustments" :key="item.id || index" class="adjust-item">
+            <div class="adjust-main">
+              <b>{{ item.title || '薪资调整' }}</b>
+              <small v-if="item.content">{{ item.content }}</small>
+            </div>
+            <div class="adjust-meta">
+              <span>{{ item.operatorName || '录入人未记录' }}</span>
+              <em>{{ shortTime(item.createTime) }}</em>
+            </div>
+            <strong :class="{minus: numberValue(item.signedAmount) < 0}">
+              {{ signedMoney(item.signedAmount) }}
+            </strong>
+          </div>
         </div>
       </section>
 
@@ -343,8 +374,9 @@
           <div><span>店长奖励</span><b>¥{{ money(board.settlement.managerReward) }}</b></div>
           <div><span>培训达标奖励</span><b>¥{{ money(board.settlement.trainingReward) }}</b></div>
           <div><span>复购接单奖励</span><b>¥{{ money(board.settlement.repurchaseReward) }}</b></div>
-          <div><span>其他调整</span><b>¥{{ money(board.settlement.adjustment) }}</b></div>
-          <div class="emphasis"><span>激励合计</span><b>¥{{ money(board.settlement.subtotal) }}</b></div>
+          <div><span>激励小计（调整前）</span><b>¥{{ money(board.settlement.subtotal) }}</b></div>
+          <div><span>其他调整</span><b>{{ signedMoney(board.settlement.adjustment) }}</b></div>
+          <div class="emphasis"><span>调整后合计</span><b>¥{{ money(board.settlement.gross) }}</b></div>
           <div><span>服务费折算（÷{{ board.settlement.serviceFeeDivisor }}）</span><b>¥{{ money(board.settlement.preTax) }}</b></div>
           <div><span>年累计计税前</span><b>¥{{ money(board.settlement.annualIncome) }}</b></div>
           <div><span>计税起算月</span><b>{{ board.settlement.taxStartMonth || '—' }}</b></div>
@@ -377,6 +409,9 @@ export default {
     meta: {type: Object, default: null}
   },
   computed: {
+    adjustments() {
+      return (this.board && this.board.adjustments) || []
+    },
     bands() {
       const list = this.board && this.board.base && this.board.base.bands
       return list && list.length ? list : []
@@ -456,6 +491,13 @@ export default {
     decimal,
     percent,
     numberValue,
+    /** 金额带正负号，0 不显示符号；用于调整项与调整后合计链路。 */
+    signedMoney(value) {
+      const num = numberValue(value)
+      if (num > 0) return '+¥' + this.money(num)
+      if (num < 0) return '-¥' + this.money(Math.abs(num))
+      return '¥' + this.money(0)
+    },
     status(project) {
       return trainingStatus(project)
     },
@@ -621,6 +663,21 @@ export default {
   }
 }
 
+.pending-box {
+  margin-top: 12px;
+  background: #FFF4E5;
+  border: 1px solid #F3D5AC;
+  border-radius: 10px;
+  padding: 10px 14px;
+  font-size: 12px;
+  color: #8A5A12;
+  line-height: 1.7;
+
+  i {
+    margin-right: 6px;
+  }
+}
+
 .detail-section {
   background: #fff;
   border-radius: 12px;
@@ -684,6 +741,89 @@ export default {
   color: #79747E;
   line-height: 1.8;
   margin: 10px 0 0;
+}
+
+.adjust-box {
+  margin-top: 12px;
+  border: 1px solid #E7E4EC;
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.adjust-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  padding: 10px 12px;
+  background: #FAF9FC;
+  border-bottom: 1px solid #EFECF3;
+
+  span {
+    font-size: 12px;
+    font-weight: 600;
+    color: #2B2930;
+  }
+
+  small {
+    font-size: 11px;
+    color: #79747E;
+  }
+}
+
+.adjust-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  padding: 10px 12px;
+
+  & + & {
+    border-top: 1px dashed #EFECF3;
+  }
+
+  strong {
+    font-size: 13px;
+    color: #2E7D32;
+    white-space: nowrap;
+
+    &.minus {
+      color: #C62828;
+    }
+  }
+}
+
+.adjust-main {
+  min-width: 0;
+
+  b {
+    display: block;
+    font-size: 12px;
+    color: #2B2930;
+    font-weight: 600;
+  }
+
+  small {
+    display: block;
+    margin-top: 3px;
+    font-size: 11px;
+    color: #79747E;
+    line-height: 1.5;
+    word-break: break-all;
+  }
+}
+
+.adjust-meta {
+  min-width: 0;
+  text-align: right;
+
+  span,
+  em {
+    display: block;
+    font-size: 10.5px;
+    color: #9A96A2;
+    font-style: normal;
+  }
 }
 
 .hint-line.warn {

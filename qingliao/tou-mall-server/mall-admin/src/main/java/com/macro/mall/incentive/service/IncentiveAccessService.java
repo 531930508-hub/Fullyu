@@ -44,6 +44,9 @@ public class IncentiveAccessService {
     @Value("${incentive.shop-manager-roles:店长}")
     private String shopManagerRole;
 
+    @Value("${incentive.adjust-roles:超级管理员,总助,财务,admin}")
+    private String adjustRoles;
+
     @Autowired
     private UmsAdminService adminService;
 
@@ -215,6 +218,24 @@ public class IncentiveAccessService {
     public void requireSuperAdmin() {
         if (!isSuperAdmin()) {
             throw new BusinessException("仅超级管理员可执行该操作");
+        }
+    }
+
+    /**
+     * 人工薪资调整的维护角色。与全局角色分开配置，避免运营在未授权的情况下改钱。
+     */
+    public boolean isAdjuster() {
+        UmsAdmin admin = currentAdmin();
+        List<UmsRole> roles = adminService.getRoleList(admin.getId());
+        if (hasRoleIn(roles, adjustRoles)) {
+            return true;
+        }
+        return Long.valueOf(1L).equals(admin.getId()) && currentMassagistIdOrNull() == null;
+    }
+
+    public void requireAdjuster() {
+        if (!isAdjuster()) {
+            throw new BusinessException("仅超级管理员/总助/财务可维护薪资调整");
         }
     }
 

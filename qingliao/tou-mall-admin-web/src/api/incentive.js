@@ -155,6 +155,26 @@ export default {
   exportAssessments(params) {
     return request({url: '/incentive/training-assessments/export', method: 'get', params, responseType: 'blob'})
   },
+  // ---------------- 薪资调整 ----------------
+  adjustments(params) {
+    return request({url: '/incentive/adjustments', method: 'get', params})
+  },
+  saveAdjustment(data) {
+    return request({url: '/incentive/adjustments', method: 'post', data})
+  },
+  deleteAdjustment(id) {
+    return request({url: `/incentive/adjustments/${id}`, method: 'delete'})
+  },
+  importAdjustments(file) {
+    const formData = new FormData()
+    formData.append('file', file)
+    return request.post('/incentive/adjustments/import', formData, {
+      headers: {'Content-Type': 'multipart/form-data'}
+    })
+  },
+  exportAdjustments(params) {
+    return request({url: '/incentive/adjustments/export', method: 'get', params, responseType: 'blob'})
+  },
   exportCertifications(params) {
     return request({url: '/incentive/training-certifications/export', method: 'get', params, responseType: 'blob'})
   },

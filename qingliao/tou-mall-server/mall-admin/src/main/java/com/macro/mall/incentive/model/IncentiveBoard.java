@@ -53,5 +53,8 @@ public class IncentiveBoard {
 
     private SettlementResult settlement = new SettlementResult();
 
+    /** 人工薪资调整逐条明细，按录入时间倒序；旧结算快照没有该字段时为空。 */
+    private List<SettlementAdjustment> adjustments = new ArrayList<>();
+
     private List<String> warnings = new ArrayList<>();
 }
