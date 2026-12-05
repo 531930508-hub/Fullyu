@@ -149,6 +149,16 @@ describe('IntercompanyReportService', () => {
             status: 'PROPOSED',
             note: null,
           },
+          {
+            id: 'el2',
+            period: '2026-01',
+            lineKey: 'REVENUE',
+            fromEntityCode: 'FU',
+            toEntityCode: 'SJ',
+            amount: 80,
+            status: 'REJECTED',
+            note: '证据不足',
+          },
         ]),
       },
       fgEntity: {

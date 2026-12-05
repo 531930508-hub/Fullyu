@@ -105,7 +105,7 @@ export class IntercompanyReportService {
           note: row.note,
         })),
       proposed: eliminationRows
-        .filter((row) => row.status !== 'CONFIRMED')
+        .filter((row) => row.status === 'PROPOSED')
         .map((row) => ({
           id: row.id,
           period: row.period,
