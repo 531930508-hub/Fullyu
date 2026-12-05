@@ -109,7 +109,21 @@ export const MENU_CONFIG: MenuItem[] = [
       { key: 'finance-group-gl', title: '总账凭证', path: '/finance/group/gl', perm: ['finance:voucher:generate'] },
       { key: 'finance-group-vouchers', title: '凭证中心', path: '/finance/group/vouchers', perm: ['finance:voucher:generate'] },
       { key: 'finance-group-intercompany', title: '公司间往来', path: '/finance/group/intercompany', perm: ['finance:group:view'] },
-      { key: 'finance-group-pnl', title: '损益看板', path: '/finance/group/pnl', perm: ['finance:group:view'] },
+    ],
+  },
+  {
+    key: 'finance-reports',
+    title: '财务报表',
+    icon: 'FundViewOutlined',
+    children: [
+      { key: 'finance-reports-overview', title: '财务健康总览', path: '/finance/reports/overview', perm: ['finance:report:view'] },
+      { key: 'finance-reports-pnl', title: '门店月度P&L', path: '/finance/reports/pnl', perm: ['finance:report:view'] },
+      { key: 'finance-reports-cash-flow', title: '现金流量表', path: '/finance/reports/cash-flow', perm: ['finance:report:view'] },
+      { key: 'finance-reports-channel', title: '渠道成本', path: '/finance/reports/channel', perm: ['finance:report:view'] },
+      { key: 'finance-reports-labor', title: '劳务成本', path: '/finance/reports/labor', perm: ['finance:report:view'] },
+      { key: 'finance-reports-intercompany', title: '公司间往来', path: '/finance/reports/intercompany', perm: ['finance:report:view'] },
+      { key: 'finance-reports-data-quality', title: '数据质量与税务风险', path: '/finance/reports/data-quality', perm: ['finance:report:view'] },
+      { key: 'finance-reports-exports', title: '导出中心', path: '/finance/reports/exports', perm: ['finance:report:view'] },
     ],
   },
   {

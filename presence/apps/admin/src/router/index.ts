@@ -287,9 +287,56 @@ const routes: RouteRecordRaw[] = [
       },
       {
         path: 'finance/group/pnl',
-        name: 'FinanceGroupPnl',
-        component: () => import('@/views/finance/group/pnl/index.vue'),
-        meta: { title: '损益看板', icon: 'FundViewOutlined', module: 'finance', perm: ['finance:group:view'] },
+        redirect: '/finance/reports/pnl',
+        meta: { title: '损益看板' },
+      },
+      {
+        path: 'finance/reports/overview',
+        name: 'FinanceReportsOverview',
+        component: () => import('@/views/finance/reports/overview/index.vue'),
+        meta: { title: '财务健康总览', icon: 'DashboardOutlined', module: 'finance', perm: ['finance:report:view'] },
+      },
+      {
+        path: 'finance/reports/pnl',
+        name: 'FinanceReportsPnl',
+        component: () => import('@/views/finance/reports/pnl/index.vue'),
+        meta: { title: '门店月度P&L', icon: 'FundViewOutlined', module: 'finance', perm: ['finance:report:view'] },
+      },
+      {
+        path: 'finance/reports/cash-flow',
+        name: 'FinanceReportsCashFlow',
+        component: () => import('@/views/finance/reports/cash-flow/index.vue'),
+        meta: { title: '现金流量表', icon: 'TransactionOutlined', module: 'finance', perm: ['finance:report:view'] },
+      },
+      {
+        path: 'finance/reports/channel',
+        name: 'FinanceReportsChannel',
+        component: () => import('@/views/finance/reports/channel/index.vue'),
+        meta: { title: '渠道成本', icon: 'PieChartOutlined', module: 'finance', perm: ['finance:report:view'] },
+      },
+      {
+        path: 'finance/reports/labor',
+        name: 'FinanceReportsLabor',
+        component: () => import('@/views/finance/reports/labor/index.vue'),
+        meta: { title: '劳务成本', icon: 'TeamOutlined', module: 'finance', perm: ['finance:report:view'] },
+      },
+      {
+        path: 'finance/reports/intercompany',
+        name: 'FinanceReportsIntercompany',
+        component: () => import('@/views/finance/reports/intercompany/index.vue'),
+        meta: { title: '公司间往来', icon: 'SwapOutlined', module: 'finance', perm: ['finance:report:view'] },
+      },
+      {
+        path: 'finance/reports/data-quality',
+        name: 'FinanceReportsDataQuality',
+        component: () => import('@/views/finance/reports/data-quality/index.vue'),
+        meta: { title: '数据质量与税务风险', icon: 'SafetyCertificateOutlined', module: 'finance', perm: ['finance:report:view'] },
+      },
+      {
+        path: 'finance/reports/exports',
+        name: 'FinanceReportsExports',
+        component: () => import('@/views/finance/reports/exports/index.vue'),
+        meta: { title: '导出中心', icon: 'DownloadOutlined', module: 'finance', perm: ['finance:report:view'] },
       },
       // 系统管理模块
       {
