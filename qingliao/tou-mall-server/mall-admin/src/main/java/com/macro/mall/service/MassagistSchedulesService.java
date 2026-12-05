@@ -14,6 +14,8 @@ import com.macro.mall.entity.MassagistSchedules;
 import com.macro.mall.entity.Shop;
 import com.macro.mall.mapper.MassagistSchedulesMapper;
 import com.macro.mall.service.base.BaseService;
+import com.macro.mall.service.base.ShopScope;
+import com.macro.mall.service.base.ShopScopeHolder;
 import com.macro.mall.service.base.WrapperBuilder;
 import com.macro.mall.service.shop.ShopService;
 import com.macro.mall.utils.DateUtil;
@@ -66,6 +68,35 @@ public class MassagistSchedulesService extends BaseService<MassagistSchedulesMap
                 // 周视图按区间取一周排班：dayStart/dayEnd（含首尾），与单日 day 互斥使用
                 .between("day", params.get("day_start"), params.get("day_end"))
                 .getQueryWrapper();
+    }
+
+    /**
+     * 排班可见性按「接单门店」收敛：调店段归目标店（target_shop_id），其余归所属店（shop_id）。
+     * 只按 shop_id 收敛会把调入本店的调店行整行过滤掉。
+     */
+    @Override
+    protected void applyShopScope(QueryWrapper<MassagistSchedules> queryWrapper, Map<String, Object> params) {
+        if (queryWrapper == null) {
+            return;
+        }
+        if (params != null && Boolean.TRUE.equals(params.get("ignoreShopScope"))) {
+            return;
+        }
+        ShopScope scope = ShopScopeHolder.current();
+        if (scope == null || scope.isGlobal()) {
+            return;
+        }
+        if (scope.isEmpty()) {
+            throw new BusinessException("当前账号尚未配置可查看门店");
+        }
+        List<Long> shopIds = scope.effectiveShopIds();
+        if (shopIds == null || shopIds.isEmpty()) {
+            throw new BusinessException("当前账号尚未配置可查看门店");
+        }
+        queryWrapper.and(q -> q
+                .nested(t -> t.in("shop_id", shopIds))
+                .or()
+                .nested(t -> t.gt("target_shop_id", 0).in("target_shop_id", shopIds)));
     }
 
     @Autowired
@@ -159,7 +190,8 @@ public class MassagistSchedulesService extends BaseService<MassagistSchedulesMap
     public void buildDetail(List<MassagistSchedules> schedulesList) {
         if (!CollectionUtils.isEmpty(schedulesList)) {
             List<Long> massagistIds = schedulesList.stream().filter(e -> !ObjUtil.isEmpty(e.getMassagistId())).map(MassagistSchedules::getMassagistId).collect(Collectors.toList());
-            List<Massagist> massagistList = massagistService.listByIds(massagistIds);
+            // 调店调入本店的人档案可能在别的门店：展示型跨店读取，避免实体级门店校验把整页拒掉
+            List<Massagist> massagistList = massagistService.listByIdsAcrossShops(massagistIds);
             Map<Long, Massagist> massagistMap = massagistList.stream().collect(Collectors.toMap(Massagist::getId, s -> s));
             schedulesList.forEach(e -> {
                 Long massagistId = e.getMassagistId();
