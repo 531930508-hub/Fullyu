@@ -139,7 +139,7 @@ CREATE TABLE IF NOT EXISTS `fg_intercompany_elimination` (
     `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     `updated_at` DATETIME(3) NOT NULL,
 
-    UNIQUE INDEX `fg_intercompany_elimination_period_line_key_left_entry_id_right_entry_id_key`(`period`, `line_key`, `left_entry_id`, `right_entry_id`),
+    UNIQUE INDEX `fg_ic_elim_period_line_left_right_key`(`period`, `line_key`, `left_entry_id`, `right_entry_id`),
     INDEX `fg_intercompany_elimination_period_status_idx`(`period`, `status`),
     PRIMARY KEY (`id`)
 ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;

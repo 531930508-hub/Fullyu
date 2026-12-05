@@ -3062,7 +3062,7 @@ model FgIntercompanyElimination {
   createdAt      DateTime  @default(now()) @map("created_at")
   updatedAt      DateTime  @updatedAt @map("updated_at")
 
-  @@unique([period, lineKey, leftEntryId, rightEntryId])
+  @@unique([period, lineKey, leftEntryId, rightEntryId], map: "fg_ic_elim_period_line_left_right_key")
   @@index([period, status])
   @@map("fg_intercompany_elimination")
 }
