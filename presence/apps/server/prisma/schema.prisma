@@ -2342,6 +2342,8 @@ enum FgDataset {
   MONTHLY_DETAIL
   INTERNAL_TRANSFER
   R09_VOUCHER
+  QINGLIAO_OPERATING
+  QINGLIAO_LABOR
 }
 
 enum FgImportStatus {
@@ -2933,6 +2935,170 @@ model FgKingdeeSnapshot {
 
   @@index([period, bookCode])
   @@map("fg_kingdee_snapshot")
+}
+
+model FgQingliaoOperating {
+  id            String   @id @default(cuid())
+  dedupeKey     String   @unique @map("dedupe_key") @db.VarChar(191)
+  period        String   @db.VarChar(7)
+  entityCode    String?  @map("entity_code") @db.VarChar(10)
+  storeName     String?  @map("store_name") @db.VarChar(100)
+  category      String   @db.VarChar(100)
+  channel       String   @db.VarChar(100)
+  orderCount    Int      @default(0) @map("order_count")
+  amount        Decimal  @db.Decimal(18, 2)
+  refund        Decimal  @db.Decimal(18, 2)
+  netAmount     Decimal  @map("net_amount") @db.Decimal(18, 2)
+  sourceFile    String   @map("source_file") @db.VarChar(255)
+  sourceSheet   String   @map("source_sheet") @db.VarChar(100)
+  sourceRow     Int      @map("source_row")
+  importBatchId String   @map("import_batch_id") @db.VarChar(30)
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  @@index([period, importBatchId])
+  @@index([entityCode, storeName, period])
+  @@map("fg_qingliao_operating")
+}
+
+model FgQingliaoLabor {
+  id            String   @id @default(cuid())
+  dedupeKey     String   @unique @map("dedupe_key") @db.VarChar(191)
+  period        String   @db.VarChar(7)
+  entityCode    String?  @map("entity_code") @db.VarChar(10)
+  storeName     String?  @map("store_name") @db.VarChar(100)
+  therapist     String   @db.VarChar(100)
+  duration      Decimal  @db.Decimal(18, 2)
+  coefficient   Decimal  @db.Decimal(18, 4)
+  payAmount     Decimal  @map("pay_amount") @db.Decimal(18, 2)
+  adjustment    Decimal  @db.Decimal(18, 2)
+  pretaxAmount  Decimal  @map("pretax_amount") @db.Decimal(18, 2)
+  taxWithheld   Decimal  @map("tax_withheld") @db.Decimal(18, 2)
+  netPay        Decimal  @map("net_pay") @db.Decimal(18, 2)
+  sourceFile    String   @map("source_file") @db.VarChar(255)
+  sourceSheet   String   @map("source_sheet") @db.VarChar(100)
+  sourceRow     Int      @map("source_row")
+  importBatchId String   @map("import_batch_id") @db.VarChar(30)
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  @@index([period, importBatchId])
+  @@index([entityCode, storeName, period])
+  @@map("fg_qingliao_labor")
+}
+
+model FgStoreAlias {
+  id              String   @id @default(cuid())
+  alias           String   @unique @db.VarChar(100)
+  normalizedAlias String   @unique @map("normalized_alias") @db.VarChar(100)
+  entityCode      String   @db.VarChar(10)
+  storeName       String   @db.VarChar(100)
+  source          String   @db.VarChar(30)
+  active          Boolean  @default(true)
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  @@index([entityCode, storeName])
+  @@map("fg_store_alias")
+}
+
+model FgReportLineMap {
+  id            String   @id @default(cuid())
+  reportType    String   @map("report_type") @db.VarChar(30)
+  scope         String   @db.VarChar(20)
+  accountPrefix String   @map("account_prefix") @db.VarChar(20)
+  lineKey       String   @map("line_key") @db.VarChar(50)
+  priority      Int      @default(100)
+  active        Boolean  @default(true)
+  note          String?  @db.VarChar(255)
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  @@unique([reportType, scope, accountPrefix])
+  @@index([reportType, scope, active, priority])
+  @@map("fg_report_line_map")
+}
+
+model FgCashFlowClassification {
+  id          String    @id @default(cuid())
+  bankTxnId   String    @unique @map("bank_txn_id") @db.VarChar(30)
+  category    String    @db.VarChar(20)
+  subcategory String?   @db.VarChar(50)
+  source      String    @db.VarChar(20)
+  ruleCode    String?   @map("rule_code") @db.VarChar(50)
+  note        String?   @db.VarChar(255)
+  confirmedBy String?   @map("confirmed_by") @db.VarChar(100)
+  confirmedAt DateTime? @map("confirmed_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  @@index([category])
+  @@map("fg_cash_flow_classification")
+}
+
+model FgReimbursementVoucherLink {
+  id              String   @id @default(cuid())
+  reimbursementId String   @map("reimbursement_id") @db.VarChar(30)
+  voucherId       String   @map("voucher_id") @db.VarChar(30)
+  amount          Decimal  @db.Decimal(18, 2)
+  linkType        String   @map("link_type") @db.VarChar(20)
+  createdBy       String   @map("created_by") @db.VarChar(100)
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  @@unique([reimbursementId, voucherId])
+  @@index([voucherId])
+  @@map("fg_reimbursement_voucher_link")
+}
+
+model FgIntercompanyElimination {
+  id             String    @id @default(cuid())
+  period         String    @db.VarChar(7)
+  lineKey        String    @map("line_key") @db.VarChar(50)
+  fromEntityCode String    @map("from_entity_code") @db.VarChar(10)
+  toEntityCode   String    @map("to_entity_code") @db.VarChar(10)
+  amount         Decimal   @db.Decimal(18, 2)
+  leftEntryId    String    @map("left_entry_id") @db.VarChar(30)
+  rightEntryId   String    @map("right_entry_id") @db.VarChar(30)
+  status         String    @default("PROPOSED") @db.VarChar(20)
+  note           String?   @db.VarChar(255)
+  confirmedBy    String?   @map("confirmed_by") @db.VarChar(100)
+  confirmedAt    DateTime? @map("confirmed_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  @@unique([period, lineKey, leftEntryId, rightEntryId])
+  @@index([period, status])
+  @@map("fg_intercompany_elimination")
+}
+
+model FgReportSnapshot {
+  id                String    @id @default(cuid())
+  reportType        String    @map("report_type") @db.VarChar(30)
+  period            String    @db.VarChar(7)
+  scopeKey          String    @map("scope_key") @db.VarChar(191)
+  payload           Json
+  sourceFingerprint String    @map("source_fingerprint") @db.VarChar(64)
+  status            String    @default("DRAFT") @db.VarChar(20)
+  createdBy         String    @map("created_by") @db.VarChar(100)
+  createdAt         DateTime  @default(now()) @map("created_at")
+  finalizedBy       String?   @map("finalized_by") @db.VarChar(100)
+  finalizedAt       DateTime? @map("finalized_at")
+
+  @@index([reportType, period, scopeKey, createdAt])
+  @@map("fg_report_snapshot")
+}
+
+model FgReportExport {
+  id         String   @id @default(cuid())
+  snapshotId String?  @map("snapshot_id") @db.VarChar(30)
+  reportType String   @map("report_type") @db.VarChar(30)
+  period     String   @db.VarChar(7)
+  scopeKey   String   @map("scope_key") @db.VarChar(191)
+  fileName   String   @map("file_name") @db.VarChar(255)
+  fileHash   String   @map("file_hash") @db.VarChar(64)
+  rowCount   Int      @map("row_count")
+  exportedBy String   @map("exported_by") @db.VarChar(100)
+  exportedAt DateTime @default(now()) @map("exported_at")
+  meta       Json?
+
+  @@index([reportType, period, exportedAt])
+  @@map("fg_report_export")
 }
 
 // ========== 门店大屏播放 ==========
