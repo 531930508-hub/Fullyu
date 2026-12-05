@@ -3,6 +3,7 @@ import { FgVoucherSource, Prisma } from '@prisma/client'
 import ExcelJS from 'exceljs'
 import { PrismaService } from '../../../common/prisma.service'
 import { KingdeeService } from './kingdee.service'
+import { ReimbursementVoucherLinkService } from './reimbursement-voucher-link.service'
 import { resolveTemplateByCode } from './exception-template.util'
 
 export interface VoucherEntryInput {
@@ -42,6 +43,7 @@ export class GlVoucherService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly kingdee: KingdeeService,
+    private readonly reimbursementLinks: ReimbursementVoucherLinkService,
   ) {}
 
   async list(params: {
@@ -177,7 +179,10 @@ export class GlVoucherService {
     const before = await this.prisma.fgGlVoucher.findUnique({ where: { id } })
     if (!before) throw new BadRequestException('凭证不存在')
     if (before.status !== 'DRAFT') throw new BadRequestException('只有暂存凭证可删除')
-    await this.prisma.fgGlVoucher.delete({ where: { id } })
+    await this.prisma.$transaction(async (tx) => {
+      await this.reimbursementLinks.onVoucherVoided(id, tx)
+      await tx.fgGlVoucher.delete({ where: { id } })
+    })
     await this.log(operator, 'VOUCHER_DELETE', id, { voucherNo: before.voucherNo }, null)
     return { ok: true }
   }
@@ -193,6 +198,7 @@ export class GlVoucherService {
       data: { status: 'CONFIRMED', confirmedBy: operator.username, confirmedAt: new Date() },
       include: { entries: { orderBy: { lineNo: 'asc' } } },
     })
+    await this.reimbursementLinks.onVoucherConfirmed(id)
     await this.log(operator, 'VOUCHER_CONFIRM', id, { status: before.status }, { status: row.status })
     return this.toView(row)
   }

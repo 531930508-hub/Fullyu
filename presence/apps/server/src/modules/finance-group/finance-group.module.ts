@@ -19,6 +19,7 @@ import { AutoMatchService } from './services/auto-match.service'
 import { MatchingService } from './services/matching.service'
 import { ExceptionService } from './services/exception.service'
 import { GlVoucherService } from './services/gl-voucher.service'
+import { ReimbursementVoucherLinkService } from './services/reimbursement-voucher-link.service'
 import { KingdeeService } from './services/kingdee.service'
 import { IntercompanyService } from './services/intercompany.service'
 import { PnlService } from './services/pnl.service'
@@ -47,6 +48,7 @@ import { PnlService } from './services/pnl.service'
     MatchingService,
     ExceptionService,
     GlVoucherService,
+    ReimbursementVoucherLinkService,
     KingdeeService,
     IntercompanyService,
     PnlService,
