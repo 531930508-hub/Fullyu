@@ -52,6 +52,7 @@ import com.macro.mall.incentive.model.ManagerShopReward;
 import com.macro.mall.incentive.model.RepurchaseMetrics;
 import com.macro.mall.incentive.model.SalaryDetailRow;
 import com.macro.mall.incentive.model.ServiceDetailRow;
+import com.macro.mall.incentive.model.SettlementAdjustment;
 import com.macro.mall.incentive.model.SettlementResult;
 import com.macro.mall.incentive.model.ShopRepeatAmount;
 import com.macro.mall.incentive.model.TrainingOrder;
@@ -65,14 +66,17 @@ import com.macro.mall.service.MassagistService;
 import com.macro.mall.service.OrderService;
 import com.macro.mall.service.SalaryOtherAmountService;
 import com.macro.mall.service.SalaryRecordService;
+import com.macro.mall.service.UmsAdminService;
 import com.macro.mall.service.shop.ShopService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.CollectionUtils;
+import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
@@ -149,6 +153,9 @@ public class IncentiveDataService {
 
     @Autowired
     private SalaryOtherAmountService salaryOtherAmountService;
+
+    @Autowired
+    private UmsAdminService adminService;
 
     @Autowired
     private SalaryRecordService salaryRecordService;
@@ -881,7 +888,7 @@ public class IncentiveDataService {
         csv.append("门店,疗愈师,合作状态,加入天数,折算时长(分钟),基础服务费单价(元/分钟),基础薪资,店长奖励,")
                 .append("考核通过部位,培训补贴,复购激励,复购潜力,老客60天留存率(%),可观察老客到店人次,")
                 .append("新客30天复购率(%),新客人数,新客10天复购(单),")
-                .append("其他调整,激励合计,税前预估,个税预估,结算预估\n");
+                .append("其他调整,调整明细,激励小计(调整前),调整后合计,税前预估,个税预估,结算预估\n");
         for (IncentiveBoard board : dashboard.getTherapists()) {
             csv.append(csv(board.getShopName())).append(',')
                     .append(csv(board.getMassagistName())).append(',')
@@ -906,7 +913,9 @@ public class IncentiveDataService {
                     .append(board.getRepurchase().getTenDayHeadCount() == null
                             ? "" : board.getRepurchase().getTenDayHeadCount()).append(',')
                     .append(board.getSettlement().getAdjustment()).append(',')
+                    .append(csv(adjustmentDetailText(board))).append(',')
                     .append(board.getSettlement().getSubtotal()).append(',')
+                    .append(board.getSettlement().getGross()).append(',')
                     .append(board.getSettlement().getPreTax()).append(',')
                     .append(board.getSettlement().getTax()).append(',')
                     .append(board.getSettlement().getNet()).append('\n');
@@ -1050,6 +1059,18 @@ public class IncentiveDataService {
             BigDecimal signed = item.getType() != null && item.getType() == 0
                     ? item.getAmount().negate() : item.getAmount();
             context.otherAmounts.merge(item.getMassagistId(), signed, BigDecimal::add);
+            context.otherAmountDetails
+                    .computeIfAbsent(item.getMassagistId(), k -> new ArrayList<>()).add(item);
+            if (item.getCreateUser() != null) {
+                context.operatorNames.computeIfAbsent(item.getCreateUser(), id -> {
+                    UmsAdmin admin = adminService.getItem(id);
+                    if (admin == null) {
+                        return null;
+                    }
+                    return StringUtils.hasText(admin.getNickName())
+                            ? admin.getNickName().trim() : admin.getUsername();
+                });
+            }
         }
 
         String taxStart = taxStartMonth(month);
@@ -1288,6 +1309,27 @@ public class IncentiveDataService {
         board.setManager(manager);
 
         BigDecimal adjustment = context.otherAmounts.getOrDefault(massagist.getId(), BigDecimal.ZERO);
+        List<SettlementAdjustment> adjustmentDetails = new ArrayList<>();
+        for (SalaryOtherAmount item : context.otherAmountDetails
+                .getOrDefault(massagist.getId(), new ArrayList<>())) {
+            SettlementAdjustment detail = new SettlementAdjustment();
+            detail.setId(item.getId());
+            detail.setType(item.getType());
+            detail.setAmount(item.getAmount());
+            detail.setSignedAmount(item.getType() != null && item.getType() == 0
+                    ? item.getAmount().negate() : item.getAmount());
+            detail.setTitle(item.getTitle());
+            detail.setContent(item.getContent());
+            detail.setOperatorName(context.operatorNames.get(item.getCreateUser()));
+            detail.setCreateTime(item.getCreateTime());
+            adjustmentDetails.add(detail);
+        }
+        adjustmentDetails.sort(Comparator
+                .comparing(SettlementAdjustment::getCreateTime,
+                        Comparator.nullsLast(Comparator.reverseOrder()))
+                .thenComparing(SettlementAdjustment::getId,
+                        Comparator.nullsLast(Comparator.reverseOrder())));
+        board.setAdjustments(adjustmentDetails);
         List<SalaryRecord> prior = context.priorSalaryByMassagist
                 .getOrDefault(massagist.getId(), new ArrayList<>());
         BigDecimal priorAnnual = prior.stream()
@@ -1725,6 +1767,26 @@ public class IncentiveDataService {
         return metricType == ShopIncentiveTarget.METRIC_REPEAT ? "复购目标" : "业绩目标";
     }
 
+    static String adjustmentDetailText(IncentiveBoard board) {
+        if (board == null || board.getAdjustments() == null || board.getAdjustments().isEmpty()) {
+            return "";
+        }
+        return board.getAdjustments().stream().map(item -> {
+            BigDecimal amount = item.getAmount() == null ? BigDecimal.ZERO : item.getAmount();
+            BigDecimal signed = item.getSignedAmount() == null ? amount : item.getSignedAmount();
+            StringBuilder text = new StringBuilder();
+            if (StringUtils.hasText(item.getTitle())) {
+                text.append(item.getTitle().trim()).append(' ');
+            }
+            text.append(signed.signum() < 0 ? "-¥" : "+¥")
+                    .append(amount.abs().setScale(2, RoundingMode.HALF_UP).toPlainString());
+            if (StringUtils.hasText(item.getOperatorName())) {
+                text.append("（").append(item.getOperatorName().trim()).append("）");
+            }
+            return text.toString();
+        }).collect(Collectors.joining("；"));
+    }
+
     private String csv(String value) {
         if (value == null) {
             return "";
@@ -1798,6 +1860,8 @@ public class IncentiveDataService {
         /** 门店当月复购金额，只装复购目标的门店。 */
         private Map<Long, BigDecimal> repeatByShop = new HashMap<>();
         private Map<Long, BigDecimal> otherAmounts = new HashMap<>();
+        private Map<Long, List<SalaryOtherAmount>> otherAmountDetails = new HashMap<>();
+        private Map<Long, String> operatorNames = new HashMap<>();
         private Map<Long, List<SalaryRecord>> priorSalaryByMassagist = new HashMap<>();
         private List<String> warnings = new ArrayList<>();
     }

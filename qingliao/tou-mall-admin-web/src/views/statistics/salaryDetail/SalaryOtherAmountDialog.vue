@@ -1,7 +1,7 @@
 <template>
   <div class="SalaryOtherAmountDialog">
     <el-dialog
-      title="其他调整"
+      :title="incentiveMode ? '薪资调整导入' : '其他调整'"
       :visible.sync="dialogVisible"
       width="500px"
       :before-close="handleClose">
@@ -39,9 +39,14 @@
 <script>
 import {mapGetters} from 'vuex'
 import salaryOtherAmountApi from "../../../api/salaryOtherAmount"
+import incentiveApi from '@/api/incentive'
 
 export default {
   name: 'SalaryOtherAmountDialog',
+  props: {
+    /** 激励中心入口：走 /incentive/adjustments/import，录入人由服务端取当前账号。 */
+    incentiveMode: {type: Boolean, default: false}
+  },
   data() {
     return {
       dialogVisible: false,
@@ -74,13 +79,25 @@ export default {
       this.handleRemove()
     },
     async onSubmit() {
-      await this.notifyConfirm("确定要提交其他调整吗？")
+      if (!this.excelFile || !this.excelFile.raw) {
+        this.$message.warning('请先选择要导入的 Excel 文件')
+        return
+      }
+      await this.notifyConfirm("确定要提交薪资调整吗？")
       this.showFullLoading()
-      await salaryOtherAmountApi.importExcel(this.excelFile.raw, this.userId)
-      this.$notify.success("操作成功")
-      this.handleClose()
-      this.hideFullLoading()
-      this.$emit("submit-success")
+      try {
+        if (this.incentiveMode) {
+          const res = await incentiveApi.importAdjustments(this.excelFile.raw)
+          this.$notify.success(`已导入 ${(res.data === undefined || res.data === null) ? 0 : res.data} 条`)
+        } else {
+          await salaryOtherAmountApi.importExcel(this.excelFile.raw, this.userId)
+          this.$notify.success("操作成功")
+        }
+        this.handleClose()
+        this.$emit("submit-success")
+      } finally {
+        this.hideFullLoading()
+      }
     }
   }
 }

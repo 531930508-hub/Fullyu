@@ -2,6 +2,7 @@ package com.macro.mall.incentive;
 
 import com.macro.mall.incentive.entity.AdminMessage;
 import com.macro.mall.incentive.entity.MonthlySettlement;
+import com.baomidou.mybatisplus.annotation.TableField;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Field;
@@ -54,6 +55,10 @@ class MonthlySettlementSchemaContractTest {
         List<String> names = new ArrayList<>();
         for (Field field : type.getDeclaredFields()) {
             if (field.getName().startsWith("STATUS_") || java.lang.reflect.Modifier.isStatic(field.getModifiers())) {
+                continue;
+            }
+            TableField tableField = field.getAnnotation(TableField.class);
+            if (tableField != null && !tableField.exist()) {
                 continue;
             }
             names.add(field.getName().replaceAll("([a-z0-9])([A-Z])", "$1_$2").toLowerCase());

@@ -155,8 +155,12 @@
                     <b>{{ cashFlow(scope.row) }}</b>
                   </div>
                   <div class="kv"><span>其他调整</span><b>{{ signedMoney(scope.row.adjustmentAmount) }}</b></div>
-                  <div class="kv"><span>小计</span><b>¥{{ money(scope.row.subtotal) }}</b></div>
-                  <div class="kv"><span>含服务费金额</span><b>¥{{ money(scope.row.gross) }}</b></div>
+                  <div v-if="numberValue(scope.row.pendingAdjustmentAmount) !== 0" class="kv">
+                    <span>快照后台账差额</span>
+                    <b class="kv-warn">{{ signedMoney(scope.row.pendingAdjustmentAmount) }}</b>
+                  </div>
+                  <div class="kv"><span>调整前小计</span><b>¥{{ money(scope.row.subtotal) }}</b></div>
+                  <div class="kv"><span>调整后合计</span><b>¥{{ money(scope.row.gross) }}</b></div>
                   <div class="kv"><span>税前应得</span><b>¥{{ money(scope.row.preTax) }}</b></div>
                   <div class="kv"><span>个税</span><b>−¥{{ money(scope.row.tax) }}</b></div>
                   <div class="kv total"><span>应发</span><b>¥{{ money(scope.row.net) }}</b></div>
@@ -212,11 +216,19 @@
         <el-table-column label="店长奖励" width="100" align="right">
           <template slot-scope="scope">¥{{ money(scope.row.managerAmount) }}</template>
         </el-table-column>
-        <el-table-column label="调整" width="90" align="right">
-          <template slot-scope="scope">{{ signedMoney(scope.row.adjustmentAmount) }}</template>
+        <el-table-column label="调整" width="110" align="right">
+          <template slot-scope="scope">
+            {{ signedMoney(scope.row.adjustmentAmount) }}
+            <div v-if="numberValue(scope.row.pendingAdjustmentAmount) !== 0" class="cell-hint warn">
+              台账差额 {{ signedMoney(scope.row.pendingAdjustmentAmount) }}
+            </div>
+          </template>
         </el-table-column>
-        <el-table-column label="小计" width="110" align="right">
+        <el-table-column label="调整前小计" width="110" align="right">
           <template slot-scope="scope"><b>¥{{ money(scope.row.subtotal) }}</b></template>
+        </el-table-column>
+        <el-table-column label="调整后合计" width="110" align="right">
+          <template slot-scope="scope"><b>¥{{ money(scope.row.gross) }}</b></template>
         </el-table-column>
         <el-table-column label="个税" width="96" align="right">
           <template slot-scope="scope">¥{{ money(scope.row.tax) }}</template>
@@ -293,7 +305,7 @@
       </span>
     </el-dialog>
 
-    <salary-other-amount-form ref="refSalaryAdjustForm" @submit-success="handleAdjustSaved"/>
+    <salary-other-amount-form ref="refSalaryAdjustForm" incentive-mode @submit-success="handleAdjustSaved"/>
   </div>
 </template>
 
@@ -552,7 +564,7 @@ export default {
       })
     },
     async handleAdjustSaved() {
-      this.$message.success('调整已保存，重新生成草稿后「其他调整」与应发金额才会更新')
+      this.$message.success('调整已保存；列表会显示台账与快照的差额，重新生成草稿后应发金额才会更新')
       await this.loadAll()
     },
     async publishRow(row) {
@@ -607,6 +619,8 @@ export default {
         configRevision: settlement.configRevision,
         usingDefaultConfig: settlement.usingDefaultConfig,
         remark: settlement.remark,
+        currentAdjustmentAmount: settlement.currentAdjustmentAmount,
+        pendingAdjustmentAmount: settlement.pendingAdjustmentAmount,
         frozen: settlement.status !== 'DRAFT'
       }
     },

@@ -137,11 +137,11 @@
               <span class="hero-label">{{ monthText(board.month) }}{{ published ? '已发布结算' : '接单奖励' }}</span>
               <span class="hero-tag">{{ published ? '已发布' : '预估' }}</span>
             </div>
-            <div class="hero-value">{{ cash(published ? published.subtotal : settlement.subtotal) }}</div>
+            <div class="hero-value">{{ cash(published ? published.gross : settlement.gross) }}</div>
             <p class="hero-note">
               {{ published
-                ? '财务已发布本月的结算快照，金额作为发放依据；下方过程数据仅供参考。'
-                : '基础、培训、复购' + (manager.manager ? '、店长' : '') + '奖励合计，仅含已满足条件的部分。' }}
+                ? '财务已发布本月的结算快照（含人工调整），金额作为发放依据；下方过程数据仅供参考。'
+                : '基础、培训、复购' + (manager.manager ? '、店长' : '') + '奖励合计，含人工调整，仅含已满足条件的部分。' }}
             </p>
             <div class="hero-settle">
               <span>{{ published ? '已发布应发' : '预计合作结算' }}</span>
@@ -200,17 +200,17 @@
                 </div>
                 <div class="compose-row">
                   <span>其他调整</span>
-                  <b>{{ cash(published.adjustmentAmount) }}</b>
+                  <b>{{ signedCash(published.adjustmentAmount) }}</b>
                 </div>
                 <div class="compose-row total">
-                  <span>小计</span>
+                  <span>调整前小计</span>
                   <b>{{ cash(published.subtotal) }}</b>
                 </div>
               </div>
 
               <div class="compose-box">
                 <div class="compose-row">
-                  <span>含服务费金额</span>
+                  <span>调整后合计</span>
                   <b>{{ cash(published.gross) }}</b>
                 </div>
                 <div class="compose-row">
@@ -580,8 +580,23 @@
               </div>
               <div class="kv"><span>培训达标奖励</span><b>{{ cash(settlement.trainingReward) }}</b></div>
               <div class="kv"><span>复购接单奖励</span><b>{{ cash(settlement.repurchaseReward) }}</b></div>
-              <div v-if="numberValue(settlement.adjustment) !== 0" class="kv"><span>其他调整</span><b>{{ cash(settlement.adjustment) }}</b></div>
-              <div class="kv total"><span>接单奖励合计</span><b>{{ cash(settlement.subtotal) }}</b></div>
+              <div v-if="adjustments.length" class="adjust-mobile">
+                <div class="adjust-mobile-title">
+                  <span>人工调整明细</span>
+                  <em>{{ adjustments.length }} 笔 · 合计 {{ signedCash(settlement.adjustment) }}</em>
+                </div>
+                <div v-for="(item, index) in adjustments" :key="item.id || index" class="kv adjust-kv">
+                  <span>
+                    {{ item.title || '薪资调整' }}
+                    <em v-if="item.createTime"> · {{ String(item.createTime).slice(0, 10) }}</em>
+                  </span>
+                  <b :class="{minus: numberValue(item.signedAmount) < 0}">{{ signedCash(item.signedAmount) }}</b>
+                </div>
+              </div>
+              <div v-else-if="numberValue(settlement.adjustment) !== 0" class="kv">
+                <span>其他调整</span><b>{{ signedCash(settlement.adjustment) }}</b>
+              </div>
+              <div class="kv total"><span>调整前小计</span><b>{{ cash(settlement.subtotal) }}</b></div>
               <div class="kv"><span>调整后合计</span><b>{{ cash(settlement.gross) }}</b></div>
               <div class="kv"><span>服务费折算（÷{{ decimal(settlement.serviceFeeDivisor || 1.068, 3) }}）</span><b>{{ cash(settlement.preTax) }}</b></div>
               <div class="kv"><span>税费预估</span><b>−{{ cash(settlement.tax) }}</b></div>
@@ -697,6 +712,9 @@ export default {
     },
     settlement() {
       return (this.board && this.board.settlement) || {}
+    },
+    adjustments() {
+      return (this.board && this.board.adjustments) || []
     },
     warnings() {
       return (this.board && this.board.warnings) || []
@@ -907,6 +925,16 @@ export default {
       }
       const places = digits === undefined ? 2 : digits
       return '¥' + money(value, places)
+    },
+    signedCash(value, digits) {
+      if (this.moneyHidden) {
+        return '••••'
+      }
+      const places = digits === undefined ? 2 : digits
+      const num = numberValue(value)
+      if (num > 0) return '+¥' + money(num, places)
+      if (num < 0) return '-¥' + money(Math.abs(num), places)
+      return '¥' + money(0, places)
     },
     monthText(month) {
       const parts = String(month || '').split('-')
@@ -2369,6 +2397,54 @@ export default {
 
 .settlement-body {
   border-top: 1px solid var(--line-light);
+}
+
+.adjust-mobile {
+  margin: 2px 0 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--line-light);
+  border-radius: 10px;
+  background: rgba(246, 241, 232, 0.45);
+}
+
+.adjust-mobile-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 4px;
+
+  span {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  em {
+    font-size: 10px;
+    color: var(--muted);
+    font-style: normal;
+  }
+}
+
+.adjust-kv {
+  border-bottom: 0;
+  padding: 5px 0;
+
+  span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  b {
+    color: #2E7D32;
+
+    &.minus {
+      color: #C62828;
+    }
+  }
 }
 
 .kv {
