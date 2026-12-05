@@ -29,6 +29,7 @@ import { TodoModule } from './modules/todo/todo.module'
 import { ScmModule } from './modules/scm/scm.module'
 import { FinanceModule } from './modules/finance/finance.module'
 import { FinanceGroupModule } from './modules/finance-group/finance-group.module'
+import { FinanceReportingModule } from './modules/finance-reporting/finance-reporting.module'
 import { BannerModule } from './modules/banner/banner.module'
 import { ScreenModule } from './modules/screen/screen.module'
 import { TimeDiscountModule } from './modules/time-discount/time-discount.module'
@@ -110,6 +111,7 @@ if (SCHEDULER_DISABLED) {
     ScmModule,
     FinanceModule,
     FinanceGroupModule,
+    FinanceReportingModule,
     BannerModule,
     ScreenModule,
     TimeDiscountModule,

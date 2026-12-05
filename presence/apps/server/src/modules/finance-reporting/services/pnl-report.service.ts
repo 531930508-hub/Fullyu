@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common'
+import { BadRequestException, Injectable } from '@nestjs/common'
 import { PrismaService } from '../../../common/prisma.service'
 import type { PnlLine, ReportGap, ReportPayload, ReportSourceRef, ReportValue } from '../types/report.types'
 import { ReportPeriodService } from './report-period.service'
@@ -466,6 +466,159 @@ export class PnlReportService {
     }
   }
 
+  async detail(input: {
+    period?: string
+    entityCode?: string
+    lineKey?: string
+    page?: number
+    pageSize?: number
+  }): Promise<{
+    lineKey: PnlLineKey
+    label: string
+    total: number
+    page: number
+    pageSize: number
+    items: Array<{
+      sourceType: 'VOUCHER' | 'REIMBURSEMENT' | 'QINGLIAO_LABOR'
+      documentNo: string
+      date: string
+      entityCode: string | null
+      storeName: string | null
+      accountCode: string
+      accountName: string
+      summary: string
+      debit: number
+      credit: number
+      reportAmount: number
+      sourceFile: string | null
+      importBatchId: string | null
+    }>
+  }> {
+    const lineKey = input.lineKey as PnlLineKey
+    if (!lineKey || !PNL_LINE_ORDER.includes(lineKey)) {
+      throw new BadRequestException(`报表行无效：${input.lineKey || '空'}`)
+    }
+    const period = await this.periods.resolve(input.period)
+    const entityCode = input.entityCode?.trim() || undefined
+    const page = Math.max(1, Math.floor(input.page || 1))
+    const pageSize = Math.min(200, Math.max(1, Math.floor(input.pageSize || 20)))
+
+    const [vouchers, reimbursements, labor, lineMaps] = await Promise.all([
+      this.sources.loadVouchers(period.months),
+      this.sources.loadReimbursements(period.months),
+      this.sources.loadLabor(period.months),
+      this.prisma.fgReportLineMap.findMany({
+        where: {
+          reportType: 'PNL',
+          active: true,
+          scope: { in: entityCode ? ['ALL', entityCode] : ['ALL'] },
+        },
+      }),
+    ])
+
+    const items: Array<{
+      sourceType: 'VOUCHER' | 'REIMBURSEMENT' | 'QINGLIAO_LABOR'
+      documentNo: string
+      date: string
+      entityCode: string | null
+      storeName: string | null
+      accountCode: string
+      accountName: string
+      summary: string
+      debit: number
+      credit: number
+      reportAmount: number
+      sourceFile: string | null
+      importBatchId: string | null
+    }> = []
+
+    for (const voucher of vouchers) {
+      if (entityCode && voucher.entityCode !== entityCode) continue
+      for (const entry of voucher.entries) {
+        if (this.lineForAccount(entry.accountCode, lineMaps) !== lineKey) continue
+        const signed = REVENUE_KEYS.has(lineKey) ? entry.credit - entry.debit : entry.debit - entry.credit
+        items.push({
+          sourceType: 'VOUCHER',
+          documentNo: voucher.voucherNo,
+          date: voucher.voucherDate.toISOString().slice(0, 10),
+          entityCode: voucher.entityCode,
+          storeName: this.storeOf(entry.auxJson),
+          accountCode: entry.accountCode,
+          accountName: entry.accountName,
+          summary: entry.summary,
+          debit: entry.debit,
+          credit: entry.credit,
+          reportAmount: this.round2(signed),
+          sourceFile: voucher.sourceType,
+          importBatchId: null,
+        })
+      }
+    }
+
+    const nonR09Entities = new Set(
+      vouchers
+        .filter((voucher) => voucher.sourceType !== 'R09')
+        .map((voucher) => voucher.entityCode),
+    )
+    for (const row of reimbursements) {
+      if (row.voucherStatus !== 'NONE') continue
+      const accountCode = row.accountOverride || row.accountSuggested || ''
+      if (accountCode.startsWith('6601.10') || accountCode.startsWith('6601.02')) continue
+      const entity = row.attributionEntityCode || row.payerCode
+      if (!entity) continue
+      if (entityCode && entity !== entityCode) continue
+      if (nonR09Entities.has(entity)) continue
+      const key = this.lineForAccount(accountCode, lineMaps) || 'MANAGEMENT_EXPENSE'
+      if (key !== lineKey) continue
+      items.push({
+        sourceType: 'REIMBURSEMENT',
+        documentNo: row.sourceNo,
+        date: row.date.toISOString().slice(0, 10),
+        entityCode: entity,
+        storeName: null,
+        accountCode,
+        accountName: row.accountSuggestedName || '',
+        summary: row.item,
+        debit: row.amountAbs,
+        credit: 0,
+        reportAmount: row.amountAbs,
+        sourceFile: row.sourceTable,
+        importBatchId: null,
+      })
+    }
+
+    if (lineKey === 'LABOR') {
+      for (const fact of labor) {
+        if (entityCode && fact.entityCode !== entityCode) continue
+        items.push({
+          sourceType: 'QINGLIAO_LABOR',
+          documentNo: `${fact.period}-${fact.therapist}`,
+          date: `${fact.period}-01`,
+          entityCode: fact.entityCode,
+          storeName: fact.storeName,
+          accountCode: '6601.01',
+          accountName: '管理劳务分摊',
+          summary: `${fact.therapist} 税前计薪（管理口径）`,
+          debit: fact.pretaxAmount,
+          credit: 0,
+          reportAmount: fact.pretaxAmount,
+          sourceFile: '轻疗劳务数据',
+          importBatchId: fact.importBatchId,
+        })
+      }
+    }
+
+    items.sort((a, b) => b.date.localeCompare(a.date) || a.documentNo.localeCompare(b.documentNo))
+    return {
+      lineKey,
+      label: LINE_LABELS[lineKey],
+      total: items.length,
+      page,
+      pageSize,
+      items: items.slice((page - 1) * pageSize, page * pageSize),
+    }
+  }
+
   private line(key: PnlLineKey, amount: number, hasData: boolean): PnlLine {
     return {
       key,
@@ -474,6 +627,17 @@ export class PnlReportService {
       allocated: { amount: 0, status: 'PENDING' },
       pending: { amount: null, status: 'PENDING' },
     }
+  }
+
+  private storeOf(auxJson: unknown): string | null {
+    if (!auxJson) return null
+    if (typeof auxJson === 'string') return null
+    if (typeof auxJson === 'object') {
+      const record = auxJson as Record<string, unknown>
+      const value = record.storeName || record.store || record['门店']
+      return typeof value === 'string' ? value : null
+    }
+    return null
   }
 
   private lineForAccount(

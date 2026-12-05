@@ -152,6 +152,10 @@ export const PERMISSIONS: PermissionDef[] = [
   { code: 'finance:voucher:export', name: '导出金蝶凭证', module: 'finance', level: 'ACTION', group: '集团财务' },
   { code: 'finance:exception:manage', name: '异常池处理', module: 'finance', level: 'ACTION', group: '集团财务' },
   { code: 'finance:group:settings', name: '科目映射与规则配置', module: 'finance', level: 'ACTION', group: '集团财务' },
+  { code: 'finance:report:view', name: '财务报表查看', module: 'finance', level: 'MENU', group: '财务报表' },
+  { code: 'finance:report:export', name: '财务报表导出', module: 'finance', level: 'ACTION', group: '财务报表' },
+  { code: 'finance:report:classify', name: '现金流分类与往来确认', module: 'finance', level: 'ACTION', group: '财务报表' },
+  { code: 'finance:report:profit', name: '利润与成本明细（敏感）', module: 'finance', level: 'FIELD', group: '财务报表' },
 
   // ===== 审批流 =====
   { code: 'flow:config:view', name: '流程配置（标签页）', module: 'flow', level: 'TAB', group: '流程配置' },
