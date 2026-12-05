@@ -181,7 +181,7 @@ public class IncentiveConfigService {
         requireRange(request.getNewCoefficient(), "新人合作期单价（元/分钟）",
                 BaseSalaryLadder.MIN_NEW_PARTNER_UNIT_PRICE.toPlainString(),
                 BaseSalaryLadder.MAX_NEW_PARTNER_UNIT_PRICE.toPlainString());
-        requireRange(request.getRetentionThreshold(), "老客留存门槛", "0", "100");
+        requireRange(request.getRetentionThreshold(), "老客留存标准", "0", "100");
         requireMin(request.getMinNewSample(), 1, "新客最小样本");
         requireMin(request.getRetentionMonths(), 1, "留存统计月数");
         requireMin(request.getRetentionEndOffset(), 0, "留存截止偏移");
@@ -202,7 +202,7 @@ public class IncentiveConfigService {
             if (item.getMinMinutes() == null || item.getMinMinutes() < 0) {
                 throw new BusinessException("时长档位起点不能为负");
             }
-            // 基础薪资按 1.00–1.50 元/分钟的阶梯计价，档位单价必须落在区间内。
+            // 基础服务费按 1.00–1.50 元/分钟的阶梯计价，档位单价必须落在区间内。
             requireRange(item.getCoefficient(), "基础服务费单价（元/分钟）",
                     BaseSalaryLadder.MIN_UNIT_PRICE.toPlainString(),
                     BaseSalaryLadder.MAX_UNIT_PRICE.toPlainString());
@@ -244,7 +244,7 @@ public class IncentiveConfigService {
             }
             requireMin(item.getTargetCount(), 1, "培训目标次数");
             if (item.getAmount() == null || item.getAmount().compareTo(BigDecimal.ZERO) < 0) {
-                throw new BusinessException("培训补贴金额不能为负");
+                throw new BusinessException("培训奖励金额不能为负");
             }
         }
     }

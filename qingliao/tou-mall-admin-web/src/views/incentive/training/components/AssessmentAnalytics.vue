@@ -22,7 +22,7 @@
       <el-button icon="el-icon-refresh" @click="load">刷新</el-button>
       <div class="aa-export">
         <el-button size="small" icon="el-icon-download" :loading="exporting" @click="doExport('record')">
-          导出考核明细
+          导出认证明细
         </el-button>
         <el-button size="small" icon="el-icon-document" :loading="exporting" @click="doExport('cert')">
           导出认证台账
@@ -57,7 +57,7 @@
         <div class="aa-metric">
           <small>平均认证天数</small>
           <strong>{{ summary.avgDaysToCert || '-' }}</strong>
-          <span>首次考核到认证</span>
+          <span>首次提交到认证</span>
         </div>
         <div class="aa-metric">
           <small>反复失败人数</small>
@@ -68,7 +68,7 @@
 
       <div class="aa-card">
         <div class="aa-card-head">
-          <h3>近 6 个月考核量</h3>
+          <h3>近 6 个月认证量</h3>
           <span>提交数 / 认证数</span>
         </div>
         <div class="aa-trend">
@@ -96,7 +96,7 @@
             <el-table-column prop="fail" label="不通过" width="80" align="center"/>
             <el-table-column prop="passRate" label="通过率" width="90" align="center"/>
             <template slot="empty">
-              <div class="aa-empty">本月暂无考核</div>
+              <div class="aa-empty">本月暂无认证</div>
             </template>
           </el-table>
         </div>
@@ -153,9 +153,9 @@
             <el-table-column prop="massagistName" label="疗愈师" min-width="90"/>
             <el-table-column prop="shopName" label="门店" min-width="110" show-overflow-tooltip/>
             <el-table-column prop="projectName" label="项目" min-width="100"/>
-            <el-table-column prop="attemptCount" label="考核" width="70" align="center"/>
+            <el-table-column prop="attemptCount" label="认证" width="70" align="center"/>
             <el-table-column prop="failCount" label="失败" width="70" align="center"/>
-            <el-table-column prop="lastAssessDate" label="最后考核" width="110"/>
+            <el-table-column prop="lastAssessDate" label="最后认证" width="110"/>
             <template slot="empty">
               <div class="aa-empty">没有反复失败的疗愈师</div>
             </template>
@@ -165,15 +165,15 @@
         <div class="aa-card">
           <div class="aa-card-head">
             <h3>未认证积压</h3>
-            <span>有考核但尚未认证，最多 50 人</span>
+            <span>有认证记录但尚未通过，最多 50 人</span>
           </div>
           <el-table :data="summary.backlogTargets" size="mini" border>
             <el-table-column prop="massagistName" label="疗愈师" min-width="90"/>
             <el-table-column prop="shopName" label="门店" min-width="110" show-overflow-tooltip/>
             <el-table-column prop="projectName" label="项目" min-width="100"/>
-            <el-table-column prop="attemptCount" label="考核" width="70" align="center"/>
+            <el-table-column prop="attemptCount" label="认证" width="70" align="center"/>
             <el-table-column prop="failCount" label="失败" width="70" align="center"/>
-            <el-table-column prop="lastAssessDate" label="最后考核" width="110"/>
+            <el-table-column prop="lastAssessDate" label="最后认证" width="110"/>
             <template slot="empty">
               <div class="aa-empty">没有未认证积压</div>
             </template>
@@ -182,7 +182,7 @@
       </div>
 
       <p class="aa-footnote">
-        考核分析只做过程观察，不参与奖励计算。奖励仍按认证台账中的通过日期计算。
+        认证分析只做过程观察，不参与奖励计算。奖励仍按认证台账中的通过日期计算。
       </p>
     </div>
   </div>
@@ -268,7 +268,7 @@ export default {
       } catch (e) {
         if (this.destroyed || requestId !== this.requestId) return
         this.summary = emptySummary()
-        this.error = '考核分析暂时无法读取，请稍后重试。'
+        this.error = '认证分析暂时无法读取，请稍后重试。'
       } finally {
         if (!this.destroyed && requestId === this.requestId) this.loading = false
       }
@@ -288,7 +288,7 @@ export default {
           })
         const filename = kind === 'cert'
           ? `培训认证台账-${this.month}.csv`
-          : `内训考核明细-${this.month}.csv`
+          : `内训认证明细-${this.month}.csv`
         saveAs(new Blob([res.data], {type: 'text/csv;charset=utf-8'}), filename)
       } finally {
         this.exporting = false

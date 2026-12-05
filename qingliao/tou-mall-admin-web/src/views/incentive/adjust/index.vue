@@ -2,7 +2,7 @@
   <div class="app-container incentive-page">
     <div class="page-head">
       <div>
-        <h2>薪资调整</h2>
+        <h2>结算调整</h2>
         <p>人工调整统一从这里录入、导入和导出；保存后，激励看板、月度结算与疗愈师本人页都会显示逐条明细。</p>
       </div>
       <div class="head-actions">
@@ -98,10 +98,10 @@
             </span>
           </template>
         </el-table-column>
-        <el-table-column label="动账标题" min-width="150" show-overflow-tooltip>
+        <el-table-column label="调整标题" min-width="150" show-overflow-tooltip>
           <template slot-scope="scope">{{ scope.row.title || '—' }}</template>
         </el-table-column>
-        <el-table-column label="动账原因" min-width="180" show-overflow-tooltip>
+        <el-table-column label="调整说明" min-width="180" show-overflow-tooltip>
           <template slot-scope="scope">{{ scope.row.content || '—' }}</template>
         </el-table-column>
         <el-table-column label="录入人" width="100">
@@ -116,7 +116,7 @@
           </template>
         </el-table-column>
         <template slot="empty">
-          <div class="table-empty">当前月份还没有薪资调整，点击右上角「新增调整」或导入 Excel。</div>
+          <div class="table-empty">当前月份还没有结算调整，点击右上角「新增调整」或导入 Excel。</div>
         </template>
       </el-table>
 
@@ -269,7 +269,7 @@ export default {
       try {
         await this.$confirm(
           `删除 ${row.massagistName || '该疗愈师'} ${row.monthCode} 的调整「${row.title || ''}」？删除后实时看板会立即少这笔金额。`,
-          '删除薪资调整', {type: 'warning'}
+          '删除结算调整', {type: 'warning'}
         )
       } catch (e) {
         return
@@ -284,7 +284,7 @@ export default {
       try {
         const res = await incentiveApi.exportAdjustments(this.query())
         const blob = new Blob([res.data], {type: 'text/csv;charset=utf-8'})
-        saveAs(blob, `薪资调整-${this.month}.csv`)
+        saveAs(blob, `结算调整-${this.month}.csv`)
       } finally {
         this.hideFullLoading()
         this.exporting = false

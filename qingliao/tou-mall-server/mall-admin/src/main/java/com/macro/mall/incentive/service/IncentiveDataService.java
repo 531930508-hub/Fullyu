@@ -615,10 +615,10 @@ public class IncentiveDataService {
         if (request == null || request.getMassagistId() == null
                 || request.getProjectKey() == null || request.getProjectKey().trim().isEmpty()
                 || request.getPassedAt() == null) {
-            throw new BusinessException("疗愈师、培训项目和考核日不能为空");
+            throw new BusinessException("疗愈师、培训项目和认证日不能为空");
         }
         if (request.getPassedAt().isAfter(LocalDate.now())) {
-            throw new BusinessException("考核日不能晚于今天");
+            throw new BusinessException("认证日不能晚于今天");
         }
         Massagist massagist = massagistService.getById(request.getMassagistId());
         if (massagist == null) {
@@ -698,11 +698,11 @@ public class IncentiveDataService {
         accessService.requireGlobal();
         MassagistTrainingCert cert = certMapper.selectById(certId);
         if (cert == null) {
-            throw new BusinessException("考核记录不存在");
+            throw new BusinessException("认证记录不存在");
         }
         if (cert.getPaidMonth() != null && !cert.getPaidMonth().trim().isEmpty()) {
-            throw new BusinessException("该考核已于 " + cert.getPaidMonth()
-                    + " 计发，删除会造成重复发放；如确需删除，请先清除已计发标记");
+            throw new BusinessException("该认证已于 " + cert.getPaidMonth()
+                    + " 计入，删除会造成重复奖励；如确需删除，请先清除已计入标记");
         }
         MassagistTrainingCertLog log = new MassagistTrainingCertLog();
         log.setCertId(cert.getId());
@@ -720,7 +720,7 @@ public class IncentiveDataService {
     @Transactional(rollbackFor = Exception.class)
     public MassagistTrainingCert manualCert(TrainingManualCertRequest request) {
         if (!teamCertProperties.enabled()) {
-            throw new BusinessException("内训考核功能尚未开启");
+            throw new BusinessException("内训认证功能尚未开启");
         }
         accessService.requireSuperAdmin();
         if (request == null || request.getMassagistId() == null
@@ -746,7 +746,7 @@ public class IncentiveDataService {
 
     public void revokeCert(Long certId, String reason) {
         if (!teamCertProperties.enabled()) {
-            throw new BusinessException("内训考核功能尚未开启");
+            throw new BusinessException("内训认证功能尚未开启");
         }
         certificationService.revoke(certId, reason);
     }
@@ -768,7 +768,7 @@ public class IncentiveDataService {
 
     public void voidAssessment(Long id, String reason) {
         if (!teamCertProperties.enabled()) {
-            throw new BusinessException("内训考核功能尚未开启");
+            throw new BusinessException("内训认证功能尚未开启");
         }
         certificationService.voidAssessment(id, reason);
     }
@@ -837,7 +837,7 @@ public class IncentiveDataService {
         if (request.getCommissionRate() == null
                 || request.getCommissionRate().compareTo(BigDecimal.ZERO) < 0
                 || request.getCommissionRate().compareTo(new BigDecimal("100")) > 0) {
-            throw new BusinessException("提点比例必须在 0–100 之间");
+            throw new BusinessException("奖励比例必须在 0–100 之间");
         }
         if (request.getManagerMassagistId() != null
                 && massagistService.getById(request.getManagerMassagistId()) == null) {
@@ -885,8 +885,8 @@ public class IncentiveDataService {
         csv.append("数据月份,").append(csv(dashboard.getMonth()))
                 .append(",数据截止,").append(csv(String.valueOf(dashboard.getCutoff())))
                 .append('\n');
-        csv.append("门店,疗愈师,合作状态,加入天数,折算时长(分钟),基础服务费单价(元/分钟),基础薪资,店长奖励,")
-                .append("考核通过部位,培训补贴,复购激励,复购潜力,老客60天留存率(%),可观察老客到店人次,")
+        csv.append("门店,疗愈师,合作状态,加入天数,折算时长(分钟),基础服务费单价(元/分钟),基础服务费,店长奖励,")
+                .append("认证通过部位,培训奖励,复购激励,复购潜力,老客60天留存率(%),可观察老客到店人次,")
                 .append("新客30天复购率(%),新客人数,新客10天复购(单),")
                 .append("其他调整,调整明细,激励小计(调整前),调整后合计,税前预估,个税预估,结算预估\n");
         for (IncentiveBoard board : dashboard.getTherapists()) {
@@ -1297,7 +1297,7 @@ public class IncentiveDataService {
                 && base.getReceptionExcessMinutes().signum() > 0) {
             board.getWarnings().add("接待工时超过排班上限 " + plain(base.getReceptionCapMinutes())
                     + " 分钟，超出 " + plain(base.getReceptionExcessMinutes())
-                    + " 分钟未计入基础薪资（接待不影响接待上限内的正常计提）。");
+                    + " 分钟未计入基础服务费（接待不影响接待上限内的正常计提）。");
         }
         TrainingSection training = trainingSection(context, massagist);
         board.setTraining(training);
@@ -1647,7 +1647,7 @@ public class IncentiveDataService {
             board.getWarnings().add("老客留存样本不足 " + metrics.getMinRetentionSample()
                     + " 人次，留存率仅供参考，复购激励暂不计入。");
         } else if (!Boolean.TRUE.equals(metrics.getRetentionEligible())) {
-            board.getWarnings().add("老客 60 天留存未达门槛，复购激励暂不计入，潜力金额仅供参考。");
+            board.getWarnings().add("老客 60 天留存未达标准，复购激励暂不计入，潜力金额仅供参考。");
         }
         if (Boolean.FALSE.equals(metrics.getConversionSampleSufficient())) {
             board.getWarnings().add("新客 30 天样本不足 " + metrics.getMinNewSample()
@@ -1678,7 +1678,7 @@ public class IncentiveDataService {
         if (unbound > 0) {
             warnings.add("有 " + unbound + " 个培训项目尚未绑定线上项目 ID，暂按部位/时长匹配，建议绑定后复核。");
         }
-        warnings.add("店长奖励、培训补贴与其他调整可能与现有手工结算重复，请财务在正式结算前核对。");
+        warnings.add("店长奖励、培训奖励与其他调整可能与现有手工结算重复，请财务在正式结算前核对。");
         warnings.add("复购按首单月归属，二次到店统计至 " + context.cutoff
                 + "；个税为预估，最终以财务结算为准。");
     }

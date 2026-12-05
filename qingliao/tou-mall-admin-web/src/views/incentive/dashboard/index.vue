@@ -6,11 +6,11 @@
         <p>按自然月统计，历史月份数据截至月末；当前月份截至今天。</p>
       </div>
       <div class="head-actions">
-        <el-button size="small" icon="el-icon-setting" @click="$router.push('/incentive/settings')">
-          奖励参数
+        <el-button size="small" icon="el-icon-setting" @click="$router.push('/salary/settings')">
+          激励设置
         </el-button>
         <el-button size="small" icon="el-icon-edit-outline" @click="$router.push('/incentive/training')">
-          培训考核
+          培训认证
         </el-button>
         <el-button v-if="isGlobal" size="small" type="primary" icon="el-icon-download" :loading="exporting" :disabled="exporting" @click="exportCsv">
           导出全部明细
@@ -61,7 +61,7 @@
         <span>{{ dashboard.therapistCount || 0 }} 位疗愈师 · 预估口径</span>
       </div>
       <div class="kpi-card">
-        <small>基础薪资</small>
+        <small>基础服务费</small>
         <strong>¥{{ money(dashboard.totalBase) }}</strong>
         <span>折算分钟 × 当前档位单价（元/分钟）</span>
       </div>
@@ -73,7 +73,7 @@
       <div class="kpi-card">
         <small>店长奖励</small>
         <strong>¥{{ money(dashboard.totalManager) }}</strong>
-        <span>门店目标达成后按实际值提点（业绩 / 复购）</span>
+        <span>门店目标达成后按实际值 × 奖励比例（业绩 / 复购）</span>
       </div>
     </div>
 
@@ -112,7 +112,7 @@
           <h3>门店目标进度</h3>
           <p>每店一行：目标、当前实际、还差多少，以及达成后可拿的店长奖励。</p>
         </div>
-        <span class="table-note">未达成时店长奖励为 0；达成后按全部实际值 × 提点计发</span>
+        <span class="table-note">未达成时店长奖励为 0；达成后按全部实际值 × 奖励比例计入</span>
       </div>
       <el-table :data="dashboard.shopTargets" border stripe style="width: 100%">
         <el-table-column label="门店" min-width="160">
@@ -151,7 +151,7 @@
             <b v-else>¥{{ money(scope.row.gap) }}</b>
           </template>
         </el-table-column>
-        <el-table-column label="提点" width="70" align="right">
+        <el-table-column label="奖励比例" width="90" align="right">
           <template slot-scope="scope">{{ percent(scope.row.commissionRate, 0) }}</template>
         </el-table-column>
         <el-table-column label="当前奖励" width="110" align="right">
@@ -183,7 +183,7 @@
           <h3>疗愈师明细</h3>
           <p>按激励合计从高到低排序，点击“明细”查看档位与构成。</p>
         </div>
-        <span class="table-note">复购奖励需老客 60 天留存率达标（样本满 30 人次）后计入</span>
+        <span class="table-note">复购奖励需老客 60 天留存率达到标准（样本满 30 人次）后计入</span>
       </div>
       <el-table
         v-loading="loading"
@@ -211,7 +211,7 @@
             <el-tag size="mini" effect="plain">{{ decimal(scope.row.base.coefficient) }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="基础薪资" width="120" align="right">
+        <el-table-column label="基础服务费" width="120" align="right">
           <template slot-scope="scope">¥{{ money(scope.row.base.amount) }}</template>
         </el-table-column>
         <el-table-column label="培训奖励" width="110" align="right">
@@ -308,7 +308,7 @@ export default {
       warningsOpen: true,
       monthOptions: {
         disabledDate(date) {
-          // 2026-11 之前的薪资在旧版工资系统，避免两套数字并存
+          // 2026-11 之前的结算在历史劳务结算系统，避免两套数字并存
           return date.getTime() > Date.now() || date.getTime() < new Date(2026, 10, 1).getTime()
         }
       }

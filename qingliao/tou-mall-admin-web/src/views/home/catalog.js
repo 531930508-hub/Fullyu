@@ -22,7 +22,6 @@ export const HOME_LINKS = [
   { key: 'orderCenter', label: '订单列表', path: '/order/list', icon: 'el-icon-tickets', tone: 'info', perm: 'orderCenter:ordinary' },
   { key: 'product', label: '商品列表', path: '/system/product', icon: 'el-icon-goods', tone: 'success', perm: 'product' },
   { key: 'incentiveCenter', label: '接单奖励', path: '/salary/incentive', icon: 'el-icon-present', tone: 'brand', perm: 'incentiveCenter:board' },
-  { key: 'salaryDetail', label: '劳务服务费明细', path: '/salary/detail', icon: 'el-icon-money', tone: 'info', perm: 'salaryDetail' },
   { key: 'todo', label: '待办中心', path: '/todo/index', icon: 'el-icon-bell', tone: 'brand', perm: '' }
 ]
 

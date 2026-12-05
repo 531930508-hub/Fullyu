@@ -41,7 +41,7 @@ class TrainingExportServiceTest {
     void csvStartsWithBomAndHasChineseHeader() {
         String csv = service.assessmentCsv(Collections.singletonList(row("正常")));
         assertTrue(csv.startsWith("\ufeff"));
-        assertTrue(csv.contains("考核日期,门店,疗愈师,项目,结果,内训师"));
+        assertTrue(csv.contains("认证日期,门店,疗愈师,项目,结果,内训师"));
     }
 
     @Test
@@ -80,7 +80,7 @@ class TrainingExportServiceTest {
         List<MassagistTrainingCert> certs = Arrays.asList(cert);
 
         String csv = service.certificationCsv(certs, people, shops, projects);
-        assertTrue(csv.contains("已计发月份,已计发金额"));
+        assertTrue(csv.contains("已计入月份,已计入金额"));
         assertTrue(csv.contains("\"2026-02\",\"500.00\""));
         assertTrue(csv.contains("头部水疗60分钟"));
         assertTrue(csv.contains("\"三人认证\""));

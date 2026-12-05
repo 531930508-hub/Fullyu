@@ -37,7 +37,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * 激励中心的薪资调整入口。底层仍落在 s_salary_other_amount，
+ * 激励中心的结算调整入口。底层仍落在 s_salary_other_amount，
  * 旧“劳务服务费设置”菜单保留兼容，但新入口以本服务为准。
  */
 @Service
