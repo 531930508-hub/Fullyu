@@ -40,6 +40,7 @@
         placeholder="全部门店"
         style="width: 180px"
         :options="storeOptions"
+        @change="onStoreChange"
       />
       <a-button type="primary" @click="emitQuery">查询</a-button>
       <a-button @click="reset">重置</a-button>
@@ -95,6 +96,12 @@ function onEntityChange() {
   if (storeName.value && !storeOptions.value.some((item) => item.value === storeName.value)) {
     storeName.value = undefined
   }
+}
+
+function onStoreChange(value?: string) {
+  if (!value || !props.showEntity) return
+  const store = stores.value.find((item) => item.name === value)
+  if (store) entityCode.value = store.entityCode
 }
 
 function emitQuery() {
