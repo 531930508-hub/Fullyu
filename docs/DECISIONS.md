@@ -305,3 +305,9 @@
 
 现象：果果（后台账号 66 / 疗愈师 46，授权门店 [8]）打开个人结算明细报「该月份数据暂时无法读取」；生产日志 10:18–10:29 多次出现 `[SHOP_SCOPE] 越权访问 entity=Massagist shopId=1 authorized=[8] adminId=66 enforce=true`。根因：12-01 上线的门店目标进度在 loadContext 里为补店长姓名调用 `massagistService.listByIds`，而 1 号店目标的店长不在她的授权门店内，被 BaseService 行级校验拒绝，整个 /incentive/mine 500；前端把任意失败统一显示为这句文案。本人看板/结算数据本就不该按门店权限拦截。修复：姓名补全改用 `listByIdsAcrossShops`，补回归用例（旧实现下该用例报同款「无权访问该门店的数据」）。验证：IncentiveExportTest 21/21；mall-admin 全量 961 用例仅 GiftCardPrepaidLedgerTest 3 个既有 NullPointer 失败（与本次无关）。回滚：`git revert 721ac86`（main 合并提交 3417821）。
 2026-12-03 11:25 已随 `fe46e1a` 发生产（jar + 管理端 dist，先建 12-02 赠券两表；备份 `/server/java/fully/backup/20261203-112538/`、`dist.bak-20261203-112823`，tag `prod-qingliao-mall-api-20261203-1125`）。测试环境同批发 `fe46e1a`，并用果果测试账号实测 `/incentive/mine` 200。详见 `qingliao/docs/ops/生产上线手册.md` §26。
+
+---
+
+**2026-12-05 决定：轻疗激励中心作为结算唯一入口（第二批 IA 与灵活用工用词）已部署测试环境 fc7ae02，生产零接触。**
+
+在 §27 第一批（`f8ef715` 统一薪资调整入口）基础上收口：一级分组「数据与劳务服务费」→「数据与激励」；激励中心「薪资调整」→「结算调整」、「培训考核」→「培训认证」；奖励参数/门店目标/统计排除拆为独立菜单「激励设置」（`/salary/settings`，菜单 id 203，sort 76）；「劳务服务费明细 / 劳务服务费设置」隐藏不删（路由、权限保留供财务查历史）；全站口径统一灵活用工（基础服务费、培训奖励、店长奖励比例、合作中疗愈师、现场证明等），CSV 表头列序不变；旧 `/salaryOtherAmount/*` 调整接口补 `requireAdjuster()`，店长直调被拒。菜单脚本 `sql/2026-12-05-incentive-ia-wording.sql` 在 `tou_mall_test` 执行（备份表 `ums_menu_bak_20261205`、`ums_role_menu_relation_bak_20261205`，激励设置授权角色 5/10/11）。测试环境 `deploy-test.sh --with-web` 发 `fc7ae02`：jar 311,778,970 B（`Implementation-Build fc7ae02…`，PID 3655403）、admin-dist build-info `fc7ae02` + 25/25 标记、健康 200；自签 token 实测财务/超管/总助菜单与接口正常、店长被拒、三个 CSV 文件名与表头正确。回滚：备份 `/opt/fullyu-mall-test/backup/deploy-20261205-1927/` + 脚本末尾 SQL 回滚注释。详见 `qingliao/docs/ops/生产上线手册.md` §28。生产未部署，需单独授权。
