@@ -113,14 +113,7 @@ public class GiftCardPaymentService {
             }
 
             try {
-                Order payOrder = new Order();
-                payOrder.setId(payment.getId());
-                payOrder.setCode(payment.getOrderSn());
-                payOrder.setPayAmount(payment.getAmount());
-                payOrder.setPayType(0);
-                payOrder.setShopId(payment.getShopId());
-                payOrder.setPayChannel(payment.getChannel());
-                payOrder.setProductTitle(productTitle(payment));
+                Order payOrder = syntheticOrder(payment, payment.getChannel());
                 Map<String, String> payResult = payService.generatePay(payOrder, null, payOrder.getProductTitle());
                 String merOrdId = payResult == null ? null : payResult.get("orderSn");
                 payment.setMerOrdId(merOrdId);
@@ -418,7 +411,7 @@ public class GiftCardPaymentService {
         order.setCode(payment.getOrderSn());
         order.setPayAmount(payment.getAmount());
         order.setPayType(0);
-        order.setShopId(payment.getShopId());
+        // 礼品卡收款统一走总公司商户，shopId 仅用于业务归属。
         order.setPayChannel(payChannel);
         order.setProductTitle(productTitle(payment));
         return order;
