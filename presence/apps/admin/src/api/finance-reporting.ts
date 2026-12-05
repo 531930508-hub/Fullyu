@@ -83,6 +83,7 @@ export interface PnlDetailResponse {
   page: number
   pageSize: number
   items: PnlDetailItem[]
+  restricted?: boolean
 }
 
 export interface OverviewKpi {
@@ -93,7 +94,10 @@ export interface OverviewKpi {
   unit?: 'PERCENT' | 'COUNT'
 }
 
-export interface OverviewData extends ReportPayload<null> {
+export interface OverviewData {
+  reportType: string
+  period: ReportPeriod
+  generatedAt: string
   kpis: OverviewKpi[]
   cash: { opening: number | null; netMovement: number | null; closing: number | null; diff: number | null }
   labor: { pretaxAmount: number; glDifference: number | null } | null
@@ -101,6 +105,8 @@ export interface OverviewData extends ReportPayload<null> {
     summary: { ok: number; warning: number; blocking: number; missing: number }
     gaps: ReportGap[]
   }
+  gaps: ReportGap[]
+  restricted?: boolean
 }
 
 export interface CashFlowLine {
