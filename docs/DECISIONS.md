@@ -310,7 +310,13 @@
 
 **2026-12-05 决定：激励中心看板默认不按合作状态过滤（全部状态），只展示当月有数据的人；月度结算单生成把“仅有人工调整、没有服务数据”的疗愈师（含暂挂合作）也算有数据。**
 
-原因：暂挂疗愈师可能只做一笔单独调整，而调整不计入 subtotal，旧逻辑按“subtotal=0 且分钟=0”跳过，导致结算单不生成、无法确认发布，本人也看不到结算；看板默认只看合作中同样挡住暂挂人员。统一口径：服务分钟≠0 或 薪资小计≠0 或 调整≠0 才算“有数据”，看板与结算生成共用此口径。改动：`MonthlySettlementService.doGenerate`、`IncentiveDataService.fullDashboard`、看板页默认 `status=-1`；`IncentiveExportTest` 补“暂挂只有调整也展示 / 无数据不展示”用例（23/23 通过）。状态：已提交本分支，未发布测试环境，生产零接触。
+原因：暂挂疗愈师可能只做一笔单独调整，而调整不计入 subtotal，旧逻辑按“subtotal=0 且分钟=0”跳过，导致结算单不生成、无法确认发布，本人也看不到结算；看板默认只看合作中同样挡住暂挂人员。统一口径：服务分钟≠0 或 薪资小计≠0 或 调整≠0 才算“有数据”，看板与结算生成共用此口径。改动：`MonthlySettlementService.doGenerate`、`IncentiveDataService.fullDashboard`、看板页默认 `status=-1`；`IncentiveExportTest` 补“暂挂只有调整也展示 / 无数据不展示”用例（23/23 通过）。状态：2026-12-06 已随生产 `3f1891c` 发布（jar 12:16 / 管理端 dist 12:18），测试环境同版本已验；同车带上另一会话刚合入 main 的排班接单门店改动（`b7bd2f5`，经用户确认一起发）。详见 `qingliao/docs/ops/生产上线手册.md` §30。
+
+---
+
+**2026-12-06 记录：轻疗 `3f1891c` 发生产（激励看板仅展示有数据人员 + 结算生成纳入仅调整人员 + 排班接单门店调入）。**
+
+jar 从 `git archive origin/main` 干净导出、JDK17（release=8）打包，sha256 `cacc3e96…`，预检 0 FAIL、176 表；备份 `/server/java/fully/backup/20261206-121601/`，新 PID 3461307，健康 200、三类日志指纹 0。dist 标记 25/25，入口 `app.c56dd22b…`，双域名 build-info `commit=3f1891c / env=prod`，新 chunk `50.56f5a48a…`（看板默认 `status:-1`）与 `39.e7cd2699…`（排班「调入」）公网 200；备份 `dist.bak-20261206-121815`。tag `prod-qingliao-mall-api-20261206-1216` / `prod-qingliao-mall-web-20261206-1218`。无 SQL。回滚：`rollback-prod-code.sh --jar-dir 20261206-121601`、dist 回 `dist.bak-20261206-121815`。
 
 ---
 
