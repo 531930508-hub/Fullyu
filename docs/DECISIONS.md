@@ -348,3 +348,9 @@ jar 从 `git archive origin/main` 干净导出、JDK17（release=8）打包，sh
 **2026-12-06 决定：月度结算单「导出结算单」无反应按前端 Blob 缺失修复，已发生产 `3d416f9`（仅管理端 dist）。**
 
 原因：`responseType:'blob'` 时 request.js 对非 JSON 返回整个 response，页面把 response 直接传给 file-saver `saveAs`，普通对象无法 `URL.createObjectURL`，TypeError 被 async 吞掉，表现为点击无反应。修复与其它导出页一致：`saveAs(new Blob([res.data], {type:'text/csv;charset=utf-8'}), ...)`；今后 CSV/Blob 导出均按此写法，不要把 response 直接交 saveAs。发布：`release-dist.mjs --env prod` 从 `3d416f9` 构建（25/25 标记，入口 `app.c56dd22b…` 同名，tgz sha256 `2c1af58e…`），12:54:27 切换，备份 `dist.bak-20261206-125427`；双域名 build-info `commit=3d416f99 / env=prod`、结算 chunk `41.a7643b…` 与本地构建 md5 一致、首页/API 200；tag `prod-qingliao-mall-web-20261206-1254`。测试环境已用无头浏览器真实点击下载 CSV 验证。详见 §31。
+
+---
+
+**2026-12-07 发布记录：在场场景凭证引擎发测试与生产 `da1ef6f`；同轮补齐 S-16 科目 `6051.01 管理费` / `6602.21 总部管理费`（COA 329 条）。**
+
+范围：仅 `presence` 场景凭证引擎（21 场景 / 14 模板，S-02 结算/推广/提现可建 MANUAL 暂存凭证）+ 两个 S-16 科目与 seed；D-53 管理损益看板 `b9ac222` 未随本次发布。测试：`deploy-test-env.sh presence` 发布 `20261207-020244`，备份 `/root/backups/test-presence-20261207-020244.tar.gz`；公网健康 200，`GET /api/v1/finance/group/gl/scenarios` 无 token 401，测试管理员预览 `S02-PLATFORM-SETTLE` 返回 `READY` 且 4 条分录平衡。生产：GitHub Actions run 65（`47683231723`）build-check 与 deploy 均 success，02:10:48 CST PM2 `fullyu-api` 重启；`/root/fullyu/apps/server/dist/modules/finance-group/scenario/` 五个模块已就位；公网健康 200、场景路由无 token 401；生产 `fg_account` 329 条，`6051.01`（FY/营业收入）与 `6602.21`（FU/SJ/管理费用）字段正确。DB 改动已先备份：`/root/backups/fullyu-coa/fg_account-fullyu-20261207-015930.sql` 与 `fg_account-fullyu_test-20261207-015930.sql`；COA 工作簿备份 `01-基础架构/02-COA集团统一科目表-v2-对齐金蝶_备份_20261207.xlsx`。回滚：代码回到 tag `prod-presence-20261206-1758-bilingual-labels`（`14245b5`），生产 dist 解 `/tmp/server-dist.bak-20261207-021009.tar.gz` 后 `pm2 restart fullyu-api`；本次发布 tag `prod-presence-20261207-0211-scenario-voucher`。未验证：生产账号登录后的页面级操作；S-02 退款/月末 1012 归零模板与 S-16 批量入账仍未开放。
