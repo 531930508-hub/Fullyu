@@ -170,3 +170,29 @@ body {
     max-height: calc(100vh - 140px);
   }
 }
+
+/* 财务报表轻量双语：中文为主，英文以小号字常显在标题/指标/表头下方 */
+[data-fin-en]::after {
+  content: attr(data-fin-en);
+  display: block;
+  max-width: 100%;
+  margin-top: 1px;
+  overflow: hidden;
+  color: #9a8a78;
+  font-size: 10px;
+  font-weight: 400;
+  line-height: 1.25;
+  letter-spacing: 0.05em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.ant-table [data-fin-en]::after {
+  font-size: 9px;
+  letter-spacing: 0.03em;
+}
+
+.ant-descriptions-item-label[data-fin-en]::after {
+  font-size: 9px;
+}

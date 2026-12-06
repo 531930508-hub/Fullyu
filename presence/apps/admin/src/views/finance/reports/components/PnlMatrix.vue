@@ -111,6 +111,9 @@ function money(value: number) {
 :deep(.ant-table-thead > tr > th .ant-table-column-title) {
   color: #ffffff;
 }
+:deep(.ant-table-thead > tr > th .ant-table-column-title[data-fin-en]::after) {
+  color: rgba(255, 255, 255, 0.68);
+}
 :deep(.section-row > td) {
   background: #d9e1f2;
   font-weight: 600;

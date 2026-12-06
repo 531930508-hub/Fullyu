@@ -304,6 +304,18 @@
   @media (prefers-reduced-motion:reduce){
     *{animation:none!important;transition:none!important;scroll-behavior:auto!important}
   }
+  [data-fin-en]::after{
+    content:attr(data-fin-en);display:block;max-width:100%;margin-top:1px;overflow:hidden;
+    color:var(--muted-2);font-family:var(--sans);font-size:9.5px;font-weight:400;line-height:1.25;
+    letter-spacing:.05em;text-overflow:ellipsis;white-space:nowrap;text-transform:none;user-select:none
+  }
+  h1[data-fin-en]::after{font-size:10px;letter-spacing:.12em;color:var(--muted)}
+  h2[data-fin-en]::after{font-size:9.5px;letter-spacing:.06em}
+  .kpi-head > span:first-child[data-fin-en]::after{font-size:9px;letter-spacing:.04em}
+  .filter-label[data-fin-en]::after{font-size:8px;letter-spacing:.06em}
+  .data-table th[data-fin-en]::after,.mini-table th[data-fin-en]::after{font-size:8px;letter-spacing:.03em}
+  .drawer-section h3[data-fin-en]::after{font-size:8.5px;letter-spacing:.05em}
+  .detail-label > span:nth-child(2)[data-fin-en]::after{font-size:8.5px;letter-spacing:.03em}
 </style>
 </head>
 <body>
@@ -441,30 +453,165 @@
 <script>
 (function () {
   var loaded = false;
+  var EN = {};
+  var annotateTimer = 0;
   var bootLayer = document.getElementById('bootLayer');
   var bootText = document.getElementById('bootText');
+  var LABEL_SELECTOR = [
+    'h1', 'h2', 'h3',
+    '.filter-label',
+    '.kpi-head > span:first-child',
+    '.data-table th',
+    '.mini-table th',
+    '.detail-label > span:nth-child(2)'
+  ].join(',');
   function fail(message) {
     if (bootText) bootText.textContent = message;
   }
   function hideBoot() {
     if (bootLayer) bootLayer.style.display = 'none';
   }
-  function boot(data, source) {
+  function tr(label) {
+    if (typeof label !== 'string') return label;
+    return EN[label] ? label + ' / ' + EN[label] : label;
+  }
+  function annotateEnglish() {
+    Array.prototype.forEach.call(document.querySelectorAll(LABEL_SELECTOR), function (el) {
+      var label = (el.textContent || '').replace(/\s+/g, ' ').trim();
+      var en = EN[label];
+      if (en) {
+        if (el.getAttribute('data-fin-en') !== en) el.setAttribute('data-fin-en', en);
+      } else if (el.hasAttribute('data-fin-en')) {
+        el.removeAttribute('data-fin-en');
+      }
+    });
+  }
+  var LEGEND_EN_SHORT = { 'Store Contribution': 'Store GP' };
+  function bilingualLegendFormatter(name) {
+    if (typeof name !== 'string') return name;
+    var i = name.indexOf(' / ');
+    if (i < 0) return name;
+    var en = name.slice(i + 3);
+    return name.slice(0, i) + ' / ' + (LEGEND_EN_SHORT[en] || en);
+  }
+  function annotateCharts() {
+    if (!window.echarts) return;
+    Array.prototype.forEach.call(document.querySelectorAll('.chart'), function (el) {
+      var chart;
+      try { chart = window.echarts.getInstanceByDom(el); } catch (e) { return; }
+      if (!chart) return;
+      try {
+        var option = chart.getOption();
+        var patch = {};
+        var legends = option.legend;
+        if (legends && !Array.isArray(legends)) legends = [legends];
+        if (Array.isArray(legends) && legends.length) {
+          var legendPatch = legends.map(function (legend) {
+            var data = Array.isArray(legend.data) ? legend.data : [];
+            var item = {
+              formatter: legend.formatter && legend.formatter !== '{b}' ? legend.formatter : bilingualLegendFormatter,
+              left: 'center',
+              right: 'auto',
+              itemGap: 10,
+              itemWidth: 9,
+              itemHeight: 9,
+              textStyle: Object.assign({}, legend.textStyle, { fontSize: 9 })
+            };
+            if (data.length) {
+              item.data = data.map(function (entry) {
+                var name = typeof entry === 'string' ? entry : entry && entry.name;
+                var next = tr(name);
+                if (typeof entry === 'string') return next;
+                return next === name ? entry : Object.assign({}, entry, { name: next });
+              });
+            }
+            return item;
+          });
+          if (legendPatch.length) patch.legend = legendPatch;
+        }
+        var series = option.series;
+        if (Array.isArray(series) && series.length) {
+          var seriesChanged = false;
+          var seriesPatch = series.map(function (s) {
+            var item = {};
+            if (typeof s.name === 'string') {
+              var nextName = tr(s.name);
+              if (nextName !== s.name) { item.name = nextName; seriesChanged = true; }
+            }
+            if (s.type === 'pie' && Array.isArray(s.data)) {
+              item.data = s.data.map(function (datum) {
+                if (!datum || typeof datum !== 'object' || typeof datum.name !== 'string') return datum;
+                var nextDatumName = tr(datum.name);
+                if (nextDatumName === datum.name) return datum;
+                seriesChanged = true;
+                return Object.assign({}, datum, { name: nextDatumName });
+              });
+            }
+            return item;
+          });
+          if (seriesChanged) patch.series = seriesPatch;
+        }
+        ['xAxis', 'yAxis'].forEach(function (key) {
+          var axes = option[key];
+          if (!Array.isArray(axes)) return;
+          var axisChanged = false;
+          var axisPatch = axes.map(function (axis) {
+            if (axis && typeof axis.name === 'string') {
+              var nextAxisName = tr(axis.name);
+              if (nextAxisName !== axis.name) { axisChanged = true; return { name: nextAxisName }; }
+            }
+            return {};
+          });
+          if (axisChanged) patch[key] = axisPatch;
+        });
+        if (patch.legend || patch.series || patch.xAxis || patch.yAxis) {
+          chart.setOption(patch, false, true);
+        }
+      } catch (e) {
+        // 单个图表结构异常不影响其他图表标注
+      }
+    });
+  }
+  function scheduleAnnotations() {
+    if (annotateTimer) return;
+    annotateTimer = window.setTimeout(function () {
+      annotateTimer = 0;
+      annotateEnglish();
+      annotateCharts();
+    }, 80);
+  }
+  function startAnnotations() {
+    annotateEnglish();
+    annotateCharts();
+    window.setTimeout(scheduleAnnotations, 350);
+    var observer = new MutationObserver(scheduleAnnotations);
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+    var filterbar = document.querySelector('.filterbar');
+    if (filterbar) filterbar.addEventListener('click', scheduleAnnotations);
+    var drawer = document.getElementById('drawer');
+    if (drawer) drawer.addEventListener('click', scheduleAnnotations);
+  }
+  function boot(data, source, en) {
     if (loaded || !data) return;
     if (!source) { fail('未收到看板脚本。请确认已登录且具备利润与成本明细权限后刷新。'); return; }
     loaded = true;
+    EN = en || {};
     window.DEMO_DATA = data;
     var scriptUrl = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
     var script = document.createElement('script');
     script.src = scriptUrl;
-    script.onload = function () { URL.revokeObjectURL(scriptUrl); hideBoot(); };
+    script.onload = function () {
+      URL.revokeObjectURL(scriptUrl);
+      hideBoot();
+      startAnnotations();
+    };
     script.onerror = function () { fail('看板脚本加载失败，请刷新重试。'); };
     document.body.appendChild(script);
   }
   window.addEventListener('message', function (event) {
     if (event.origin !== window.location.origin) return;
     if (!event.data || event.data.type !== 'fullyu:finance-dashboard:data') return;
-    boot(event.data.payload, event.data.script);
+    boot(event.data.payload, event.data.script, event.data.en);
   });
   if (window.parent !== window) {
     window.parent.postMessage({ type: 'fullyu:finance-dashboard:ready' }, window.location.origin);
