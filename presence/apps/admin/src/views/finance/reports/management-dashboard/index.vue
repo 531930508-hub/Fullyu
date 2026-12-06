@@ -1,5 +1,5 @@
 <template>
-  <div class="page-container dashboard-page" style="padding: 0">
+  <div v-finance-en class="page-container dashboard-page" style="padding: 0">
     <iframe
       :key="frameKey"
       ref="frame"
@@ -27,6 +27,7 @@ import {
   financeReportingApi,
   type ManagementDashboardSnapshot,
 } from '@/api/finance-reporting'
+import { FINANCE_REPORT_EN } from '../i18n/financeReportEn'
 
 const frame = ref<HTMLIFrameElement | null>(null)
 const frameKey = ref(0)
@@ -39,7 +40,12 @@ function postSnapshot() {
   if (!snapshot.value || !appScript.value || !frame.value?.contentWindow) return
   const targetOrigin = window.location.origin === 'null' ? '*' : window.location.origin
   frame.value.contentWindow.postMessage(
-    { type: 'fullyu:finance-dashboard:data', payload: snapshot.value, script: appScript.value },
+    {
+      type: 'fullyu:finance-dashboard:data',
+      payload: snapshot.value,
+      script: appScript.value,
+      en: FINANCE_REPORT_EN,
+    },
     targetOrigin,
   )
 }

@@ -1,5 +1,5 @@
 <template>
-  <div class="page-container">
+  <div v-finance-en class="page-container">
     <div class="page-header" style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap">
       <div>
         <h2 class="page-title">报表导出</h2>
