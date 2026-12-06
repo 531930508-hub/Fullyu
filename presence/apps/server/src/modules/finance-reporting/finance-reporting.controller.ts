@@ -1,8 +1,6 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Get, NotFoundException, Param, Post, Query, Req, Res } from '@nestjs/common'
+import { BadRequestException, Body, Controller, ForbiddenException, Get, Param, Post, Query, Req, Res } from '@nestjs/common'
 import { ApiOperation, ApiTags } from '@nestjs/swagger'
 import type { Response } from 'express'
-import * as fs from 'fs'
-import * as path from 'path'
 import { hasPermission } from '@fullyu/shared'
 import { AdminAuth } from '../../common/decorators/admin-auth.decorator'
 import { FinanceReportingService } from './services/finance-reporting.service'
@@ -14,6 +12,7 @@ import { IntercompanyReportService } from './services/intercompany-report.servic
 import { DataQualityReportService } from './services/data-quality-report.service'
 import { ReportExportService, ReportType } from './services/report-export.service'
 import { MANAGEMENT_DASHBOARD_SNAPSHOT } from './snapshots/management-dashboard.snapshot'
+import { MANAGEMENT_DASHBOARD_APP_SOURCE } from './dashboard/management-dashboard.app.source'
 import type { ReportPayload } from './types/report.types'
 
 const SENSITIVE_PNL_LINES = new Set([
@@ -91,13 +90,9 @@ export class FinanceReportingController {
     if (!this.canProfit(req)) {
       throw new ForbiddenException('管理损益看板需要利润与成本明细权限')
     }
-    const file = path.join(__dirname, 'dashboard', 'management-dashboard.app.js')
-    if (!fs.existsSync(file)) {
-      throw new NotFoundException('看板脚本未随服务打包')
-    }
     res.setHeader('Content-Type', 'application/javascript; charset=utf-8')
     res.setHeader('Cache-Control', 'no-store')
-    res.send(fs.readFileSync(file, 'utf8'))
+    res.send(MANAGEMENT_DASHBOARD_APP_SOURCE)
   }
 
   @Get('pnl')
