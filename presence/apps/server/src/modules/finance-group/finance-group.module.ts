@@ -6,6 +6,7 @@ import { SupplierController } from './supplier.controller'
 import { MatchController } from './match.controller'
 import { ExceptionController } from './exception.controller'
 import { GlVoucherController } from './gl.controller'
+import { ScenarioVoucherController } from './scenario/scenario.controller'
 import { IntercompanyController } from './intercompany.controller'
 import { PnlController } from './pnl.controller'
 import { ImportService } from './services/import.service'
@@ -23,6 +24,7 @@ import { ReimbursementVoucherLinkService } from './services/reimbursement-vouche
 import { KingdeeService } from './services/kingdee.service'
 import { IntercompanyService } from './services/intercompany.service'
 import { PnlService } from './services/pnl.service'
+import { ScenarioVoucherService } from './scenario/scenario-voucher.service'
 
 @Module({
   controllers: [
@@ -33,6 +35,7 @@ import { PnlService } from './services/pnl.service'
     MatchController,
     ExceptionController,
     GlVoucherController,
+    ScenarioVoucherController,
     IntercompanyController,
     PnlController,
   ],
@@ -52,6 +55,7 @@ import { PnlService } from './services/pnl.service'
     KingdeeService,
     IntercompanyService,
     PnlService,
+    ScenarioVoucherService,
   ],
   exports: [SupplierService, BankService],
 })
