@@ -104,5 +104,5 @@ test('void requires non-empty reason before request', async () => {
   const voids = calls.filter(call => call.kind === 'void');
   assert.equal(voids.length, 1);
   assert.equal(voids[0].data.reason, '重复提交');
-  assert.ok(notices.includes('考核记录已作废'));
+  assert.ok(notices.includes('认证记录已作废'));
 });

@@ -101,7 +101,7 @@ public class SalaryOtherAmountService extends BaseService<SalaryOtherAmountMappe
      * @param file
      * @param createUser
      */
-    public void importAdd(MultipartFile file, Long createUser) {
+    public int importAdd(MultipartFile file, Long createUser) {
         List<Map<Integer, String>> mapList = ExcelUtil.doReadExcelMapList(file, 0, 0);
         Map<String, Long> name2IdMap = massagistService.findName2IdMap();
         Map<String, Long> name2ShopIdMap = massagistService.findName2ShopIdMap();
@@ -185,9 +185,10 @@ public class SalaryOtherAmountService extends BaseService<SalaryOtherAmountMappe
             salaryOtherAmountList.add(salaryOtherAmount);
         }
         if (CollectionUtils.isEmpty(salaryOtherAmountList)) {
-            return;
+            return 0;
         }
         saveBatch(salaryOtherAmountList);
+        return salaryOtherAmountList.size();
     }
 
     public PageInfo pageInfo(Map<String, Object> params) {

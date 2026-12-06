@@ -116,17 +116,17 @@ public class IncentiveController {
     }
 
     @PostMapping("/training-records")
-    @ApiOperation("登记或修改疗愈师项目考核日（仅运营/财务）")
+    @ApiOperation("登记或修改疗愈师项目认证日（仅运营/财务）")
     public CommonResult<MassagistTrainingCert> saveTrainingRecord(
             @RequestBody TrainingCertSaveRequest request) {
-        return CommonResult.success(dataService.saveCert(request), "考核记录已保存");
+        return CommonResult.success(dataService.saveCert(request), "认证记录已保存");
     }
 
     @DeleteMapping("/training-records/{certId}")
-    @ApiOperation("撤销疗愈师项目考核记录（仅运营/财务）")
+    @ApiOperation("撤销疗愈师项目认证记录（仅运营/财务）")
     public CommonResult<Void> deleteTrainingRecord(@PathVariable Long certId) {
         dataService.deleteCert(certId);
-        return CommonResult.success(null, "考核记录已撤销");
+        return CommonResult.success(null, "认证记录已撤销");
     }
 
     @PostMapping("/training-records/manual")
@@ -145,7 +145,7 @@ public class IncentiveController {
     }
 
     @GetMapping("/training-assessments")
-    @ApiOperation("内训考核记录（管理端）")
+    @ApiOperation("内训认证记录（管理端）")
     public CommonResult<Map<String, Object>> assessments(
             @RequestParam(required = false) String month,
             @RequestParam(required = false) Long shopId,
@@ -167,7 +167,7 @@ public class IncentiveController {
     }
 
     @GetMapping("/training-assessments/summary")
-    @ApiOperation("内训考核看板（管理端）")
+    @ApiOperation("内训认证看板（管理端）")
     public CommonResult<TrainingAssessmentSummary> assessmentSummary(
             @RequestParam(required = false) String month,
             @RequestParam(required = false) Long shopId) {
@@ -175,7 +175,7 @@ public class IncentiveController {
     }
 
     @GetMapping("/training-assessments/detail")
-    @ApiOperation("某疗愈师某项目的考核历史（含作废票）")
+    @ApiOperation("某疗愈师某项目的认证历史（含作废票）")
     public CommonResult<TrainingAssessmentDetail> assessmentDetail(
             @RequestParam Long massagistId,
             @RequestParam String projectKey) {
@@ -183,16 +183,16 @@ public class IncentiveController {
     }
 
     @PostMapping("/training-assessments/{id}/void")
-    @ApiOperation("作废单条考核记录（超管）")
+    @ApiOperation("作废单条认证记录（超管）")
     public CommonResult<Void> voidAssessment(@PathVariable Long id,
                                              @RequestBody ReasonRequest request) {
         dataService.voidAssessment(id, request == null ? null : request.getReason());
-        return CommonResult.success(null, "考核记录已作废");
+        return CommonResult.success(null, "认证记录已作废");
     }
 
     @GetMapping("/training-assessments/export")
-    @ApiOperation("导出内训考核明细 CSV")
-    @ExportLog(module = "incentive_training_assessment", value = "内训考核明细")
+    @ApiOperation("导出内训认证明细 CSV")
+    @ExportLog(module = "incentive_training_assessment", value = "内训认证明细")
     public void exportAssessments(@RequestParam(required = false) String month,
                                   @RequestParam(required = false) Long shopId,
                                   @RequestParam(required = false) Long trainerId,
@@ -204,7 +204,7 @@ public class IncentiveController {
         String selected = monthOrDefault(month);
         String csv = dataService.exportAssessments(selected, shopId, trainerId,
                 massagistId, projectKey, result, voided);
-        writeCsv(response, "内训考核明细-" + selected + ".csv", csv);
+        writeCsv(response, "内训认证明细-" + selected + ".csv", csv);
     }
 
     @GetMapping("/training-certifications/export")
@@ -242,7 +242,7 @@ public class IncentiveController {
     }
 
     @GetMapping("/shop-targets")
-    @ApiOperation("查询门店月度业绩目标与店长提点")
+    @ApiOperation("查询门店月度业绩目标与店长奖励比例")
     public CommonResult<List<ShopTargetView>> shopTargets(
             @RequestParam(required = false) String month,
             @RequestParam(required = false) Long shopId) {
@@ -250,7 +250,7 @@ public class IncentiveController {
     }
 
     @PostMapping("/shop-targets")
-    @ApiOperation("保存门店月度业绩目标与店长提点（仅运营/财务）")
+    @ApiOperation("保存门店月度业绩目标与店长奖励比例（仅运营/财务）")
     public CommonResult<ShopIncentiveTarget> saveShopTarget(
             @RequestBody ShopTargetSaveRequest request) {
         return CommonResult.success(dataService.saveTarget(request), "门店目标已保存");

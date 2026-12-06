@@ -107,11 +107,11 @@ export const constantRouterMap = [
   {path: '/salary/settlement', redirect: to => ({path: '/salary/incentive', query: Object.assign({}, to.query, {tab: 'settlement'})}), hidden: true},
   {path: '/incentive/settlement', redirect: to => ({path: '/salary/incentive', query: Object.assign({}, to.query, {tab: 'settlement'})}), hidden: true},
   {path: '/salary/training', redirect: to => ({path: '/salary/incentive', query: Object.assign({}, to.query, {tab: 'training'})}), hidden: true},
-  {path: '/salary/settings', redirect: to => ({path: '/salary/incentive', query: Object.assign({}, to.query, {tab: 'settings'})}), hidden: true},
+  {path: '/salary/incentive/settings', redirect: '/salary/settings', hidden: true},
   {path: '/incentive', redirect: '/salary/incentive', hidden: true},
   {path: '/incentive/board', redirect: '/salary/incentive', hidden: true},
   {path: '/incentive/training', redirect: to => ({path: '/salary/incentive', query: Object.assign({}, to.query, {tab: 'training'})}), hidden: true},
-  {path: '/incentive/settings', redirect: to => ({path: '/salary/incentive', query: Object.assign({}, to.query, {tab: 'settings'})}), hidden: true},
+  {path: '/incentive/settings', redirect: '/salary/settings', hidden: true},
 
   {path: '/massagist', redirect: '/staff/team', hidden: true},
   {path: '/massagist/management', redirect: to => ({path: '/staff/team', query: Object.assign({}, to.query, {tab: 'therapist'})}), hidden: true},
@@ -150,7 +150,7 @@ export const constantRouterMap = [
 
 /**
  * 一级分组 4 个（首页、待办中心为常驻菜单，不参与权限过滤）：
- * 预约与订单 / 客户与营销 / 数据与劳务服务费 / 门店与系统
+ * 预约与订单 / 客户与营销 / 数据与激励 / 门店与系统
  *
  * 子路由统一使用绝对路径：页面 URL 与历史链接保持不变，分组只影响侧边栏归属。
  * meta.subGroup 用于分组内的小标题分段。
@@ -256,7 +256,7 @@ export const asyncRouterMap = [
     component: Layout,
     name: 'analysis',
     redirect: '/statistics/overview',
-    meta: {title: '数据与劳务服务费', icon: 'statistics'},
+    meta: {title: '数据与激励', icon: 'statistics'},
     children: [
       {
         path: '/statistics/overview',
@@ -281,6 +281,12 @@ export const asyncRouterMap = [
         name: 'incentiveCenter',
         component: () => import('@/views/incentive/CenterPage'),
         meta: {title: '激励中心', icon: 'dashboard'}
+      },
+      {
+        path: '/salary/settings',
+        name: 'incentiveSettings',
+        component: () => import('@/views/incentive/settings/index'),
+        meta: {title: '激励设置', icon: 'salarySet'}
       },
       {
         path: '/statistics/payGroup',

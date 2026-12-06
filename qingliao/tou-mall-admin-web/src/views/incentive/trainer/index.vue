@@ -2,7 +2,7 @@
   <div class="ta-page">
     <header class="ta-top">
       <router-link to="/home" class="ta-back">‹ 返回后台</router-link>
-      <div class="ta-title">内训考核</div>
+      <div class="ta-title">内训认证</div>
       <div class="ta-sub">每一步都算数</div>
     </header>
 
@@ -35,7 +35,7 @@
             <small>{{ p.shopName || '未分配门店' }}</small>
           </button>
         </div>
-        <div v-else class="ta-empty">没有找到在职疗愈师</div>
+        <div v-else class="ta-empty">没有找到合作中疗愈师</div>
       </section>
 
       <section v-if="selectedTherapist" class="ta-card">
@@ -53,22 +53,22 @@
             <small>{{ p.statusLabel }}</small>
           </button>
         </div>
-        <div v-if="!loadingProjects && !projects.length" class="ta-empty">该疗愈师暂无启用中的考核项目</div>
+        <div v-if="!loadingProjects && !projects.length" class="ta-empty">该疗愈师暂无启用中的认证项目</div>
       </section>
 
       <section v-if="form.projectKey" class="ta-card">
         <div class="ta-step">03 记录结果</div>
-        <label class="ta-label">考核日期</label>
+        <label class="ta-label">认证日期</label>
         <input v-model="form.assessDate" class="ta-input" type="date" :max="today" :min="earliest">
         <label class="ta-label">结果</label>
         <div class="ta-result">
           <button :class="{active: form.result === 1}" @click="form.result = 1">通过</button>
           <button :class="{active: form.result === 0}" @click="form.result = 0">不通过</button>
         </div>
-        <label class="ta-label">在岗证明照片（选填，前台据此核对身份）</label>
+        <label class="ta-label">现场证明照片（选填，前台据此核对身份）</label>
         <div class="ta-proof">
           <div v-for="(photo, idx) in proofPhotos" :key="photo.key" class="ta-proof-item">
-            <img :src="photo.preview" alt="在岗证明">
+            <img :src="photo.preview" alt="现场证明">
             <span v-if="photo.uploading" class="ta-proof-mask">上传中…</span>
             <button class="ta-proof-del" @click="removeProof(idx)">×</button>
           </div>
@@ -85,7 +85,7 @@
           maxlength="500"
           placeholder="例如：手法稳定，肩颈力度还需加强"/>
         <button class="ta-submit" :disabled="submitting" @click="submit">
-          {{ submitting ? '提交中…' : '提交考核' }}
+          {{ submitting ? '提交中…' : '提交认证' }}
         </button>
       </section>
 
@@ -131,7 +131,7 @@ export default {
       projects: [],
       loadingProjects: false,
       form: {projectKey: '', assessDate: dayjs().format('YYYY-MM-DD'), result: 1, remark: ''},
-      // 在岗证明：{key: OSS key（提交用）, preview: 本地预览, uploading: 是否还在传}
+      // 现场证明：{key: OSS key（提交用）, preview: 本地预览, uploading: 是否还在传}
       proofPhotos: [],
       maxProofPhotos: 6,
       uploadingProof: false,
@@ -209,8 +209,8 @@ export default {
     async submit() {
       if (this.submitting) return
       if (!this.selectedTherapist) return this.notify('请先选择疗愈师')
-      if (!this.form.projectKey) return this.notify('请选择考核部位')
-      if (!this.form.assessDate) return this.notify('请选择考核日期')
+      if (!this.form.projectKey) return this.notify('请选择认证部位')
+      if (!this.form.assessDate) return this.notify('请选择认证日期')
       if (this.uploadingProof || this.proofPhotos.some(p => p.uploading)) return this.notify('照片还在上传，请稍候')
       this.submitting = true
       try {
@@ -222,7 +222,7 @@ export default {
           remark: this.form.remark,
           proofPhotos: this.proofPhotos.map(p => p.key)
         })
-        this.notify(res.data && res.data.certified ? '已记录，该项目已完成三人认证' : '已记录本次考核')
+        this.notify(res.data && res.data.certified ? '已记录，该项目已完成三人认证' : '已记录本次认证')
         this.form.projectKey = ''
         this.form.remark = ''
         this.clearProof()

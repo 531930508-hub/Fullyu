@@ -2,8 +2,8 @@
   <div class="app-container training-page">
     <div class="page-head">
       <div>
-        <h2>培训考核与达标进度</h2>
-        <p>考核记录长期有效；下方累计进度按所选月份统计，通过考核次日起算对应项目有效订单。</p>
+        <h2>培训认证与达成进度</h2>
+        <p>认证记录长期有效；下方累计进度按所选月份统计，通过认证次日起算对应项目有效订单。</p>
       </div>
       <div class="head-actions">
         <el-button
@@ -74,7 +74,7 @@
         <span>当前页全部项目累计</span>
       </div>
       <div>
-        <small>当前页本月达标</small>
+        <small>当前页本月达成</small>
         <strong>{{ monthCompleted }}</strong>
         <span>按所选月份</span>
       </div>
@@ -87,16 +87,16 @@
 
     <div v-if="!isGlobal" class="readonly-tip">
       <i class="el-icon-view"></i>
-      当前账号仅可查看考核记录。登记、修改和撤销考核需要运营/财务角色。
+      当前账号仅可查看认证记录。登记、修改和撤销认证需要运营/财务角色。
     </div>
 
     <div class="table-card">
       <div class="table-head">
-        <h3>项目考核矩阵</h3>
+        <h3>项目认证矩阵</h3>
         <div class="legend">
           <span><i class="dot registered"></i>已登记</span>
-          <span><i class="dot completed"></i>本月达标</span>
-          <span><i class="dot paid"></i>已计发</span>
+          <span><i class="dot completed"></i>本月达成</span>
+          <span><i class="dot paid"></i>已计入</span>
           <span><i class="dot pending"></i>未登记</span>
         </div>
       </div>
@@ -137,7 +137,7 @@
                 <b v-else class="unregistered">待认证</b>
                 <small v-if="progressOf(scope.row, project)">
                   <template v-if="progressOf(scope.row, project).status === 'paid'">
-                    已计发 {{ progressOf(scope.row, project).paidMonth }}
+                    已计入 {{ progressOf(scope.row, project).paidMonth }}
                   </template>
                   <template v-else>
                     {{ progressOf(scope.row, project).count }}/{{ progressOf(scope.row, project).target }}
@@ -145,11 +145,11 @@
                   </template>
                 </small>
                 <small v-else-if="attemptOf(scope.row, project)">{{ attemptOf(scope.row, project) }}</small>
-                <small v-else>{{ teamCertEnabled ? '点击查看考核' : '已登记考核' }}</small>
+                <small v-else>{{ teamCertEnabled ? '点击查看认证' : '已登记认证' }}</small>
               </template>
               <template v-else>
                 <b class="unregistered">未登记</b>
-                <small>{{ teamCertEnabled ? '点击查看考核' : '点击登记考核日' }}</small>
+                <small>{{ teamCertEnabled ? '点击查看认证' : '点击登记认证日' }}</small>
               </template>
               <span v-if="project.enabled === 0" class="disabled-mark">已停用</span>
             </div>
@@ -176,21 +176,21 @@
     </div>
       </el-tab-pane>
 
-      <el-tab-pane label="考核记录" name="records" lazy>
+      <el-tab-pane label="认证记录" name="records" lazy>
         <assessment-records
           v-if="teamCertEnabled"
           :shops="shops"
           :projects="projects"
           :super-admin="superAdmin"/>
         <div v-else class="flag-off-tip">
-          内训考核尚未开启。开启后可在此查看内训师提交的三人考核记录、作废异常票并导出明细。
+          内训认证尚未开启。开启后可在此查看内训师提交的三人认证记录、作废异常票并导出明细。
         </div>
       </el-tab-pane>
 
-      <el-tab-pane label="考核分析" name="analytics" lazy>
+      <el-tab-pane label="认证分析" name="analytics" lazy>
         <assessment-analytics v-if="teamCertEnabled" :shops="shops"/>
         <div v-else class="flag-off-tip">
-          内训考核尚未开启。开启后可在此查看提交量、通过率、反复失败名单与未认证积压。
+          内训认证尚未开启。开启后可在此查看提交量、通过率、反复失败名单与未认证积压。
         </div>
       </el-tab-pane>
     </el-tabs>
@@ -208,14 +208,14 @@
         <span>{{ certForm.projectName }}</span>
       </div>
       <el-form label-width="92px" size="small" :disabled="saving">
-        <el-form-item label="考核通过日" required>
+        <el-form-item label="认证通过日" required>
           <el-date-picker
             v-model="certForm.passedAt"
             type="date"
             value-format="yyyy-MM-dd"
             format="yyyy 年 MM 月 dd 日"
             :picker-options="dateOptions"
-            placeholder="选择考核通过日期"
+            placeholder="选择认证通过日期"
             style="width: 100%"/>
         </el-form-item>
         <el-form-item label="备注">
@@ -225,7 +225,7 @@
             :rows="3"
             maxlength="500"
             show-word-limit
-            placeholder="可填写考核说明、登记依据等"/>
+            placeholder="可填写认证说明、登记依据等"/>
         </el-form-item>
       </el-form>
       <div v-if="progressPreview" class="dialog-preview">
@@ -238,11 +238,11 @@
           <b>{{ statusPreview.text }}</b>
         </div>
         <p v-if="progressPreview.status === 'paid'">
-          该补贴已于 {{ progressPreview.paidMonth }} 结清
+          该奖励已于 {{ progressPreview.paidMonth }} 结清
           <template v-if="progressPreview.paidAmount">（{{ money(progressPreview.paidAmount) }} 元）</template>，
           不再进入任何月份应发。
         </p>
-        <p v-else>通过考核次日起累计对应项目有效订单，达标当月计入一次培训奖励。</p>
+        <p v-else>通过认证次日起累计对应项目有效订单，达成当月计入一次培训奖励。</p>
       </div>
       <span slot="footer" class="dialog-footer">
         <el-button
@@ -251,7 +251,7 @@
           plain
           size="small"
           :disabled="saving"
-          @click="deleteCert">撤销考核</el-button>
+          @click="deleteCert">撤销认证</el-button>
         <span class="footer-spacer"></span>
         <el-button size="small" :disabled="saving" @click="dialogVisible = false">取消</el-button>
         <el-button size="small" type="primary" :loading="saving" @click="saveCert">保存</el-button>
@@ -371,7 +371,7 @@ export default {
         .reduce((amount, project) => amount + Number(project.earnedAmount || 0), 0), 0)
     },
     dialogTitle() {
-      return this.certForm.certId ? '修改考核记录' : '登记考核记录'
+      return this.certForm.certId ? '修改认证记录' : '登记认证记录'
     },
     progressPreview() {
       if (!this.certForm.massagistId || !this.certForm.projectKey) {
@@ -481,7 +481,7 @@ export default {
     },
     attemptOf(row, project) {
       const item = this.certOf(row, project)
-      return item && item.attemptCount ? `考核 ${item.attemptCount} 次` : ''
+      return item && item.attemptCount ? `认证 ${item.attemptCount} 次` : ''
     },
     cellClass(row, project) {
       const progress = this.progressOf(row, project)
@@ -528,11 +528,11 @@ export default {
     async saveCert() {
       if (this.destroyed || this.saving) return
       if (!this.isGlobal) {
-        this.notifyWarning('当前账号没有维护考核记录的权限')
+        this.notifyWarning('当前账号没有维护认证记录的权限')
         return
       }
       if (!this.certForm.passedAt) {
-        this.notifyWarning('请选择考核通过日期')
+        this.notifyWarning('请选择认证通过日期')
         return
       }
       this.saving = true
@@ -545,7 +545,7 @@ export default {
         })
         if (this.destroyed) return
         this.dialogVisible = false
-        this.notifySuccess('考核记录已保存')
+        this.notifySuccess('认证记录已保存')
         await this.loadData()
       } finally {
         this.saving = false
@@ -554,21 +554,21 @@ export default {
     async deleteCert() {
       if (this.destroyed || this.saving || !this.certForm.certId) return
       if (!this.isGlobal) {
-        this.notifyWarning('当前账号没有撤销考核记录的权限')
+        this.notifyWarning('当前账号没有撤销认证记录的权限')
         return
       }
       const form = {...this.certForm}
       this.saving = true
       try {
         await this.notifyConfirm(
-          `确定撤销「${form.massagistName} · ${form.projectName}」的考核记录吗？撤销后该项目将停止累计。`,
-          '撤销考核'
+          `确定撤销「${form.massagistName} · ${form.projectName}」的认证记录吗？撤销后该项目将停止累计。`,
+          '撤销认证'
         )
         if (this.destroyed) return
         await incentiveApi.deleteTrainingRecord(form.certId)
         if (this.destroyed) return
         this.dialogVisible = false
-        this.notifySuccess('考核记录已撤销')
+        this.notifySuccess('认证记录已撤销')
         await this.loadData()
       } finally {
         this.saving = false

@@ -67,8 +67,8 @@ test('placeholder project without cert id is not shown as certified', () => {
 });
 test('three tabs exist and heavy tabs are lazy', () => {
   assert.match(source, /label="认证矩阵"/);
-  assert.match(source, /label="考核记录"/);
-  assert.match(source, /label="考核分析"/);
+  assert.match(source, /label="认证记录"/);
+  assert.match(source, /label="认证分析"/);
   assert.match(source, /name="records" lazy/);
   assert.match(source, /name="analytics" lazy/);
 });
@@ -84,7 +84,7 @@ test('cell shows attempt count without marking certified', () => {
   const {state} = setup();
   const row = {massagistId: 7, certs: [{projectKey: 'head60', certId: null, attemptCount: 2, passedAt: null}]};
   assert.equal(state.cellClass(row, {projectKey: 'head60'}), 'pending has-attempt');
-  assert.equal(state.attemptOf(row, {projectKey: 'head60'}), '考核 2 次');
+  assert.equal(state.attemptOf(row, {projectKey: 'head60'}), '认证 2 次');
 });
 test('super admin derives from user id or role', () => {
   const {state} = setup();
@@ -122,6 +122,6 @@ test('destroyed page ignores late results', async () => {
   pending.resolve({data: {list: [fixtureRow()], total: 51}}); await request; assert.equal(state.records.length, 0);
 });
 test('pagination uses total and labels distinguish whole scope from current page', () => {
-  assert.match(source, /:total="total"/); assert.match(source, /当前页已登记/); assert.match(source, /当前页本月达标/);
+  assert.match(source, /:total="total"/); assert.match(source, /当前页已登记/); assert.match(source, /当前页本月达成/);
   assert.match(source, /当前页培训奖励/); assert.match(source, /已结束合作/); assert.doesNotMatch(source, /incentiveApi\.dashboard\(/);
 });

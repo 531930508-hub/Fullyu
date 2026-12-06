@@ -319,3 +319,32 @@
 代码：分支 `feat/finance-reporting-module-20261205`，部署 commit `0d5ed77`（含修复：① 公司间抵销唯一索引名超过 MySQL 64 字符上限，改为 `fg_ic_elim_period_line_left_right_key`；② `FgStoreAlias.entityCode/storeName` 缺 `@map`，与建表列 `entity_code/store_name` 不一致）。产物：server `dist/main.js` sha256 `a2f77a35…`、admin `dist/index.html` sha256 `b87a8803…`，本地与测试服一致；公网 admin 入口为 `https://test-presence.fullyu.cn/`（`/admin/assets/*` 非静态根，assets 在站点根 `/assets/`）。验证：12 套财务报表演示 45/45 单测通过；服务端/管理端构建通过；`presence-test` active，启动日志 11 条 `/api/v1/finance/reports/*` 路由全部 Mapped、无启动错误；`/api/v1/health` 200、`/api/v1/finance/reports/overview` 无 token 401、新前端 chunk 公网 200。
 
 DB（仅 `fullyu_test`）：执行 `additive-finance-reporting-v1.sql`（枚举 +2 值、9 张新表，幂等），种子写入 4 个 `finance:report:*` 权限并授予 `SUPER_ADMIN`/`HQ_FINANCE`（8 条映射）、16 条 P&L 行映射、6 条门店别名、2 家门店；9 个新模型 `count+findMany` 冒烟全通过。测试库现有 45 张凭证/378 分录、3059 笔银行流水、2428 笔报销可作为报表数据源；轻疗营业/劳务事实仍为 0，页面应显示缺口而非 0。备份：`/root/backups/fullyu_test-20261205-pre-finance-reporting.sql.gz`（3.0MB）、`/root/backups/test-presence-prisma-shared-20261205-165355.tgz`（schema+Prisma client+shared dist）、`/root/backups/test-presence-20261205-165620.tar.gz`（后端 dist）。回滚：后端 `rm -rf server/dist && tar -xzf test-presence-20261205-165620.tar.gz -C server/dist && systemctl restart presence-test`；Prisma/shared 解 165355 包后 `prisma generate`；DB `DROP` 9 张新表并把 `fg_import_batch.dataset` 枚举改回 11 值（或整库恢复 pre 备份）；admin 本次脚本未备份（已知缺口，回滚可重建 origin/main 版或恢复 `/root/backups/test-presence-admin-20261201-094658.tar.gz`）。未验证：真实工作簿导入、浏览器登录后角色/菜单与导出全流程；`HQ_FINANCE` 之外角色默认无新权限。生产未推送 main、未改 120.55。
+---
+
+**2026-12-05 决定：激励中心看板默认不按合作状态过滤（全部状态），只展示当月有数据的人；月度结算单生成把“仅有人工调整、没有服务数据”的疗愈师（含暂挂合作）也算有数据。**
+
+原因：暂挂疗愈师可能只做一笔单独调整，而调整不计入 subtotal，旧逻辑按“subtotal=0 且分钟=0”跳过，导致结算单不生成、无法确认发布，本人也看不到结算；看板默认只看合作中同样挡住暂挂人员。统一口径：服务分钟≠0 或 薪资小计≠0 或 调整≠0 才算“有数据”，看板与结算生成共用此口径。改动：`MonthlySettlementService.doGenerate`、`IncentiveDataService.fullDashboard`、看板页默认 `status=-1`；`IncentiveExportTest` 补“暂挂只有调整也展示 / 无数据不展示”用例（23/23 通过）。状态：2026-12-06 已随生产 `3f1891c` 发布（jar 12:16 / 管理端 dist 12:18），测试环境同版本已验；同车带上另一会话刚合入 main 的排班接单门店改动（`b7bd2f5`，经用户确认一起发）。详见 `qingliao/docs/ops/生产上线手册.md` §30。
+
+---
+
+**2026-12-06 记录：轻疗 `3f1891c` 发生产（激励看板仅展示有数据人员 + 结算生成纳入仅调整人员 + 排班接单门店调入）。**
+
+jar 从 `git archive origin/main` 干净导出、JDK17（release=8）打包，sha256 `cacc3e96…`，预检 0 FAIL、176 表；备份 `/server/java/fully/backup/20261206-121601/`，新 PID 3461307，健康 200、三类日志指纹 0。dist 标记 25/25，入口 `app.c56dd22b…`，双域名 build-info `commit=3f1891c / env=prod`，新 chunk `50.56f5a48a…`（看板默认 `status:-1`）与 `39.e7cd2699…`（排班「调入」）公网 200；备份 `dist.bak-20261206-121815`。tag `prod-qingliao-mall-api-20261206-1216` / `prod-qingliao-mall-web-20261206-1218`。无 SQL。回滚：`rollback-prod-code.sh --jar-dir 20261206-121601`、dist 回 `dist.bak-20261206-121815`。
+
+---
+
+**2026-12-05 决定：轻疗激励中心作为结算唯一入口（第二批 IA 与灵活用工用词）已部署测试环境 fc7ae02，生产零接触。**
+
+在 §27 第一批（`f8ef715` 统一薪资调整入口）基础上收口：一级分组「数据与劳务服务费」→「数据与激励」；激励中心「薪资调整」→「结算调整」、「培训考核」→「培训认证」；奖励参数/门店目标/统计排除拆为独立菜单「激励设置」（`/salary/settings`，菜单 id 203，sort 76）；「劳务服务费明细 / 劳务服务费设置」隐藏不删（路由、权限保留供财务查历史）；全站口径统一灵活用工（基础服务费、培训奖励、店长奖励比例、合作中疗愈师、现场证明等），CSV 表头列序不变；旧 `/salaryOtherAmount/*` 调整接口补 `requireAdjuster()`，店长直调被拒。菜单脚本 `sql/2026-12-05-incentive-ia-wording.sql` 在 `tou_mall_test` 执行（备份表 `ums_menu_bak_20261205`、`ums_role_menu_relation_bak_20261205`，激励设置授权角色 5/10/11）。测试环境 `deploy-test.sh --with-web` 发 `fc7ae02`：jar 311,778,970 B（`Implementation-Build fc7ae02…`，PID 3655403）、admin-dist build-info `fc7ae02` + 25/25 标记、健康 200；自签 token 实测财务/超管/总助菜单与接口正常、店长被拒、三个 CSV 文件名与表头正确。回滚：备份 `/opt/fullyu-mall-test/backup/deploy-20261205-1927/` + 脚本末尾 SQL 回滚注释。详见 `qingliao/docs/ops/生产上线手册.md` §28。生产未部署，需单独授权。
+
+---
+
+**2026-12-06 决定：轻疗激励中心统一入口与灵活用工用词（第二批）已发生产 `4c2cfc3`（jar 03:09 / 管理端 dist 03:11 / 菜单 SQL 03:12）。**
+
+发布顺序 **jar → dist → 菜单 SQL**：菜单改名与新增只影响前端入口，旧 dist 不认识 `incentiveSettings` 路由，先换 dist 再改菜单，避免旧页面点到新菜单 404。生产库快照 `tou_mall_current-20261205T190714Z.sql.gz`（174 表），预检 0 FAIL。菜单脚本 `sql/prod/2026-12-05-incentive-ia-wording.sql`：备份表 `ums_menu_bak_20261205` / `ums_role_menu_relation_bak_20261205`；`analysis`→「数据与激励」；`salaryDetail/salarySet hidden=1`；新增 `incentiveSettings`(203)，按原激励中心持有角色授权 **5/7/9/10/11**（生产比测试多店铺运营、店长，与「能看到激励中心即可看到激励设置」一致）。探针：jar `Implementation-Build=4c2cfc3…` PID 3407621、dist 双域名 build-info `4c2cfc3` + 25/25 标记、健康 200、启动后三类日志指纹 0；tag `prod-qingliao-mall-api-20261206-0309` / `prod-qingliao-mall-web-20261206-0311`。回滚：jar `/server/java/fully/backup/20261206-030911/`，dist `dist.bak-20261206-031129`，SQL 回滚语句见脚本末尾注释。详见 `qingliao/docs/ops/生产上线手册.md` §29。遗留：生产账号实际点击验收（菜单/页签/保存/移动端）。
+
+---
+
+**2026-12-06 决定：月度结算单「导出结算单」无反应按前端 Blob 缺失修复，已发生产 `3d416f9`（仅管理端 dist）。**
+
+原因：`responseType:'blob'` 时 request.js 对非 JSON 返回整个 response，页面把 response 直接传给 file-saver `saveAs`，普通对象无法 `URL.createObjectURL`，TypeError 被 async 吞掉，表现为点击无反应。修复与其它导出页一致：`saveAs(new Blob([res.data], {type:'text/csv;charset=utf-8'}), ...)`；今后 CSV/Blob 导出均按此写法，不要把 response 直接交 saveAs。发布：`release-dist.mjs --env prod` 从 `3d416f9` 构建（25/25 标记，入口 `app.c56dd22b…` 同名，tgz sha256 `2c1af58e…`），12:54:27 切换，备份 `dist.bak-20261206-125427`；双域名 build-info `commit=3d416f99 / env=prod`、结算 chunk `41.a7643b…` 与本地构建 md5 一致、首页/API 200；tag `prod-qingliao-mall-web-20261206-1254`。测试环境已用无头浏览器真实点击下载 CSV 验证。详见 §31。

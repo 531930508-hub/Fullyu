@@ -55,6 +55,9 @@ public class MonthlySettlementService extends BaseService<MonthlySettlementMappe
     private IncentiveAccessService accessService;
 
     @Autowired
+    private IncentiveAdjustmentService adjustmentService;
+
+    @Autowired
     private AdminMessageService messageService;
 
     @Autowired
@@ -131,7 +134,9 @@ public class MonthlySettlementService extends BaseService<MonthlySettlementMappe
             }
             BigDecimal subtotal = zero(board.getSettlement().getSubtotal());
             BigDecimal minutes = zero(board.getBase().getMinutes());
-            if (subtotal.signum() == 0 && minutes.signum() == 0) {
+            // 只有人工调整、没有服务数据的疗愈师（含暂挂合作）也要生成结算单，调整同样要发钱。
+            BigDecimal adjustment = zero(board.getSettlement().getAdjustment());
+            if (subtotal.signum() == 0 && minutes.signum() == 0 && adjustment.signum() == 0) {
                 skippedEmpty++;
                 continue;
             }
@@ -227,6 +232,7 @@ public class MonthlySettlementService extends BaseService<MonthlySettlementMappe
         int size = pageSize == null || pageSize < 1 ? 20 : Math.min(pageSize, 200);
         Page<MonthlySettlement> page = page(new Page<>(no, size),
                 buildWrapper(selected, shopId, status, keyword));
+        decorateAdjustments(page.getRecords());
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("list", page.getRecords());
         result.put("total", page.getTotal());
@@ -337,6 +343,7 @@ public class MonthlySettlementService extends BaseService<MonthlySettlementMappe
     public Map<String, Object> detail(Long id) {
         accessService.requireManagement();
         MonthlySettlement row = requireSettlement(id);
+        decorateAdjustments(Collections.singletonList(row));
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("settlement", row);
         result.put("board", parseBoard(row.getDetailJson()));
@@ -496,10 +503,12 @@ public class MonthlySettlementService extends BaseService<MonthlySettlementMappe
                 ? requestedShopId
                 : accessService.resolveShopId(requestedShopId);
         List<MonthlySettlement> rows = list(buildWrapper(selected, shopId, status, null));
+        decorateAdjustments(rows);
         StringBuilder csv = new StringBuilder();
         csv.append('\ufeff');
-        csv.append("结算月份,门店,疗愈师,合作状态,状态,基础薪资,店长奖励,培训奖励,复购激励,复购潜力,")
-                .append("其他调整,小计,含服务费金额,税前,个税,应发,折算时长(分钟),参数版本,确认人,确认时间,发布人,发布时间\n");
+        csv.append("结算月份,门店,疗愈师,合作状态,状态,基础服务费,店长奖励,培训奖励,复购激励,复购潜力,")
+                .append("其他调整,调整明细(快照),未入账调整,激励小计(调整前),调整后合计,税前,个税,应发,")
+                .append("折算时长(分钟),参数版本,确认人,确认时间,发布人,发布时间\n");
         for (MonthlySettlement row : rows) {
             csv.append(csv(row.getMonthCode())).append(',')
                     .append(csv(row.getShopName())).append(',')
@@ -512,6 +521,9 @@ public class MonthlySettlementService extends BaseService<MonthlySettlementMappe
                     .append(zero(row.getRepurchaseAmount())).append(',')
                     .append(zero(row.getRepurchasePotential())).append(',')
                     .append(zero(row.getAdjustmentAmount())).append(',')
+                    .append(csv(IncentiveDataService.adjustmentDetailText(
+                            parseBoard(row.getDetailJson())))).append(',')
+                    .append(zero(row.getPendingAdjustmentAmount())).append(',')
                     .append(zero(row.getSubtotal())).append(',')
                     .append(zero(row.getGross())).append(',')
                     .append(zero(row.getPreTax())).append(',')
@@ -570,6 +582,23 @@ public class MonthlySettlementService extends BaseService<MonthlySettlementMappe
         }
         lqw.orderByDesc(MonthlySettlement::getNet).orderByAsc(MonthlySettlement::getMassagistId);
         return lqw;
+    }
+
+    /**
+     * 把当前结算调整台账与快照的差额挂到查询结果上，供列表提示“未入账调整”。
+     * 快照本身仍是冻结的，未重新生成草稿前不会改变已确认/已发布的应发金额。
+     */
+    private void decorateAdjustments(List<MonthlySettlement> rows) {
+        if (CollectionUtils.isEmpty(rows) || rows.get(0).getMonthCode() == null) {
+            return;
+        }
+        Map<Long, BigDecimal> current = adjustmentService
+                .signedTotalsByMassagist(rows.get(0).getMonthCode());
+        for (MonthlySettlement row : rows) {
+            BigDecimal amount = current.getOrDefault(row.getMassagistId(), BigDecimal.ZERO);
+            row.setCurrentAdjustmentAmount(scale(amount));
+            row.setPendingAdjustmentAmount(scale(amount.subtract(zero(row.getAdjustmentAmount()))));
+        }
     }
 
     private MonthlySettlement requireSettlement(Long id) {

@@ -43,7 +43,7 @@
         v-model="voided"
         style="width: 130px"
         @change="resetAndLoad">
-        <el-option label="有效考核" :value="0"/>
+        <el-option label="有效认证" :value="0"/>
         <el-option label="已作废" :value="1"/>
       </el-select>
       <el-select
@@ -91,7 +91,7 @@
         border
         stripe
         style="width: 100%">
-        <el-table-column prop="assessDate" label="考核日期" width="110" fixed/>
+        <el-table-column prop="assessDate" label="认证日期" width="110" fixed/>
         <el-table-column prop="shopName" label="门店" min-width="120" show-overflow-tooltip/>
         <el-table-column prop="massagistName" label="疗愈师" width="110"/>
         <el-table-column prop="projectName" label="项目" min-width="130" show-overflow-tooltip/>
@@ -127,7 +127,7 @@
           </template>
         </el-table-column>
         <template slot="empty">
-          <div class="ar-empty">当前筛选条件下没有考核记录</div>
+          <div class="ar-empty">当前筛选条件下没有认证记录</div>
         </template>
       </el-table>
       <div class="ar-pager">
@@ -293,7 +293,7 @@ export default {
           : await incentiveApi.exportAssessments(this.filterParams())
         const filename = kind === 'cert'
           ? `培训认证台账-${this.month}.csv`
-          : `内训考核明细-${this.month}.csv`
+          : `内训认证明细-${this.month}.csv`
         saveAs(new Blob([res.data], {type: 'text/csv;charset=utf-8'}), filename)
       } finally {
         this.exporting = false
@@ -304,7 +304,7 @@ export default {
       const reason = await this.promptReason('作废后该票不参与三人认证，已有认证不会被撤销。')
       if (!reason) return
       await incentiveApi.voidAssessment(row.id, {reason})
-      if (this.$message) this.$message.success('考核记录已作废')
+      if (this.$message) this.$message.success('认证记录已作废')
       await this.load(this.page)
     },
     promptReason(tip) {
