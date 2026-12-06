@@ -116,6 +116,39 @@ describe('FinanceReportingController profit field redaction', () => {
   })
 })
 
+describe('FinanceReportingController management dashboard', () => {
+  it('requires finance:report:profit', () => {
+    const controller = makeController()
+    expect(() =>
+      controller.managementDashboard({ user: { permissions: ['finance:report:view'] } }),
+    ).toThrow(ForbiddenException)
+  })
+
+  it('returns the protected management snapshot', () => {
+    const controller = makeController()
+    const result = controller.managementDashboard({
+      user: { permissions: ['finance:report:view', 'finance:report:profit'] },
+    }) as any
+    expect(result.meta.period).toBe('2025-07 至 2026-10')
+    expect(result.totals.revenue).toBe(4272805.36)
+    expect(result.totals.groupBase).toBe(-895922.04)
+  })
+
+  it('serves the dashboard script only with profit permission', () => {
+    const controller = makeController()
+    const res = { setHeader: jest.fn(), send: jest.fn() } as any
+    expect(() =>
+      controller.managementDashboardApp({ user: { permissions: ['finance:report:view'] } }, res),
+    ).toThrow(ForbiddenException)
+    controller.managementDashboardApp(
+      { user: { permissions: ['finance:report:view', 'finance:report:profit'] } },
+      res,
+    )
+    expect(res.setHeader).toHaveBeenCalledWith('Cache-Control', 'no-store')
+    expect(res.send.mock.calls[0][0]).toContain('DEMO_DATA')
+  })
+})
+
 describe('FinanceReportingController period validation', () => {
   it('returns 400 for an invalid period', async () => {
     const prisma = { fgReportLineMap: { findMany: jest.fn().mockResolvedValue([]) } } as any

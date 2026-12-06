@@ -289,6 +289,8 @@ export interface DataQualityData {
   summary: { ok: number; warning: number; blocking: number; missing: number }
 }
 
+export type ManagementDashboardSnapshot = Record<string, unknown>
+
 export interface ExportResult {
   fileName: string
   fileHash: string
@@ -319,6 +321,8 @@ export interface ExportRecord {
 
 export const financeReportingApi = {
   overview: (query: ReportQuery) => get<OverviewData>('/finance/reports/overview', query),
+  managementDashboard: () => get<ManagementDashboardSnapshot>('/finance/reports/management-dashboard'),
+  managementDashboardScript: () => get<string>('/finance/reports/management-dashboard/app.js'),
   pnl: (query: ReportQuery) => get<ReportPayload<{
     entityCode: string | null
     lines: PnlLine[]

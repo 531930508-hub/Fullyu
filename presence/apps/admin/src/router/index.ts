@@ -297,6 +297,12 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '财务健康总览', icon: 'DashboardOutlined', module: 'finance', perm: ['finance:report:view'] },
       },
       {
+        path: 'finance/reports/management-dashboard',
+        name: 'FinanceReportsManagementDashboard',
+        component: () => import('@/views/finance/reports/management-dashboard/index.vue'),
+        meta: { title: '管理损益看板', icon: 'FundViewOutlined', module: 'finance', perm: ['finance:report:view'] },
+      },
+      {
         path: 'finance/reports/pnl',
         name: 'FinanceReportsPnl',
         component: () => import('@/views/finance/reports/pnl/index.vue'),

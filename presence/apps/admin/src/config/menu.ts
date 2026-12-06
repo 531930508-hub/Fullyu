@@ -117,6 +117,7 @@ export const MENU_CONFIG: MenuItem[] = [
     icon: 'FundViewOutlined',
     children: [
       { key: 'finance-reports-overview', title: '财务健康总览', path: '/finance/reports/overview', perm: ['finance:report:view'] },
+      { key: 'finance-reports-management-dashboard', title: '管理损益看板', path: '/finance/reports/management-dashboard', perm: ['finance:report:view'] },
       { key: 'finance-reports-pnl', title: '门店月度P&L', path: '/finance/reports/pnl', perm: ['finance:report:view'] },
       { key: 'finance-reports-cash-flow', title: '现金流量表', path: '/finance/reports/cash-flow', perm: ['finance:report:view'] },
       { key: 'finance-reports-channel', title: '渠道成本', path: '/finance/reports/channel', perm: ['finance:report:view'] },
