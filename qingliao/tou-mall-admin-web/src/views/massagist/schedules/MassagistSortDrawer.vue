@@ -7,9 +7,23 @@
     <div class="MassagistSortDrawer" v-loading="loading">
 
       <div class="sort-tip">
-        拖拽行或点箭头调整顺序。两处结果不同，可按需选择：
+        拖拽行或点箭头调整顺序。当天调入本店的疗愈师固定排在最前（调店优先），本店只读。两处结果不同，可按需选择：
         <div><b>实时交换（推荐在营业中使用）</b>：只把两个人对调，其他人的位置和结果编号都不变。</div>
         <div><b>整轮重排</b>：按当前顺序重写整天的顺序和结果编号，会清掉当天已生成的轮次。</div>
+      </div>
+
+      <div v-if="inboundList.length" class="sort-locked">
+        <div class="locked-title">调入本店 · 调店优先（只读）</div>
+        <div v-for="(item, index) in inboundList" :key="'in-' + item.id" class="sort-row locked-row">
+          <span class="col-index">{{ index + 1 }}</span>
+          <span class="col-handle"><i class="el-icon-lock"></i></span>
+          <span class="col-avatar"><el-avatar :src="item.avatarUrl" :size="28"></el-avatar></span>
+          <span class="col-name">
+            {{ item.name }}
+            <el-tag size="mini" type="warning" effect="plain" class="inbound-tag">调入 · 来自{{ shopName(item.shopId) }}</el-tag>
+          </span>
+          <span class="col-action"><i class="el-icon-lock locked-icon" title="调店优先，不可在本店调整"></i></span>
+        </div>
       </div>
 
       <draggable v-model="sortList"
@@ -26,7 +40,7 @@
           <span class="col-action">调整</span>
         </div>
         <div v-for="item in sortList" :key="item.id" class="sort-row">
-          <span class="col-index">{{ item.order }}</span>
+          <span class="col-index">{{ inboundList.length + item.order }}</span>
           <span class="col-handle"><i class="el-icon-rank sort-drag-handle" title="拖拽调整顺序"></i></span>
           <span class="col-avatar"><el-avatar :src="item.avatarUrl" :size="28"></el-avatar></span>
           <span class="col-name">{{ item.name }}</span>
@@ -36,7 +50,7 @@
                @click="handleBottom(item.order - 1)"></i>
           </span>
         </div>
-        <div v-if="!sortList.length" class="sort-empty">当天还没有排班人员</div>
+        <div v-if="!sortList.length && !inboundList.length" class="sort-empty">当天还没有排班人员</div>
       </draggable>
 
       <div class="sort-footer">
@@ -53,6 +67,7 @@
 
 <script>
 import draggable from 'vuedraggable'
+import {mapGetters} from 'vuex'
 import massagistApi from '../../../api/massagist'
 import roundScheduleApi from '../../../api/roundSchedule'
 
@@ -67,6 +82,8 @@ export default {
       saving: false,
       rerankLoading: false,
       sortList: [],
+      // 当天调入本店的人：档案在别的门店，固定置顶只读，不参与本店排序
+      inboundList: [],
       // 打开时的顺序，用来算拖拽后该跟谁交换
       originalList: [],
       hasChange: false,
@@ -75,9 +92,11 @@ export default {
     }
   },
   computed: {
+    ...mapGetters(['shopListAll']),
     tableHeight() {
-      // 抽屉高度减掉标题和底部按钮，列表自己滚动
-      return Math.max(240, window.innerHeight - 260)
+      // 抽屉高度减掉标题、顶部只读区和底部按钮，列表自己滚动
+      const lockedHeight = this.inboundList.length ? 60 + this.inboundList.length * 46 : 0
+      return Math.max(200, window.innerHeight - 260 - lockedHeight)
     }
   },
   created() {
@@ -94,12 +113,22 @@ export default {
       this.loading = true
       try {
         const res = await massagistApi.findSortList(this.day, this.shopId) || {}
-        this.sortList = this.normalize(res.data || [])
+        const all = res.data || []
+        this.inboundList = all.filter(item => this.isInbound(item))
+        this.sortList = this.normalize(all.filter(item => !this.isInbound(item)))
         this.originalList = this.sortList.map(item => ({id: item.id, order: item.order}))
         this.hasChange = false
       } finally {
         this.loading = false
       }
+    },
+    /** 档案门店不是当前门店 = 当天调入本店的人 */
+    isInbound(item) {
+      return !!item && item.shopId != null && Number(item.shopId) !== Number(this.shopId)
+    },
+    shopName(id) {
+      const shop = (this.shopListAll || []).find(it => String(it.id) === String(id))
+      return shop ? shop.name : '其他门店'
     },
     /** 打开时的 order 就是服务端当前的顺序，用 order 判断位置而不是用下标（拖拽过程中下标会乱跳） */
     normalize(list) {
@@ -227,6 +256,33 @@ export default {
       color: #606266;
       font-weight: 600;
     }
+  }
+
+  .sort-locked {
+    margin-bottom: 10px;
+    border: 1px solid #f5dab1;
+    border-radius: 4px;
+    background: #fffbf0;
+  }
+
+  .locked-title {
+    padding: 6px 10px;
+    font-size: 12px;
+    color: #b88230;
+    border-bottom: 1px solid #f5dab1;
+  }
+
+  .sort-row.locked-row {
+    background: #fffbf0;
+  }
+
+  .inbound-tag {
+    margin-left: 8px;
+  }
+
+  .locked-icon {
+    color: #c0c4cc;
+    cursor: not-allowed;
   }
 
   .sort-table {
