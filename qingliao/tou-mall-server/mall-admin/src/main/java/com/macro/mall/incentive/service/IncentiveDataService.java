@@ -186,7 +186,8 @@ public class IncentiveDataService {
     }
 
     private IncentiveDashboard fullDashboard(String month, Long requestedShopId, Integer status) {
-        Integer selectedStatus = normalizeStatus(status);
+        // 看板默认不按合作状态过滤（null 与 -1 均为全部），是否展示由“当月是否有数据”决定。
+        Integer selectedStatus = status == null ? null : normalizeStatus(status);
         String selected = IncentiveMath.normalizeMonth(month);
         requireNotFuture(selected);
         Long shopId = accessService.resolveShopId(requestedShopId);
@@ -197,7 +198,6 @@ public class IncentiveDataService {
                 ? accessService.authorizedShopIds()
                 : Collections.singletonList(shopId);
 
-        // 默认只看合作中疗愈师，结束/暂停合作需显式筛选。
         List<Massagist> massagists = listMassagists(shopId, selectedStatus);
         LocalDate asOf = LocalDate.now();
         BoardContext context = loadContext(selected, asOf, massagists, scopeShopIds);
@@ -214,6 +214,10 @@ public class IncentiveDataService {
 
         for (Massagist massagist : massagists) {
             IncentiveBoard board = buildBoard(context, massagist, false);
+            if (!hasMonthData(board)) {
+                // 当月没有服务分钟、薪资小计与人工调整的人不进看板，与结算单生成的跳过口径一致。
+                continue;
+            }
             dashboard.getTherapists().add(board);
             dashboard.setTotalBase(dashboard.getTotalBase().add(board.getBase().getAmount()));
             dashboard.setTotalManager(dashboard.getTotalManager().add(board.getManager().getTotalAmount()));
@@ -293,6 +297,17 @@ public class IncentiveDataService {
             throw new BusinessException("合作状态不正确");
         }
         return status == -1 ? null : status;
+    }
+
+    /** 当月有服务分钟、有薪资小计或有调整（含负数）才算“有数据”，与结算单生成口径一致。 */
+    private boolean hasMonthData(IncentiveBoard board) {
+        return signum(board.getBase().getMinutes()) != 0
+                || signum(board.getSettlement().getSubtotal()) != 0
+                || signum(board.getSettlement().getAdjustment()) != 0;
+    }
+
+    private int signum(BigDecimal value) {
+        return value == null ? 0 : value.signum();
     }
 
     public IncentiveBoard currentTherapistBoard(String month) {
