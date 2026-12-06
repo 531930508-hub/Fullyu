@@ -1,18 +1,22 @@
-// 管理口径快照 · 2025-07—2026-10（收入清洗 v1.1 + 成本管理口径 v2.2 + 劳务服务费 v1）
-// 由财务工作区 build_real_data.py 生成；仅经鉴权接口下发，不进入前端静态资源。
+// 管理口径 v3 快照 · 2025-07—2026-10（D-55/D-56：世纪汇开办费与云阶单列、宿舍 50/50、总部代付划转）
+// 由财务工作区 06-报表/管理报表/可视化demo_v3/build_presence_bundle.py 生成。
+// 仅经鉴权接口下发，不进入前端静态资源。
 export const MANAGEMENT_DASHBOARD_SNAPSHOT: Record<string, unknown> = {
   "meta": {
-    "title": "轻疗门店与总部管理损益",
+    "title": "Full愈 管理损益驾驶舱",
+    "subtitle": "轻疗两家在营门店 · 世纪汇开办费 · 云阶",
     "period": "2025-07 至 2026-10",
-    "periodLabel": "16个月 · 2025Q3合并",
+    "periodLabel": "16 个月",
     "currency": "人民币元",
-    "asOf": "2026-12-06",
-    "status": "管理口径 v2.2 · 未入账 · 待确认",
-    "source": "收入清洗 v1.1 + 成本管理口径 v2.2 + 劳务服务费 v1",
-    "basis": "收入按 R-09 确认收入；成本按成本管理口径 v2.2；2025Q3 劳务未拆门店；账户级推广按门店收入占比分摊；总部/宿舍房租与总部管理费不摊门店。"
+    "asOf": "2026-12-07",
+    "status": "管理口径 v3 · D-55/D-56 · 未入账 · 待确认",
+    "source": "单店管理损益 v3 + 收入清洗 v1 + 成本管理口径 v3.1 + 劳务服务费 v1",
+    "basis": "D-55/D-56：世纪汇 2026-01 开业，开业前直接人工/租金进开办费；开业前共同费用归富愈；云阶单列；租金 max(保底, 12%含税收入)+固定物业；宿舍/餐费/团建开业后 50/50；15% 管理费进门店、总部计收入、集团抵销。"
   },
   "months": [
-    "2025Q3",
+    "2025-07",
+    "2025-08",
+    "2025-09",
     "2025-10",
     "2025-11",
     "2025-12",
@@ -29,3027 +33,1536 @@ export const MANAGEMENT_DASHBOARD_SNAPSHOT: Record<string, unknown> = {
   ],
   "stores": {
     "FU": {
-      "name": "来福士店",
-      "full": "上海富愈（来福士）",
-      "short": "来福士"
+      "name": "富愈（来福士）",
+      "short": "富愈",
+      "full": "上海富愈（来福士）"
     },
     "SJ": {
-      "name": "世纪汇店",
-      "full": "上海世纪福愈（世纪汇）",
-      "short": "世纪汇"
+      "name": "世纪福愈（世纪汇）",
+      "short": "世纪汇",
+      "full": "上海世纪福愈（世纪汇）"
+    },
+    "YJ": {
+      "name": "云阶（西岸新店）",
+      "short": "云阶",
+      "full": "上海云阶（西岸新店）"
     }
   },
-  "storeMonth": {
+  "monthly": {
     "FU": {
-      "2025Q3": {
-        "revenue": {
-          "orders": 209,
-          "wx": 14342.85,
-          "qr": 27100.99,
-          "cash": 1057,
-          "directGross": 47361.130000000005,
-          "refund": 4860.29,
-          "directNet": 42500.84,
-          "couponPrepaid": 78942.68000000001,
-          "couponGift": 999.96,
-          "couponMarketing": 0,
-          "coupon": 79942.64,
-          "couponCount": 2372,
-          "meituan": 190273.59,
-          "total": 312717.07
-        },
-        "refundChannels": {
-          "wx": 3536.28,
-          "qr": 269.01,
-          "cash": 1055
-        },
-        "meituan": {
-          "gross": 285977.01,
-          "commission": 11249.3,
-          "marketing": -95703.42,
-          "rebate": 0,
-          "promo": 0,
-          "settle": 179024.29,
-          "revenue": 190273.59
-        },
-        "platform": {
-          "commission": 11249.3,
-          "promo": 33000,
-          "total": 44249.3
-        },
-        "directCosts": {
-          "labor": 0,
-          "rent": 26000,
-          "meal": 10715.75,
-          "laundry": 3000,
-          "consumables": 1880.1,
-          "other": 0,
-          "total": 41595.85
-        },
-        "allocCosts": {
-          "labor": 181773.41,
-          "rent": 0,
-          "meal": 15125.35,
-          "laundry": 0,
-          "consumables": 32305.31,
-          "promo": 33000,
-          "total": 262204.07
-        },
-        "costs": {
-          "labor": 181773.41,
-          "rent": 26000,
-          "meal": 25841.1,
-          "laundry": 3000,
-          "consumables": 34185.41,
-          "other": 0,
-          "total": 270799.92
-        },
-        "contribution": -2332.15,
-        "directContribution": 259871.92,
-        "margin": -0.0074576997028016415,
-        "directMargin": 0.8310129024936183,
-        "memo": {
-          "revenueShare": 1,
-          "allocTotal": 262204.07,
-          "directTotal": 41595.85,
-          "centralPool": 262204.07,
-          "commissionRate": 0.03933637882289908
-        }
+      "2025-07": {
+        "revenue": 62359.43,
+        "directCost": 108908.11,
+        "directContribution": -46548.68,
+        "managementFee": 9915.14,
+        "afterFeeContribution": -56463.82
+      },
+      "2025-08": {
+        "revenue": 127460.04,
+        "directCost": 162715.22,
+        "directContribution": -35255.18,
+        "managementFee": 20266.15,
+        "afterFeeContribution": -55521.33
+      },
+      "2025-09": {
+        "revenue": 122897.6,
+        "directCost": 116504.38,
+        "directContribution": 6393.22,
+        "managementFee": 19540.72,
+        "afterFeeContribution": -13147.5
       },
       "2025-10": {
-        "revenue": {
-          "orders": 97,
-          "wx": 2652.62,
-          "qr": 9721,
-          "cash": 0,
-          "directGross": 13929.26,
-          "refund": 1555.64,
-          "directNet": 12373.62,
-          "couponPrepaid": 27662.95,
-          "couponGift": 999.96,
-          "couponMarketing": 0,
-          "coupon": 28662.91,
-          "couponCount": 684,
-          "meituan": 93621.51,
-          "total": 134658.04
-        },
-        "refundChannels": {
-          "wx": 827.64,
-          "qr": 0,
-          "cash": 728
-        },
-        "meituan": {
-          "gross": 136031.66,
-          "commission": 5614.7,
-          "marketing": -42410.15,
-          "rebate": 0,
-          "promo": 0,
-          "settle": 88006.81,
-          "revenue": 93621.51
-        },
-        "platform": {
-          "commission": 5614.7,
-          "promo": 22000,
-          "total": 27614.7
-        },
-        "directCosts": {
-          "labor": 37095.42,
-          "rent": 5200,
-          "meal": 9892.15,
-          "laundry": 1500,
-          "consumables": 2303.7,
-          "other": 0,
-          "total": 55991.27
-        },
-        "allocCosts": {
-          "labor": 0,
-          "rent": 0,
-          "meal": 0,
-          "laundry": 0,
-          "consumables": 12865.26,
-          "promo": 22000,
-          "total": 34865.26
-        },
-        "costs": {
-          "labor": 37095.42,
-          "rent": 5200,
-          "meal": 9892.15,
-          "laundry": 1500,
-          "consumables": 15168.96,
-          "other": 0,
-          "total": 68856.53
-        },
-        "contribution": 38186.81,
-        "directContribution": 73052.07,
-        "margin": 0.28358358698819613,
-        "directMargin": 0.5425006186039839,
-        "memo": {
-          "revenueShare": 1,
-          "allocTotal": 34865.26,
-          "directTotal": 55991.27,
-          "centralPool": 34865.26,
-          "commissionRate": 0.0412749502579032
-        }
+        "revenue": 134658.04,
+        "directCost": 129509.33,
+        "directContribution": 5148.71,
+        "managementFee": 21410.63,
+        "afterFeeContribution": -16261.92
       },
       "2025-11": {
-        "revenue": {
-          "orders": 93,
-          "wx": 8479.1,
-          "qr": 11041.5,
-          "cash": 0,
-          "directGross": 19817.6,
-          "refund": 297,
-          "directNet": 19520.6,
-          "couponPrepaid": 23243.81,
-          "couponGift": 3221.91,
-          "couponMarketing": 111.1,
-          "coupon": 26576.82,
-          "couponCount": 553,
-          "meituan": 103727.58,
-          "total": 149825
-        },
-        "refundChannels": {
-          "wx": 297,
-          "qr": 0,
-          "cash": 0
-        },
-        "meituan": {
-          "gross": 148408.5,
-          "commission": 5953.38,
-          "marketing": -44680.92,
-          "rebate": 0,
-          "promo": 0,
-          "settle": 97774.2,
-          "revenue": 103727.58
-        },
-        "platform": {
-          "commission": 5953.38,
-          "promo": 22000,
-          "total": 27953.38
-        },
-        "directCosts": {
-          "labor": 49892.49,
-          "rent": 0,
-          "meal": 1176.6,
-          "laundry": 1500,
-          "consumables": 1165.7,
-          "other": 0,
-          "total": 53734.79
-        },
-        "allocCosts": {
-          "labor": 0,
-          "rent": 0,
-          "meal": 210.1,
-          "laundry": 0,
-          "consumables": 2756,
-          "promo": 22000,
-          "total": 24966.1
-        },
-        "costs": {
-          "labor": 49892.49,
-          "rent": 0,
-          "meal": 1386.7,
-          "laundry": 1500,
-          "consumables": 3921.7,
-          "other": 0,
-          "total": 56700.89
-        },
-        "contribution": 65170.73,
-        "directContribution": 90136.83,
-        "margin": 0.4349790088436509,
-        "directMargin": 0.6016140830969464,
-        "memo": {
-          "revenueShare": 1,
-          "allocTotal": 24966.1,
-          "directTotal": 53734.79,
-          "centralPool": 24966.1,
-          "commissionRate": 0.04011481822132829
-        }
+        "revenue": 149825.0,
+        "directCost": 133284.64,
+        "directContribution": 16540.36,
+        "managementFee": 23822.18,
+        "afterFeeContribution": -7281.82
       },
       "2025-12": {
-        "revenue": {
-          "orders": 243,
-          "wx": 10299.67,
-          "qr": 43214,
-          "cash": 0,
-          "directGross": 56006.63,
-          "refund": 2492.96,
-          "directNet": 53513.67,
-          "couponPrepaid": 26413.95,
-          "couponGift": 166.66,
-          "couponMarketing": 111.1,
-          "coupon": 26691.71,
-          "couponCount": 454,
-          "meituan": 125661.94,
-          "total": 205867.32
-        },
-        "refundChannels": {
-          "wx": 2159.96,
-          "qr": 333,
-          "cash": 0
-        },
-        "meituan": {
-          "gross": 169414,
-          "commission": 7448.34,
-          "marketing": -43752.06,
-          "rebate": 0,
-          "promo": 0,
-          "settle": 118213.6,
-          "revenue": 125661.94
-        },
-        "platform": {
-          "commission": 7448.34,
-          "promo": 44000,
-          "total": 51448.34
-        },
-        "directCosts": {
-          "labor": 63667.67,
-          "rent": 0,
-          "meal": 3722.4,
-          "laundry": 1500,
-          "consumables": 546.52,
-          "other": 0,
-          "total": 69436.59
-        },
-        "allocCosts": {
-          "labor": 0,
-          "rent": 0,
-          "meal": 1841,
-          "laundry": 0,
-          "consumables": 13513.85,
-          "promo": 44000,
-          "total": 59354.85
-        },
-        "costs": {
-          "labor": 63667.67,
-          "rent": 0,
-          "meal": 5563.4,
-          "laundry": 1500,
-          "consumables": 14060.37,
-          "other": 0,
-          "total": 84791.44
-        },
-        "contribution": 69627.54,
-        "directContribution": 128982.39,
-        "margin": 0.33821560410851026,
-        "directMargin": 0.6265316418361108,
-        "memo": {
-          "revenueShare": 1,
-          "allocTotal": 59354.85,
-          "directTotal": 69436.59,
-          "centralPool": 59354.85,
-          "commissionRate": 0.04396531573541738
-        }
+        "revenue": 205867.32,
+        "directCost": 173366.76,
+        "directContribution": 32500.56,
+        "managementFee": 32732.91,
+        "afterFeeContribution": -232.35
       },
       "2026-01": {
-        "revenue": {
-          "orders": 194,
-          "wx": 6779.19,
-          "qr": 22175,
-          "cash": 0,
-          "directGross": 31581.51,
-          "refund": 2627.32,
-          "directNet": 28954.19,
-          "couponPrepaid": 21723.48,
-          "couponGift": 583.31,
-          "couponMarketing": 222.2,
-          "coupon": 22528.99,
-          "couponCount": 365,
-          "meituan": 137989.44,
-          "total": 189472.62
-        },
-        "refundChannels": {
-          "wx": 2627.32,
-          "qr": 0,
-          "cash": 0
-        },
-        "meituan": {
-          "gross": 166752.34,
-          "commission": 8270.8,
-          "marketing": -28762.9,
-          "rebate": 0,
-          "promo": 0,
-          "settle": 129718.64,
-          "revenue": 137989.44
-        },
-        "platform": {
-          "commission": 8270.8,
-          "promo": 33049.28,
-          "total": 41320.08
-        },
-        "directCosts": {
-          "labor": 78670.74,
-          "rent": 0,
-          "meal": 9544.1,
-          "laundry": 0,
-          "consumables": 1280,
-          "other": 0,
-          "total": 89494.84
-        },
-        "allocCosts": {
-          "labor": 0,
-          "rent": 0,
-          "meal": 6889.92,
-          "laundry": 0,
-          "consumables": 24508.01,
-          "promo": 33049.28,
-          "total": 64447.21
-        },
-        "costs": {
-          "labor": 78670.74,
-          "rent": 0,
-          "meal": 16434.02,
-          "laundry": 0,
-          "consumables": 25788.01,
-          "other": 0,
-          "total": 120892.77
-        },
-        "contribution": 27259.77,
-        "directContribution": 91706.98,
-        "margin": 0.14387181641336885,
-        "directMargin": 0.4840117796439401,
-        "memo": {
-          "revenueShare": 0.708678697368795,
-          "allocTotal": 64447.21,
-          "directTotal": 89494.84,
-          "centralPool": 90939.96,
-          "commissionRate": 0.049599303973785314
-        }
+        "revenue": 189472.62,
+        "directCost": 198068.46,
+        "directContribution": -8595.84,
+        "managementFee": 30126.14,
+        "afterFeeContribution": -38721.98
       },
       "2026-02": {
-        "revenue": {
-          "orders": 149,
-          "wx": 5717.66,
-          "qr": 12013.02,
-          "cash": 0,
-          "directGross": 20023.02,
-          "refund": 2292.34,
-          "directNet": 17730.68,
-          "couponPrepaid": 9852.94,
-          "couponGift": 2175.63,
-          "couponMarketing": 0,
-          "coupon": 12028.57,
-          "couponCount": 190,
-          "meituan": 109309.2,
-          "total": 139068.45
-        },
-        "refundChannels": {
-          "wx": 2221.56,
-          "qr": 70.78,
-          "cash": 0
-        },
-        "meituan": {
-          "gross": 127522,
-          "commission": 6546,
-          "marketing": -18212.8,
-          "rebate": 0,
-          "promo": 0,
-          "settle": 102763.2,
-          "revenue": 109309.2
-        },
-        "platform": {
-          "commission": 6546,
-          "promo": 20888.39,
-          "total": 27434.39
-        },
-        "directCosts": {
-          "labor": 47859.95,
-          "rent": 0,
-          "meal": 9168,
-          "laundry": 3000,
-          "consumables": 175,
-          "other": 0,
-          "total": 60202.95
-        },
-        "allocCosts": {
-          "labor": 0,
-          "rent": 0,
-          "meal": 253.51,
-          "laundry": 0,
-          "consumables": 8041.82,
-          "promo": 20888.39,
-          "total": 29183.72
-        },
-        "costs": {
-          "labor": 47859.95,
-          "rent": 0,
-          "meal": 9421.51,
-          "laundry": 3000,
-          "consumables": 8216.82,
-          "other": 0,
-          "total": 68498.28
-        },
-        "contribution": 43135.78,
-        "directContribution": 72319.5,
-        "margin": 0.3101766072750505,
-        "directMargin": 0.5200280868881475,
-        "memo": {
-          "revenueShare": 0.4747361399278435,
-          "allocTotal": 29183.72,
-          "directTotal": 60202.95,
-          "centralPool": 61473.56,
-          "commissionRate": 0.05133231912924829
-        }
+        "revenue": 139068.45,
+        "directCost": 135910.59,
+        "directContribution": 3157.86,
+        "managementFee": 22111.89,
+        "afterFeeContribution": -18954.03
       },
       "2026-03": {
-        "revenue": {
-          "orders": 173,
-          "wx": 3371.44,
-          "qr": 13042,
-          "cash": 0,
-          "directGross": 17145.44,
-          "refund": 732,
-          "directNet": 16413.44,
-          "couponPrepaid": 15637.22,
-          "couponGift": 5611.8,
-          "couponMarketing": 222.2,
-          "coupon": 21471.22,
-          "couponCount": 327,
-          "meituan": 119963.28,
-          "total": 157847.94
-        },
-        "refundChannels": {
-          "wx": 732,
-          "qr": 0,
-          "cash": 0
-        },
-        "meituan": {
-          "gross": 134341.71,
-          "commission": 7185.05,
-          "marketing": -14378.43,
-          "rebate": 0,
-          "promo": 0,
-          "settle": 112778.23,
-          "revenue": 119963.28
-        },
-        "platform": {
-          "commission": 7185.05,
-          "promo": 47601.2,
-          "total": 54786.25
-        },
-        "directCosts": {
-          "labor": 77702.02,
-          "rent": 0,
-          "meal": 0,
-          "laundry": 1500,
-          "consumables": 0,
-          "other": 0,
-          "total": 79202.02
-        },
-        "allocCosts": {
-          "labor": 0,
-          "rent": 0,
-          "meal": 552.21,
-          "laundry": 0,
-          "consumables": 7756.67,
-          "promo": 47601.2,
-          "total": 55910.08
-        },
-        "costs": {
-          "labor": 77702.02,
-          "rent": 0,
-          "meal": 552.21,
-          "laundry": 1500,
-          "consumables": 7756.67,
-          "other": 0,
-          "total": 87510.9
-        },
-        "contribution": 15550.79,
-        "directContribution": 71460.87,
-        "margin": 0.09851753529377703,
-        "directMargin": 0.4527196870608511,
-        "memo": {
-          "revenueShare": 0.4990578322782109,
-          "allocTotal": 55910.08,
-          "directTotal": 79202.02,
-          "centralPool": 112031.26,
-          "commissionRate": 0.05348338948491872
-        }
+        "revenue": 157847.94,
+        "directCost": 180933.49,
+        "directContribution": -23085.55,
+        "managementFee": 25097.82,
+        "afterFeeContribution": -48183.37
       },
       "2026-04": {
-        "revenue": {
-          "orders": 267,
-          "wx": 4453.56,
-          "qr": 15975.01,
-          "cash": 188,
-          "directGross": 21543.19,
-          "refund": 926.62,
-          "directNet": 20616.57,
-          "couponPrepaid": 19281.47,
-          "couponGift": 2222.13,
-          "couponMarketing": 222.2,
-          "coupon": 21725.8,
-          "couponCount": 207,
-          "meituan": 141981.88,
-          "total": 184324.25
-        },
-        "refundChannels": {
-          "wx": 760.32,
-          "qr": 166.3,
-          "cash": 0
-        },
-        "meituan": {
-          "gross": 169905.68,
-          "commission": 8506.6,
-          "marketing": -27923.8,
-          "rebate": 0,
-          "promo": 0,
-          "settle": 133475.28,
-          "revenue": 141981.88
-        },
-        "platform": {
-          "commission": 8506.6,
-          "promo": 41560.71,
-          "total": 50067.31
-        },
-        "directCosts": {
-          "labor": 84898.94,
-          "rent": 0,
-          "meal": 0,
-          "laundry": 1500,
-          "consumables": 0,
-          "other": 0,
-          "total": 86398.94
-        },
-        "allocCosts": {
-          "labor": 0,
-          "rent": 0,
-          "meal": 504.62,
-          "laundry": 0,
-          "consumables": 6208.03,
-          "promo": 41560.71,
-          "total": 48273.36
-        },
-        "costs": {
-          "labor": 84898.94,
-          "rent": 0,
-          "meal": 504.62,
-          "laundry": 1500,
-          "consumables": 6208.03,
-          "other": 0,
-          "total": 93111.59
-        },
-        "contribution": 41145.35,
-        "directContribution": 89418.71,
-        "margin": 0.22322266332292143,
-        "directMargin": 0.4851163642331381,
-        "memo": {
-          "revenueShare": 0.5405132018155923,
-          "allocTotal": 48273.36,
-          "directTotal": 86398.94,
-          "centralPool": 89310.25,
-          "commissionRate": 0.05006660165804934
-        }
+        "revenue": 184324.25,
+        "directCost": 181480.75,
+        "directContribution": 2843.5,
+        "managementFee": 29307.56,
+        "afterFeeContribution": -26464.06
       },
       "2026-05": {
-        "revenue": {
-          "orders": 344,
-          "wx": 9975,
-          "qr": 17228.6,
-          "cash": 188,
-          "directGross": 30397.6,
-          "refund": 3006,
-          "directNet": 27391.6,
-          "couponPrepaid": 16481.84,
-          "couponGift": 3258.41,
-          "couponMarketing": 0,
-          "coupon": 19740.25,
-          "couponCount": 158,
-          "meituan": 165946.32,
-          "total": 213078.17
-        },
-        "refundChannels": {
-          "wx": 2052,
-          "qr": 400,
-          "cash": 554
-        },
-        "meituan": {
-          "gross": 193738.13,
-          "commission": 9934.83,
-          "marketing": -27791.81,
-          "rebate": 0,
-          "promo": 0,
-          "settle": 156011.49,
-          "revenue": 165946.32
-        },
-        "platform": {
-          "commission": 9934.83,
-          "promo": 88187.16,
-          "total": 98121.99
-        },
-        "directCosts": {
-          "labor": 108382.18,
-          "rent": 0,
-          "meal": 18888,
-          "laundry": 1500,
-          "consumables": 250,
-          "other": 0,
-          "total": 129020.18
-        },
-        "allocCosts": {
-          "labor": 0,
-          "rent": 0,
-          "meal": 570.59,
-          "laundry": 0,
-          "consumables": 4569.26,
-          "promo": 88187.16,
-          "total": 93327.01
-        },
-        "costs": {
-          "labor": 108382.18,
-          "rent": 0,
-          "meal": 19458.59,
-          "laundry": 1500,
-          "consumables": 4819.26,
-          "other": 0,
-          "total": 134160.03
-        },
-        "contribution": -19203.85,
-        "directContribution": 74123.16,
-        "margin": -0.0901258444260151,
-        "directMargin": 0.3478683902719833,
-        "memo": {
-          "revenueShare": 0.5528975409107604,
-          "allocTotal": 93327.01,
-          "directTotal": 129020.18,
-          "centralPool": 168796.2,
-          "commissionRate": 0.05127968356048445
-        }
+        "revenue": 213078.17,
+        "directCost": 271951.79,
+        "directContribution": -58873.62,
+        "managementFee": 33879.43,
+        "afterFeeContribution": -92753.05
       },
       "2026-06": {
-        "revenue": {
-          "orders": 346,
-          "wx": 18524,
-          "qr": 34343,
-          "cash": 0,
-          "directGross": 58468,
-          "refund": 5601,
-          "directNet": 52867,
-          "couponPrepaid": 24733.27,
-          "couponGift": 1222.18,
-          "couponMarketing": 222.2,
-          "coupon": 26177.65,
-          "couponCount": 215,
-          "meituan": 129453.38,
-          "total": 208498.03
-        },
-        "refundChannels": {
-          "wx": 3142,
-          "qr": 1470,
-          "cash": 989
-        },
-        "meituan": {
-          "gross": 152684.67,
-          "commission": 7755,
-          "marketing": -23231.29,
-          "rebate": 0,
-          "promo": 0,
-          "settle": 121698.38,
-          "revenue": 129453.38
-        },
-        "platform": {
-          "commission": 7755,
-          "promo": 28056.4,
-          "total": 35811.4
-        },
-        "directCosts": {
-          "labor": 95415.82,
-          "rent": 0,
-          "meal": 371.6,
-          "laundry": 0,
-          "consumables": 1909,
-          "other": 0,
-          "total": 97696.42
-        },
-        "allocCosts": {
-          "labor": 0,
-          "rent": 0,
-          "meal": 583.55,
-          "laundry": 0,
-          "consumables": 5609.78,
-          "promo": 28056.4,
-          "total": 34249.73
-        },
-        "costs": {
-          "labor": 95415.82,
-          "rent": 0,
-          "meal": 955.15,
-          "laundry": 0,
-          "consumables": 7518.78,
-          "other": 0,
-          "total": 103889.75
-        },
-        "contribution": 68796.88,
-        "directContribution": 103046.61,
-        "margin": 0.3299641728029757,
-        "directMargin": 0.4942330150553461,
-        "memo": {
-          "revenueShare": 0.5469083242620452,
-          "allocTotal": 34249.73,
-          "directTotal": 97696.42,
-          "centralPool": 62624.26,
-          "commissionRate": 0.05079095366941553
-        }
+        "revenue": 208498.03,
+        "directCost": 180096.14,
+        "directContribution": 28401.89,
+        "managementFee": 33151.18,
+        "afterFeeContribution": -4749.29
       },
       "2026-07": {
-        "revenue": {
-          "orders": 358,
-          "wx": 23182.34,
-          "qr": 23055.5,
-          "cash": 396,
-          "directGross": 49243.04,
-          "refund": 2609.2,
-          "directNet": 46633.84,
-          "couponPrepaid": 25910.72,
-          "couponGift": 2630.7,
-          "couponMarketing": 0,
-          "coupon": 28541.42,
-          "couponCount": 241,
-          "meituan": 110940.42,
-          "total": 186115.68
-        },
-        "refundChannels": {
-          "wx": 936.2,
-          "qr": 1673,
-          "cash": 0
-        },
-        "meituan": {
-          "gross": 135332.34,
-          "commission": 6646.15,
-          "marketing": -24391.92,
-          "rebate": 0,
-          "promo": 0,
-          "settle": 104294.27,
-          "revenue": 110940.42
-        },
-        "platform": {
-          "commission": 6646.15,
-          "promo": 49389.03,
-          "total": 56035.18
-        },
-        "directCosts": {
-          "labor": 84380.62,
-          "rent": 0,
-          "meal": 6768,
-          "laundry": 3000,
-          "consumables": 0,
-          "other": 0,
-          "total": 94148.62
-        },
-        "allocCosts": {
-          "labor": 0,
-          "rent": 0,
-          "meal": 600.2,
-          "laundry": 0,
-          "consumables": 8757.12,
-          "promo": 49389.03,
-          "total": 58746.35
-        },
-        "costs": {
-          "labor": 84380.62,
-          "rent": 0,
-          "meal": 7368.2,
-          "laundry": 3000,
-          "consumables": 8757.12,
-          "other": 0,
-          "total": 103505.94
-        },
-        "contribution": 26574.56,
-        "directContribution": 85320.91,
-        "margin": 0.14278517532751675,
-        "directMargin": 0.45842945634671944,
-        "memo": {
-          "revenueShare": 0.4988790641313308,
-          "allocTotal": 58746.35,
-          "directTotal": 94148.62,
-          "centralPool": 117756.7,
-          "commissionRate": 0.049109843220031514
-        }
+        "revenue": 186115.68,
+        "directCost": 198550.4,
+        "directContribution": -12434.72,
+        "managementFee": 29592.39,
+        "afterFeeContribution": -42027.11
       },
       "2026-08": {
-        "revenue": {
-          "orders": 390,
-          "wx": 17864.2,
-          "qr": 18790,
-          "cash": 0,
-          "directGross": 47301.2,
-          "refund": 10647,
-          "directNet": 36654.2,
-          "couponPrepaid": 27214.07,
-          "couponGift": 3446.63,
-          "couponMarketing": 222.2,
-          "coupon": 30882.9,
-          "couponCount": 257,
-          "meituan": 146093.83,
-          "total": 213630.93
-        },
-        "refundChannels": {
-          "wx": 10515,
-          "qr": 132,
-          "cash": 0
-        },
-        "meituan": {
-          "gross": 178145.35,
-          "commission": 8753.31,
-          "marketing": -32051.52,
-          "rebate": 0,
-          "promo": 0,
-          "settle": 137340.52,
-          "revenue": 146093.83
-        },
-        "platform": {
-          "commission": 8753.31,
-          "promo": 41996.32,
-          "total": 50749.63
-        },
-        "directCosts": {
-          "labor": 84229.09,
-          "rent": 0,
-          "meal": 7920,
-          "laundry": 1500,
-          "consumables": 250,
-          "other": 0,
-          "total": 93899.09
-        },
-        "allocCosts": {
-          "labor": 0,
-          "rent": 0,
-          "meal": 198.72,
-          "laundry": 0,
-          "consumables": 10925.13,
-          "promo": 41996.32,
-          "total": 53120.17
-        },
-        "costs": {
-          "labor": 84229.09,
-          "rent": 0,
-          "meal": 8118.72,
-          "laundry": 1500,
-          "consumables": 11175.13,
-          "other": 0,
-          "total": 105022.94
-        },
-        "contribution": 57858.36,
-        "directContribution": 110978.53,
-        "margin": 0.2708332543419626,
-        "directMargin": 0.519487182871881,
-        "memo": {
-          "revenueShare": 0.5090463090014166,
-          "allocTotal": 53120.17,
-          "directTotal": 93899.09,
-          "centralPool": 104352.33,
-          "commissionRate": 0.04913577592679236
-        }
+        "revenue": 213630.93,
+        "directCost": 197829.53,
+        "directContribution": 15801.4,
+        "managementFee": 33967.32,
+        "afterFeeContribution": -18165.92
       },
       "2026-09": {
-        "revenue": {
-          "orders": 455,
-          "wx": 63154.16,
-          "qr": 13036,
-          "cash": 0,
-          "directGross": 80129.16,
-          "refund": 3939,
-          "directNet": 76190.16,
-          "couponPrepaid": 21339.33,
-          "couponGift": 3113.3,
-          "couponMarketing": 111.1,
-          "coupon": 24563.73,
-          "couponCount": 215,
-          "meituan": 79709.65,
-          "total": 180463.54
-        },
-        "refundChannels": {
-          "wx": 3717,
-          "qr": 222,
-          "cash": 0
-        },
-        "meituan": {
-          "gross": 95957.74,
-          "commission": 4775.52,
-          "marketing": -16248.09,
-          "rebate": 0,
-          "promo": 0,
-          "settle": 74934.13,
-          "revenue": 79709.65
-        },
-        "platform": {
-          "commission": 4775.52,
-          "promo": 22988.75,
-          "total": 27764.27
-        },
-        "directCosts": {
-          "labor": 75440.64,
-          "rent": 0,
-          "meal": 0,
-          "laundry": 1500,
-          "consumables": 405,
-          "other": 0,
-          "total": 77345.64
-        },
-        "allocCosts": {
-          "labor": 0,
-          "rent": 0,
-          "meal": 867.85,
-          "laundry": 0,
-          "consumables": 6281.41,
-          "promo": 22988.75,
-          "total": 30138.01
-        },
-        "costs": {
-          "labor": 75440.64,
-          "rent": 0,
-          "meal": 867.85,
-          "laundry": 1500,
-          "consumables": 6686.41,
-          "other": 0,
-          "total": 84494.9
-        },
-        "contribution": 68204.37,
-        "directContribution": 98342.38,
-        "margin": 0.37793988746979024,
-        "directMargin": 0.5449432057023817,
-        "memo": {
-          "revenueShare": 0.4644192144520843,
-          "allocTotal": 30138.01,
-          "directTotal": 77345.64,
-          "centralPool": 64893.99,
-          "commissionRate": 0.049766907807541116
-        }
+        "revenue": 180463.54,
+        "directCost": 167051.78,
+        "directContribution": 13411.76,
+        "managementFee": 28693.7,
+        "afterFeeContribution": -15281.94
       },
       "2026-10": {
-        "revenue": {
-          "orders": 375,
-          "wx": 41093,
-          "qr": 16523,
-          "cash": 0,
-          "directGross": 60988.5,
-          "refund": 3372.5,
-          "directNet": 57616,
-          "couponPrepaid": 16935.34,
-          "couponGift": 1979.96,
-          "couponMarketing": 222.2,
-          "coupon": 19137.5,
-          "couponCount": 155,
-          "meituan": 66703.66,
-          "total": 143457.16
-        },
-        "refundChannels": {
-          "wx": 2252,
-          "qr": 770.5,
-          "cash": 350
-        },
-        "meituan": {
-          "gross": 81600.67,
-          "commission": 3989.94,
-          "marketing": -14897.01,
-          "rebate": 0,
-          "promo": 0,
-          "settle": 62713.72,
-          "revenue": 66703.66
-        },
-        "platform": {
-          "commission": 3989.94,
-          "promo": 29694.64,
-          "total": 33684.58
-        },
-        "directCosts": {
-          "labor": 54254.28,
-          "rent": 0,
-          "meal": 0,
-          "laundry": 0,
-          "consumables": 0,
-          "other": 0,
-          "total": 54254.28
-        },
-        "allocCosts": {
-          "labor": 0,
-          "rent": 0,
-          "meal": 637.87,
-          "laundry": 0,
-          "consumables": 43.67,
-          "promo": 29694.64,
-          "total": 30376.18
-        },
-        "costs": {
-          "labor": 54254.28,
-          "rent": 0,
-          "meal": 637.87,
-          "laundry": 0,
-          "consumables": 43.67,
-          "other": 0,
-          "total": 54935.82
-        },
-        "contribution": 54836.76,
-        "directContribution": 85212.94,
-        "margin": 0.38225181650048,
-        "directMargin": 0.5939957266685051,
-        "memo": {
-          "revenueShare": 0.49082042261207176,
-          "allocTotal": 30376.18,
-          "directTotal": 54254.28,
-          "centralPool": 61888.57,
-          "commissionRate": 0.04889592205554195
-        }
+        "revenue": 143457.16,
+        "directCost": 124836.87,
+        "directContribution": 18620.29,
+        "managementFee": 22809.68,
+        "afterFeeContribution": -4189.39
       }
     },
     "SJ": {
-      "2025Q3": {
-        "revenue": {
-          "orders": 0,
-          "wx": 0,
-          "qr": 0,
-          "cash": 0,
-          "directGross": 0,
-          "refund": 0,
-          "directNet": 0,
-          "couponPrepaid": 0,
-          "couponGift": 0,
-          "couponMarketing": 0,
-          "coupon": 0,
-          "couponCount": 0,
-          "meituan": 0,
-          "total": 0
-        },
-        "refundChannels": {
-          "wx": 0,
-          "qr": 0,
-          "cash": 0
-        },
-        "meituan": {
-          "gross": 0,
-          "commission": 0,
-          "marketing": 0,
-          "rebate": 0,
-          "promo": 0,
-          "settle": 0,
-          "revenue": 0
-        },
-        "platform": {
-          "commission": 0,
-          "promo": 0,
-          "total": 0
-        },
-        "directCosts": {
-          "labor": 0,
-          "rent": 0,
-          "meal": 0,
-          "laundry": 0,
-          "consumables": 0,
-          "other": 0,
-          "total": 0
-        },
-        "allocCosts": {
-          "labor": 0,
-          "rent": 0,
-          "meal": 0,
-          "laundry": 0,
-          "consumables": 0,
-          "promo": 0,
-          "total": 0
-        },
-        "costs": {
-          "labor": 0,
-          "rent": 0,
-          "meal": 0,
-          "laundry": 0,
-          "consumables": 0,
-          "other": 0,
-          "total": 0
-        },
-        "contribution": 0,
-        "directContribution": 0,
-        "margin": 0,
-        "directMargin": 0,
-        "memo": {
-          "revenueShare": 0,
-          "allocTotal": 0,
-          "directTotal": 0,
-          "centralPool": 262204.07,
-          "commissionRate": 0
-        }
+      "2025-07": {
+        "revenue": 0.0,
+        "directCost": 0.0,
+        "directContribution": 0.0,
+        "managementFee": 0.0,
+        "afterFeeContribution": 0.0
+      },
+      "2025-08": {
+        "revenue": 0.0,
+        "directCost": 0.0,
+        "directContribution": 0.0,
+        "managementFee": 0.0,
+        "afterFeeContribution": 0.0
+      },
+      "2025-09": {
+        "revenue": 0.0,
+        "directCost": 0.0,
+        "directContribution": 0.0,
+        "managementFee": 0.0,
+        "afterFeeContribution": 0.0
       },
       "2025-10": {
-        "revenue": {
-          "orders": 0,
-          "wx": 0,
-          "qr": 0,
-          "cash": 0,
-          "directGross": 0,
-          "refund": 0,
-          "directNet": 0,
-          "couponPrepaid": 0,
-          "couponGift": 0,
-          "couponMarketing": 0,
-          "coupon": 0,
-          "couponCount": 0,
-          "meituan": 0,
-          "total": 0
-        },
-        "refundChannels": {
-          "wx": 0,
-          "qr": 0,
-          "cash": 0
-        },
-        "meituan": {
-          "gross": 0,
-          "commission": 0,
-          "marketing": 0,
-          "rebate": 0,
-          "promo": 0,
-          "settle": 0,
-          "revenue": 0
-        },
-        "platform": {
-          "commission": 0,
-          "promo": 0,
-          "total": 0
-        },
-        "directCosts": {
-          "labor": 14944.54,
-          "rent": 0,
-          "meal": 0,
-          "laundry": 0,
-          "consumables": 0,
-          "other": 0,
-          "total": 14944.54
-        },
-        "allocCosts": {
-          "labor": 0,
-          "rent": 0,
-          "meal": 0,
-          "laundry": 0,
-          "consumables": 0,
-          "promo": 0,
-          "total": 0
-        },
-        "costs": {
-          "labor": 14944.54,
-          "rent": 0,
-          "meal": 0,
-          "laundry": 0,
-          "consumables": 0,
-          "other": 0,
-          "total": 14944.54
-        },
-        "contribution": -14944.54,
-        "directContribution": -14944.54,
-        "margin": 0,
-        "directMargin": 0,
-        "memo": {
-          "revenueShare": 0,
-          "allocTotal": 0,
-          "directTotal": 14944.54,
-          "centralPool": 34865.26,
-          "commissionRate": 0
-        }
+        "revenue": 0.0,
+        "directCost": 0.0,
+        "directContribution": 0.0,
+        "managementFee": 0.0,
+        "afterFeeContribution": 0.0
       },
       "2025-11": {
-        "revenue": {
-          "orders": 0,
-          "wx": 0,
-          "qr": 0,
-          "cash": 0,
-          "directGross": 0,
-          "refund": 0,
-          "directNet": 0,
-          "couponPrepaid": 0,
-          "couponGift": 0,
-          "couponMarketing": 0,
-          "coupon": 0,
-          "couponCount": 0,
-          "meituan": 0,
-          "total": 0
-        },
-        "refundChannels": {
-          "wx": 0,
-          "qr": 0,
-          "cash": 0
-        },
-        "meituan": {
-          "gross": 0,
-          "commission": 0,
-          "marketing": 0,
-          "rebate": 0,
-          "promo": 0,
-          "settle": 0,
-          "revenue": 0
-        },
-        "platform": {
-          "commission": 0,
-          "promo": 0,
-          "total": 0
-        },
-        "directCosts": {
-          "labor": 10879.49,
-          "rent": 55269.54,
-          "meal": 0,
-          "laundry": 0,
-          "consumables": 0,
-          "other": 0,
-          "total": 66149.03
-        },
-        "allocCosts": {
-          "labor": 0,
-          "rent": 0,
-          "meal": 0,
-          "laundry": 0,
-          "consumables": 0,
-          "promo": 0,
-          "total": 0
-        },
-        "costs": {
-          "labor": 10879.49,
-          "rent": 55269.54,
-          "meal": 0,
-          "laundry": 0,
-          "consumables": 0,
-          "other": 0,
-          "total": 66149.03
-        },
-        "contribution": -66149.03,
-        "directContribution": -66149.03,
-        "margin": 0,
-        "directMargin": 0,
-        "memo": {
-          "revenueShare": 0,
-          "allocTotal": 0,
-          "directTotal": 66149.03,
-          "centralPool": 24966.1,
-          "commissionRate": 0
-        }
+        "revenue": 0.0,
+        "directCost": 0.0,
+        "directContribution": 0.0,
+        "managementFee": 0.0,
+        "afterFeeContribution": 0.0
       },
       "2025-12": {
-        "revenue": {
-          "orders": 0,
-          "wx": 0,
-          "qr": 0,
-          "cash": 0,
-          "directGross": 0,
-          "refund": 0,
-          "directNet": 0,
-          "couponPrepaid": 0,
-          "couponGift": 0,
-          "couponMarketing": 0,
-          "coupon": 0,
-          "couponCount": 0,
-          "meituan": 0,
-          "total": 0
-        },
-        "refundChannels": {
-          "wx": 0,
-          "qr": 0,
-          "cash": 0
-        },
-        "meituan": {
-          "gross": 0,
-          "commission": 0,
-          "marketing": 0,
-          "rebate": 0,
-          "promo": 0,
-          "settle": 0,
-          "revenue": 0
-        },
-        "platform": {
-          "commission": 0,
-          "promo": 0,
-          "total": 0
-        },
-        "directCosts": {
-          "labor": 16533.99,
-          "rent": 10557.5,
-          "meal": 0,
-          "laundry": 0,
-          "consumables": 0,
-          "other": 0,
-          "total": 27091.49
-        },
-        "allocCosts": {
-          "labor": 0,
-          "rent": 0,
-          "meal": 0,
-          "laundry": 0,
-          "consumables": 0,
-          "promo": 0,
-          "total": 0
-        },
-        "costs": {
-          "labor": 16533.99,
-          "rent": 10557.5,
-          "meal": 0,
-          "laundry": 0,
-          "consumables": 0,
-          "other": 0,
-          "total": 27091.49
-        },
-        "contribution": -27091.49,
-        "directContribution": -27091.49,
-        "margin": 0,
-        "directMargin": 0,
-        "memo": {
-          "revenueShare": 0,
-          "allocTotal": 0,
-          "directTotal": 27091.49,
-          "centralPool": 59354.85,
-          "commissionRate": 0
-        }
+        "revenue": 0.0,
+        "directCost": 0.0,
+        "directContribution": 0.0,
+        "managementFee": 0.0,
+        "afterFeeContribution": 0.0
       },
       "2026-01": {
-        "revenue": {
-          "orders": 118,
-          "wx": 8539.11,
-          "qr": 10516,
-          "cash": 0,
-          "directGross": 20948.39,
-          "refund": 1893.28,
-          "directNet": 19055.11,
-          "couponPrepaid": 5468.55,
-          "couponGift": 2247.96,
-          "couponMarketing": 0,
-          "coupon": 7716.51,
-          "couponCount": 155,
-          "meituan": 51116.16,
-          "total": 77887.78
-        },
-        "refundChannels": {
-          "wx": 1560.28,
-          "qr": 333,
-          "cash": 0
-        },
-        "meituan": {
-          "gross": 63118.81,
-          "commission": 2713.68,
-          "marketing": -12002.65,
-          "rebate": 0,
-          "promo": 0,
-          "settle": 48402.48,
-          "revenue": 51116.16
-        },
-        "platform": {
-          "commission": 2713.68,
-          "promo": 13585.79,
-          "total": 16299.47
-        },
-        "directCosts": {
-          "labor": 30565.2,
-          "rent": 3764,
-          "meal": 0,
-          "laundry": 0,
-          "consumables": 0,
-          "other": 0,
-          "total": 34329.2
-        },
-        "allocCosts": {
-          "labor": 0,
-          "rent": 0,
-          "meal": 2832.29,
-          "laundry": 0,
-          "consumables": 10074.67,
-          "promo": 13585.79,
-          "total": 26492.75
-        },
-        "costs": {
-          "labor": 30565.2,
-          "rent": 3764,
-          "meal": 2832.29,
-          "laundry": 0,
-          "consumables": 10074.67,
-          "other": 0,
-          "total": 47236.16
-        },
-        "contribution": 14352.15,
-        "directContribution": 40844.9,
-        "margin": 0.184267031362301,
-        "directMargin": 0.5244070379204543,
-        "memo": {
-          "revenueShare": 0.29132130263120487,
-          "allocTotal": 26492.75,
-          "directTotal": 34329.2,
-          "centralPool": 90939.96,
-          "commissionRate": 0.04299320598724849
-        }
+        "revenue": 77887.78,
+        "directCost": 77553.39,
+        "directContribution": 334.39,
+        "managementFee": 12384.16,
+        "afterFeeContribution": -12049.77
       },
       "2026-02": {
-        "revenue": {
-          "orders": 120,
-          "wx": 4041.18,
-          "qr": 4767.68,
-          "cash": 0,
-          "directGross": 9763.25,
-          "refund": 954.39,
-          "directNet": 8808.86,
-          "couponPrepaid": 13967.62,
-          "couponGift": 2427.52,
-          "couponMarketing": 0,
-          "coupon": 16395.14,
-          "couponCount": 255,
-          "meituan": 128665.96,
-          "total": 153869.96
-        },
-        "refundChannels": {
-          "wx": 35.64,
-          "qr": 0,
-          "cash": 918.75
-        },
-        "meituan": {
-          "gross": 150999.03,
-          "commission": 7715.67,
-          "marketing": -22333.07,
-          "rebate": 0,
-          "promo": 0,
-          "settle": 120950.29,
-          "revenue": 128665.96
-        },
-        "platform": {
-          "commission": 7715.67,
-          "promo": 23111.61,
-          "total": 30827.28
-        },
-        "directCosts": {
-          "labor": 56121.73,
-          "rent": 32704.95,
-          "meal": 5059.86,
-          "laundry": 1000,
-          "consumables": 1500,
-          "other": 0,
-          "total": 96386.54
-        },
-        "allocCosts": {
-          "labor": 0,
-          "rent": 0,
-          "meal": 280.49,
-          "laundry": 0,
-          "consumables": 8897.74,
-          "promo": 23111.61,
-          "total": 32289.84
-        },
-        "costs": {
-          "labor": 56121.73,
-          "rent": 32704.95,
-          "meal": 5340.35,
-          "laundry": 1000,
-          "consumables": 10397.74,
-          "other": 0,
-          "total": 105564.77
-        },
-        "contribution": 17477.91,
-        "directContribution": 49767.75,
-        "margin": 0.11358883826316717,
-        "directMargin": 0.3234403258439789,
-        "memo": {
-          "revenueShare": 0.5252638600721564,
-          "allocTotal": 32289.84,
-          "directTotal": 96386.54,
-          "centralPool": 61473.56,
-          "commissionRate": 0.051097480559974456
-        }
+        "revenue": 153869.96,
+        "directCost": 146178.95,
+        "directContribution": 7691.01,
+        "managementFee": 24465.32,
+        "afterFeeContribution": -16774.31
       },
       "2026-03": {
-        "revenue": {
-          "orders": 134,
-          "wx": 5947.96,
-          "qr": 8112.48,
-          "cash": 0,
-          "directGross": 15313.16,
-          "refund": 1252.72,
-          "directNet": 14060.44,
-          "couponPrepaid": 25343.33,
-          "couponGift": 1248.31,
-          "couponMarketing": 0,
-          "coupon": 26591.64,
-          "couponCount": 423,
-          "meituan": 117791.86,
-          "total": 158443.94
-        },
-        "refundChannels": {
-          "wx": 522.72,
-          "qr": 0,
-          "cash": 730
-        },
-        "meituan": {
-          "gross": 130816,
-          "commission": 7046.31,
-          "marketing": -13024.14,
-          "rebate": 0,
-          "promo": 0,
-          "settle": 110745.55,
-          "revenue": 117791.86
-        },
-        "platform": {
-          "commission": 7046.31,
-          "promo": 47780.94,
-          "total": 54827.25
-        },
-        "directCosts": {
-          "labor": 52663.82,
-          "rent": 29663.91,
-          "meal": 0,
-          "laundry": 1500,
-          "consumables": 1017.6,
-          "other": 0,
-          "total": 84845.33
-        },
-        "allocCosts": {
-          "labor": 0,
-          "rent": 0,
-          "meal": 554.29,
-          "laundry": 0,
-          "consumables": 7785.95,
-          "promo": 47780.94,
-          "total": 56121.18
-        },
-        "costs": {
-          "labor": 52663.82,
-          "rent": 29663.91,
-          "meal": 554.29,
-          "laundry": 1500,
-          "consumables": 8803.55,
-          "other": 0,
-          "total": 93185.57
-        },
-        "contribution": 10431.12,
-        "directContribution": 66552.3,
-        "margin": 0.06583476780494098,
-        "directMargin": 0.4200368912815473,
-        "memo": {
-          "revenueShare": 0.5009421677217891,
-          "allocTotal": 56121.18,
-          "directTotal": 84845.33,
-          "centralPool": 112031.26,
-          "commissionRate": 0.053864282656555774
-        }
+        "revenue": 158443.94,
+        "directCost": 153702.73,
+        "directContribution": 4741.21,
+        "managementFee": 25192.59,
+        "afterFeeContribution": -20451.38
       },
       "2026-04": {
-        "revenue": {
-          "orders": 197,
-          "wx": 3473.6,
-          "qr": 4123.1,
-          "cash": 0,
-          "directGross": 11088.72,
-          "refund": 3492.02,
-          "directNet": 7596.7,
-          "couponPrepaid": 20387.31,
-          "couponGift": 824.81,
-          "couponMarketing": 0,
-          "coupon": 21212.12,
-          "couponCount": 231,
-          "meituan": 127884.04,
-          "total": 156692.86
-        },
-        "refundChannels": {
-          "wx": 2373.92,
-          "qr": 386.1,
-          "cash": 732
-        },
-        "meituan": {
-          "gross": 153182.4,
-          "commission": 7666.82,
-          "marketing": -25298.36,
-          "rebate": 0,
-          "promo": 0,
-          "settle": 120217.22,
-          "revenue": 127884.04
-        },
-        "platform": {
-          "commission": 7666.82,
-          "promo": 35330.5,
-          "total": 42997.32
-        },
-        "directCosts": {
-          "labor": 41191.81,
-          "rent": 32376.02,
-          "meal": 0,
-          "laundry": 1500,
-          "consumables": 0,
-          "other": 0,
-          "total": 75067.83
-        },
-        "allocCosts": {
-          "labor": 0,
-          "rent": 0,
-          "meal": 428.98,
-          "laundry": 0,
-          "consumables": 5277.41,
-          "promo": 35330.5,
-          "total": 41036.89
-        },
-        "costs": {
-          "labor": 41191.81,
-          "rent": 32376.02,
-          "meal": 428.98,
-          "laundry": 1500,
-          "consumables": 5277.41,
-          "other": 0,
-          "total": 80774.22
-        },
-        "contribution": 32921.32,
-        "directContribution": 73958.21,
-        "margin": 0.21010095801429626,
-        "directMargin": 0.47199476734294094,
-        "memo": {
-          "revenueShare": 0.4594867981844078,
-          "allocTotal": 41036.89,
-          "directTotal": 75067.83,
-          "centralPool": 89310.25,
-          "commissionRate": 0.05005026687138992
-        }
+        "revenue": 156692.86,
+        "directCost": 129582.53,
+        "directContribution": 27110.33,
+        "managementFee": 24914.17,
+        "afterFeeContribution": 2196.16
       },
       "2026-05": {
-        "revenue": {
-          "orders": 254,
-          "wx": 15354.28,
-          "qr": 5985.6,
-          "cash": 0,
-          "directGross": 23107.88,
-          "refund": 1768,
-          "directNet": 21339.88,
-          "couponPrepaid": 20888.09,
-          "couponGift": 1841.86,
-          "couponMarketing": 0,
-          "coupon": 22729.95,
-          "couponCount": 173,
-          "meituan": 128236.55,
-          "total": 172306.38
-        },
-        "refundChannels": {
-          "wx": 1580,
-          "qr": 188,
-          "cash": 0
-        },
-        "meituan": {
-          "gross": 154229.66,
-          "commission": 7671.96,
-          "marketing": -25993.11,
-          "rebate": 0,
-          "promo": 0,
-          "settle": 120564.59,
-          "revenue": 128236.55
-        },
-        "platform": {
-          "commission": 7671.96,
-          "promo": 71312.84,
-          "total": 78984.8
-        },
-        "directCosts": {
-          "labor": 46028.07,
-          "rent": 31301.37,
-          "meal": 10856,
-          "laundry": 1500,
-          "consumables": 393,
-          "other": 0,
-          "total": 90078.44
-        },
-        "allocCosts": {
-          "labor": 0,
-          "rent": 0,
-          "meal": 461.41,
-          "laundry": 0,
-          "consumables": 3694.94,
-          "promo": 71312.84,
-          "total": 75469.19
-        },
-        "costs": {
-          "labor": 46028.07,
-          "rent": 31301.37,
-          "meal": 11317.41,
-          "laundry": 1500,
-          "consumables": 4087.94,
-          "other": 0,
-          "total": 94234.79
-        },
-        "contribution": -913.21,
-        "directContribution": 74555.98,
-        "margin": -0.005299919828853697,
-        "directMargin": 0.43269425078746354,
-        "memo": {
-          "revenueShare": 0.4471024590892395,
-          "allocTotal": 75469.19,
-          "directTotal": 90078.44,
-          "centralPool": 168796.2,
-          "commissionRate": 0.04974373930410013
-        }
+        "revenue": 172306.38,
+        "directCost": 184923.5,
+        "directContribution": -12617.12,
+        "managementFee": 27396.72,
+        "afterFeeContribution": -40013.84
       },
       "2026-06": {
-        "revenue": {
-          "orders": 240,
-          "wx": 19386.28,
-          "qr": 11792,
-          "cash": 0,
-          "directGross": 32816.28,
-          "refund": 1638,
-          "directNet": 31178.28,
-          "couponPrepaid": 30513.98,
-          "couponGift": 1545.83,
-          "couponMarketing": 0,
-          "coupon": 32059.81,
-          "couponCount": 251,
-          "meituan": 109494.19,
-          "total": 172732.28
-        },
-        "refundChannels": {
-          "wx": 1439,
-          "qr": 199,
-          "cash": 0
-        },
-        "meituan": {
-          "gross": 129268.34,
-          "commission": 6559.46,
-          "marketing": -19774.15,
-          "rebate": 0,
-          "promo": 0,
-          "settle": 102934.73,
-          "revenue": 109494.19
-        },
-        "platform": {
-          "commission": 6559.46,
-          "promo": 23243.6,
-          "total": 29803.06
-        },
-        "directCosts": {
-          "labor": 43455.28,
-          "rent": 36624.66,
-          "meal": 414,
-          "laundry": 0,
-          "consumables": 1909,
-          "other": 0,
-          "total": 82402.94
-        },
-        "allocCosts": {
-          "labor": 0,
-          "rent": 0,
-          "meal": 483.45,
-          "laundry": 0,
-          "consumables": 4647.48,
-          "promo": 23243.6,
-          "total": 28374.53
-        },
-        "costs": {
-          "labor": 43455.28,
-          "rent": 36624.66,
-          "meal": 897.45,
-          "laundry": 0,
-          "consumables": 6556.48,
-          "other": 0,
-          "total": 87533.87
-        },
-        "contribution": 55395.35,
-        "directContribution": 83769.88,
-        "margin": 0.3207006241103284,
-        "directMargin": 0.48496945678016873,
-        "memo": {
-          "revenueShare": 0.45309167573795484,
-          "allocTotal": 28374.53,
-          "directTotal": 82402.94,
-          "centralPool": 62624.26,
-          "commissionRate": 0.05074297387898692
-        }
+        "revenue": 172732.28,
+        "directCost": 125187.63,
+        "directContribution": 47544.65,
+        "managementFee": 27464.43,
+        "afterFeeContribution": 20080.22
       },
       "2026-07": {
-        "revenue": {
-          "orders": 306,
-          "wx": 12046.24,
-          "qr": 15490,
-          "cash": 0,
-          "directGross": 28164.24,
-          "refund": 628,
-          "directNet": 27536.24,
-          "couponPrepaid": 36189.27,
-          "couponGift": 601.65,
-          "couponMarketing": 0,
-          "coupon": 36790.92,
-          "couponCount": 311,
-          "meituan": 122624.89,
-          "total": 186952.05
-        },
-        "refundChannels": {
-          "wx": 528,
-          "qr": 100,
-          "cash": 0
-        },
-        "meituan": {
-          "gross": 149177.78,
-          "commission": 7334.6,
-          "marketing": -26552.89,
-          "rebate": 0,
-          "promo": 0,
-          "settle": 115290.29,
-          "revenue": 122624.89
-        },
-        "platform": {
-          "commission": 7334.6,
-          "promo": 49610.97,
-          "total": 56945.57
-        },
-        "directCosts": {
-          "labor": 55033.88,
-          "rent": 37468.43,
-          "meal": 6693,
-          "laundry": 3000,
-          "consumables": 0,
-          "other": 0,
-          "total": 102195.31
-        },
-        "allocCosts": {
-          "labor": 0,
-          "rent": 0,
-          "meal": 602.9,
-          "laundry": 0,
-          "consumables": 8796.48,
-          "promo": 49610.97,
-          "total": 59010.35
-        },
-        "costs": {
-          "labor": 55033.88,
-          "rent": 37468.43,
-          "meal": 7295.9,
-          "laundry": 3000,
-          "consumables": 8796.48,
-          "other": 0,
-          "total": 111594.69
-        },
-        "contribution": 18411.79,
-        "directContribution": 77422.14,
-        "margin": 0.09848402304227208,
-        "directMargin": 0.41412832862758125,
-        "memo": {
-          "revenueShare": 0.5011209358686692,
-          "allocTotal": 59010.35,
-          "directTotal": 102195.31,
-          "centralPool": 117756.7,
-          "commissionRate": 0.04916683972639893
-        }
+        "revenue": 186952.05,
+        "directCost": 173592.33,
+        "directContribution": 13359.72,
+        "managementFee": 29725.38,
+        "afterFeeContribution": -16365.66
       },
       "2026-08": {
-        "revenue": {
-          "orders": 340,
-          "wx": 15931,
-          "qr": 10407.82,
-          "cash": 0,
-          "directGross": 31033.82,
-          "refund": 4695,
-          "directNet": 26338.82,
-          "couponPrepaid": 47587.98,
-          "couponGift": 1416.29,
-          "couponMarketing": 0,
-          "coupon": 49004.27,
-          "couponCount": 449,
-          "meituan": 130694.93,
-          "total": 206038.02
-        },
-        "refundChannels": {
-          "wx": 4035,
-          "qr": 660,
-          "cash": 0
-        },
-        "meituan": {
-          "gross": 160416.89,
-          "commission": 7835.73,
-          "marketing": -29721.96,
-          "rebate": 0,
-          "promo": 0,
-          "settle": 122859.2,
-          "revenue": 130694.93
-        },
-        "platform": {
-          "commission": 7835.73,
-          "promo": 40503.68,
-          "total": 48339.41
-        },
-        "directCosts": {
-          "labor": 66265.54,
-          "rent": 36750.17,
-          "meal": 7613,
-          "laundry": 1500,
-          "consumables": 0,
-          "other": 0,
-          "total": 112128.71
-        },
-        "allocCosts": {
-          "labor": 0,
-          "rent": 0,
-          "meal": 191.66,
-          "laundry": 0,
-          "consumables": 10536.82,
-          "promo": 40503.68,
-          "total": 51232.16
-        },
-        "costs": {
-          "labor": 66265.54,
-          "rent": 36750.17,
-          "meal": 7804.66,
-          "laundry": 1500,
-          "consumables": 10536.82,
-          "other": 0,
-          "total": 122857.19
-        },
-        "contribution": 34841.42,
-        "directContribution": 86073.58,
-        "margin": 0.16910189682467341,
-        "directMargin": 0.41775581031112613,
-        "memo": {
-          "revenueShare": 0.49095369099858355,
-          "allocTotal": 51232.16,
-          "directTotal": 112128.71,
-          "centralPool": 104352.33,
-          "commissionRate": 0.048846041087070066
-        }
+        "revenue": 206038.02,
+        "directCost": 177794.07,
+        "directContribution": 28243.95,
+        "managementFee": 32760.04,
+        "afterFeeContribution": -4516.09
       },
       "2026-09": {
-        "revenue": {
-          "orders": 611,
-          "wx": 89716.38,
-          "qr": 4908,
-          "cash": 0,
-          "directGross": 98893.04,
-          "refund": 4268.66,
-          "directNet": 94624.38,
-          "couponPrepaid": 24041.12,
-          "couponGift": 360.66,
-          "couponMarketing": 0,
-          "coupon": 24401.78,
-          "couponCount": 210,
-          "meituan": 89089.27,
-          "total": 208115.43
-        },
-        "refundChannels": {
-          "wx": 4268.66,
-          "qr": 0,
-          "cash": 0
-        },
-        "meituan": {
-          "gross": 108063.01,
-          "commission": 5331.03,
-          "marketing": -18973.74,
-          "rebate": 0,
-          "promo": 0,
-          "settle": 83758.24,
-          "revenue": 89089.27
-        },
-        "platform": {
-          "commission": 5331.03,
-          "promo": 26511.25,
-          "total": 31842.28
-        },
-        "directCosts": {
-          "labor": 68265.67,
-          "rent": 37267.03,
-          "meal": 0,
-          "laundry": 1500,
-          "consumables": 0,
-          "other": 0,
-          "total": 107032.7
-        },
-        "allocCosts": {
-          "labor": 0,
-          "rent": 0,
-          "meal": 1000.83,
-          "laundry": 0,
-          "consumables": 7243.9,
-          "promo": 26511.25,
-          "total": 34755.98
-        },
-        "costs": {
-          "labor": 68265.67,
-          "rent": 37267.03,
-          "meal": 1000.83,
-          "laundry": 1500,
-          "consumables": 7243.9,
-          "other": 0,
-          "total": 115277.43
-        },
-        "contribution": 60995.72,
-        "directContribution": 95751.7,
-        "margin": 0.293086005203939,
-        "directMargin": 0.4600893840499957,
-        "memo": {
-          "revenueShare": 0.5355807855479158,
-          "allocTotal": 34755.98,
-          "directTotal": 107032.7,
-          "centralPool": 64893.99,
-          "commissionRate": 0.049332606966990836
-        }
+        "revenue": 208115.43,
+        "directCost": 153363.43,
+        "directContribution": 54752.0,
+        "managementFee": 33090.35,
+        "afterFeeContribution": 21661.65
       },
       "2026-10": {
-        "revenue": {
-          "orders": 502,
-          "wx": 67626,
-          "qr": 2291,
-          "cash": 0,
-          "directGross": 71808,
-          "refund": 1891,
-          "directNet": 69917,
-          "couponPrepaid": 28009.19,
-          "couponGift": 222.2,
-          "couponMarketing": 0,
-          "coupon": 28231.39,
-          "couponCount": 247,
-          "meituan": 50674.79,
-          "total": 148823.18
+        "revenue": 148823.18,
+        "directCost": 145552.37,
+        "directContribution": 3270.81,
+        "managementFee": 23662.89,
+        "afterFeeContribution": -20392.08
+      }
+    },
+    "YJ": {
+      "2025-07": {
+        "revenue": 0.0,
+        "directCost": 0.0,
+        "directContribution": 0.0,
+        "managementFee": 0.0,
+        "afterFeeContribution": 0.0
+      },
+      "2025-08": {
+        "revenue": 0.0,
+        "directCost": 0.0,
+        "directContribution": 0.0,
+        "managementFee": 0.0,
+        "afterFeeContribution": 0.0
+      },
+      "2025-09": {
+        "revenue": 0.0,
+        "directCost": 0.0,
+        "directContribution": 0.0,
+        "managementFee": 0.0,
+        "afterFeeContribution": 0.0
+      },
+      "2025-10": {
+        "revenue": 0.0,
+        "directCost": 0.0,
+        "directContribution": 0.0,
+        "managementFee": 0.0,
+        "afterFeeContribution": 0.0
+      },
+      "2025-11": {
+        "revenue": 0.0,
+        "directCost": 0.0,
+        "directContribution": 0.0,
+        "managementFee": 0.0,
+        "afterFeeContribution": 0.0
+      },
+      "2025-12": {
+        "revenue": 0.0,
+        "directCost": 0.0,
+        "directContribution": 0.0,
+        "managementFee": 0.0,
+        "afterFeeContribution": 0.0
+      },
+      "2026-01": {
+        "revenue": 0.0,
+        "directCost": 0.0,
+        "directContribution": 0.0,
+        "managementFee": 0.0,
+        "afterFeeContribution": 0.0
+      },
+      "2026-02": {
+        "revenue": 0.0,
+        "directCost": 0.0,
+        "directContribution": 0.0,
+        "managementFee": 0.0,
+        "afterFeeContribution": 0.0
+      },
+      "2026-03": {
+        "revenue": 0.0,
+        "directCost": 0.0,
+        "directContribution": 0.0,
+        "managementFee": 0.0,
+        "afterFeeContribution": 0.0
+      },
+      "2026-04": {
+        "revenue": 0.0,
+        "directCost": 0.0,
+        "directContribution": 0.0,
+        "managementFee": 0.0,
+        "afterFeeContribution": 0.0
+      },
+      "2026-05": {
+        "revenue": 0.0,
+        "directCost": 0.0,
+        "directContribution": 0.0,
+        "managementFee": 0.0,
+        "afterFeeContribution": 0.0
+      },
+      "2026-06": {
+        "revenue": 0.0,
+        "directCost": 0.0,
+        "directContribution": 0.0,
+        "managementFee": 0.0,
+        "afterFeeContribution": 0.0
+      },
+      "2026-07": {
+        "revenue": 0.0,
+        "directCost": 0.0,
+        "directContribution": 0.0,
+        "managementFee": 0.0,
+        "afterFeeContribution": 0.0
+      },
+      "2026-08": {
+        "revenue": 0.0,
+        "directCost": 56635.25,
+        "directContribution": -56635.25,
+        "managementFee": 0.0,
+        "afterFeeContribution": -56635.25
+      },
+      "2026-09": {
+        "revenue": 0.0,
+        "directCost": 0.0,
+        "directContribution": 0.0,
+        "managementFee": 0.0,
+        "afterFeeContribution": 0.0
+      },
+      "2026-10": {
+        "revenue": 0.0,
+        "directCost": 1000.0,
+        "directContribution": -1000.0,
+        "managementFee": 0.0,
+        "afterFeeContribution": -1000.0
+      }
+    },
+    "OPEN": {
+      "2025-10": {
+        "sjLabor": 14944.55,
+        "sjRent": 0.0,
+        "sjTotal": 14944.55,
+        "yjRent": 0.0,
+        "total": 14944.55,
+        "revenue": 0.0,
+        "directCost": 14944.55,
+        "directContribution": -14944.55,
+        "managementFee": 0.0,
+        "afterFeeContribution": -14944.55
+      },
+      "2025-11": {
+        "sjLabor": 10879.5,
+        "sjRent": 55269.54,
+        "sjTotal": 66149.04,
+        "yjRent": 0.0,
+        "total": 66149.04,
+        "revenue": 0.0,
+        "directCost": 66149.04,
+        "directContribution": -66149.04,
+        "managementFee": 0.0,
+        "afterFeeContribution": -66149.04
+      },
+      "2025-12": {
+        "sjLabor": 16533.99,
+        "sjRent": 10557.5,
+        "sjTotal": 27091.49,
+        "yjRent": 0.0,
+        "total": 27091.49,
+        "revenue": 0.0,
+        "directCost": 27091.49,
+        "directContribution": -27091.49,
+        "managementFee": 0.0,
+        "afterFeeContribution": -27091.49
+      },
+      "2026-08": {
+        "yjRent": 56635.25,
+        "sjLabor": 0.0,
+        "sjRent": 0.0,
+        "sjTotal": 0.0,
+        "total": 56635.25,
+        "revenue": 0.0,
+        "directCost": 56635.25,
+        "directContribution": -56635.25,
+        "managementFee": 0.0,
+        "afterFeeContribution": -56635.25
+      },
+      "2026-10": {
+        "yjRent": 1000.0,
+        "sjLabor": 0.0,
+        "sjRent": 0.0,
+        "sjTotal": 0.0,
+        "total": 1000.0,
+        "revenue": 0.0,
+        "directCost": 1000.0,
+        "directContribution": -1000.0,
+        "managementFee": 0.0,
+        "afterFeeContribution": -1000.0
+      },
+      "2025-07": {
+        "sjLabor": 0.0,
+        "sjRent": 0.0,
+        "sjTotal": 0.0,
+        "yjRent": 0.0,
+        "total": 0.0,
+        "revenue": 0.0,
+        "directCost": 0.0,
+        "directContribution": 0.0,
+        "managementFee": 0.0,
+        "afterFeeContribution": 0.0
+      },
+      "2025-08": {
+        "sjLabor": 0.0,
+        "sjRent": 0.0,
+        "sjTotal": 0.0,
+        "yjRent": 0.0,
+        "total": 0.0,
+        "revenue": 0.0,
+        "directCost": 0.0,
+        "directContribution": 0.0,
+        "managementFee": 0.0,
+        "afterFeeContribution": 0.0
+      },
+      "2025-09": {
+        "sjLabor": 0.0,
+        "sjRent": 0.0,
+        "sjTotal": 0.0,
+        "yjRent": 0.0,
+        "total": 0.0,
+        "revenue": 0.0,
+        "directCost": 0.0,
+        "directContribution": 0.0,
+        "managementFee": 0.0,
+        "afterFeeContribution": 0.0
+      },
+      "2026-01": {
+        "sjLabor": 0.0,
+        "sjRent": 0.0,
+        "sjTotal": 0.0,
+        "yjRent": 0.0,
+        "total": 0.0,
+        "revenue": 0.0,
+        "directCost": 0.0,
+        "directContribution": 0.0,
+        "managementFee": 0.0,
+        "afterFeeContribution": 0.0
+      },
+      "2026-02": {
+        "sjLabor": 0.0,
+        "sjRent": 0.0,
+        "sjTotal": 0.0,
+        "yjRent": 0.0,
+        "total": 0.0,
+        "revenue": 0.0,
+        "directCost": 0.0,
+        "directContribution": 0.0,
+        "managementFee": 0.0,
+        "afterFeeContribution": 0.0
+      },
+      "2026-03": {
+        "sjLabor": 0.0,
+        "sjRent": 0.0,
+        "sjTotal": 0.0,
+        "yjRent": 0.0,
+        "total": 0.0,
+        "revenue": 0.0,
+        "directCost": 0.0,
+        "directContribution": 0.0,
+        "managementFee": 0.0,
+        "afterFeeContribution": 0.0
+      },
+      "2026-04": {
+        "sjLabor": 0.0,
+        "sjRent": 0.0,
+        "sjTotal": 0.0,
+        "yjRent": 0.0,
+        "total": 0.0,
+        "revenue": 0.0,
+        "directCost": 0.0,
+        "directContribution": 0.0,
+        "managementFee": 0.0,
+        "afterFeeContribution": 0.0
+      },
+      "2026-05": {
+        "sjLabor": 0.0,
+        "sjRent": 0.0,
+        "sjTotal": 0.0,
+        "yjRent": 0.0,
+        "total": 0.0,
+        "revenue": 0.0,
+        "directCost": 0.0,
+        "directContribution": 0.0,
+        "managementFee": 0.0,
+        "afterFeeContribution": 0.0
+      },
+      "2026-06": {
+        "sjLabor": 0.0,
+        "sjRent": 0.0,
+        "sjTotal": 0.0,
+        "yjRent": 0.0,
+        "total": 0.0,
+        "revenue": 0.0,
+        "directCost": 0.0,
+        "directContribution": 0.0,
+        "managementFee": 0.0,
+        "afterFeeContribution": 0.0
+      },
+      "2026-07": {
+        "sjLabor": 0.0,
+        "sjRent": 0.0,
+        "sjTotal": 0.0,
+        "yjRent": 0.0,
+        "total": 0.0,
+        "revenue": 0.0,
+        "directCost": 0.0,
+        "directContribution": 0.0,
+        "managementFee": 0.0,
+        "afterFeeContribution": 0.0
+      },
+      "2026-09": {
+        "sjLabor": 0.0,
+        "sjRent": 0.0,
+        "sjTotal": 0.0,
+        "yjRent": 0.0,
+        "total": 0.0,
+        "revenue": 0.0,
+        "directCost": 0.0,
+        "directContribution": 0.0,
+        "managementFee": 0.0,
+        "afterFeeContribution": 0.0
+      }
+    },
+    "ALL": {
+      "2025-07": {
+        "revenue": 62359.43,
+        "directCost": 108908.11,
+        "directContribution": -46548.68,
+        "managementFee": 9915.14,
+        "afterFeeContribution": -56463.82
+      },
+      "2025-08": {
+        "revenue": 127460.04,
+        "directCost": 162715.22,
+        "directContribution": -35255.18,
+        "managementFee": 20266.15,
+        "afterFeeContribution": -55521.33
+      },
+      "2025-09": {
+        "revenue": 122897.6,
+        "directCost": 116504.38,
+        "directContribution": 6393.22,
+        "managementFee": 19540.72,
+        "afterFeeContribution": -13147.5
+      },
+      "2025-10": {
+        "revenue": 134658.04,
+        "directCost": 129509.33,
+        "directContribution": 5148.71,
+        "managementFee": 21410.63,
+        "afterFeeContribution": -16261.92
+      },
+      "2025-11": {
+        "revenue": 149825.0,
+        "directCost": 133284.64,
+        "directContribution": 16540.36,
+        "managementFee": 23822.18,
+        "afterFeeContribution": -7281.82
+      },
+      "2025-12": {
+        "revenue": 205867.32,
+        "directCost": 173366.76,
+        "directContribution": 32500.56,
+        "managementFee": 32732.91,
+        "afterFeeContribution": -232.35
+      },
+      "2026-01": {
+        "revenue": 267360.4,
+        "directCost": 275621.85,
+        "directContribution": -8261.45,
+        "managementFee": 42510.3,
+        "afterFeeContribution": -50771.75
+      },
+      "2026-02": {
+        "revenue": 292938.41,
+        "directCost": 282089.54,
+        "directContribution": 10848.87,
+        "managementFee": 46577.21,
+        "afterFeeContribution": -35728.34
+      },
+      "2026-03": {
+        "revenue": 316291.88,
+        "directCost": 334636.22,
+        "directContribution": -18344.34,
+        "managementFee": 50290.41,
+        "afterFeeContribution": -68634.75
+      },
+      "2026-04": {
+        "revenue": 341017.11,
+        "directCost": 311063.28,
+        "directContribution": 29953.83,
+        "managementFee": 54221.73,
+        "afterFeeContribution": -24267.9
+      },
+      "2026-05": {
+        "revenue": 385384.55,
+        "directCost": 456875.29,
+        "directContribution": -71490.74,
+        "managementFee": 61276.15,
+        "afterFeeContribution": -132766.89
+      },
+      "2026-06": {
+        "revenue": 381230.31,
+        "directCost": 305283.77,
+        "directContribution": 75946.54,
+        "managementFee": 60615.61,
+        "afterFeeContribution": 15330.93
+      },
+      "2026-07": {
+        "revenue": 373067.73,
+        "directCost": 372142.73,
+        "directContribution": 925.0,
+        "managementFee": 59317.77,
+        "afterFeeContribution": -58392.77
+      },
+      "2026-08": {
+        "revenue": 419668.95,
+        "directCost": 375623.6,
+        "directContribution": 44045.35,
+        "managementFee": 66727.36,
+        "afterFeeContribution": -22682.01
+      },
+      "2026-09": {
+        "revenue": 388578.97,
+        "directCost": 320415.21,
+        "directContribution": 68163.76,
+        "managementFee": 61784.05,
+        "afterFeeContribution": 6379.71
+      },
+      "2026-10": {
+        "revenue": 292280.34,
+        "directCost": 270389.24,
+        "directContribution": 21891.1,
+        "managementFee": 46472.57,
+        "afterFeeContribution": -24581.47
+      }
+    }
+  },
+  "opening": {
+    "sjLabor": 42358.04,
+    "sjRent": 65827.04,
+    "sjTotal": 108185.08,
+    "yjRent": 57635.25,
+    "yjTotal": 57635.25,
+    "total": 165820.33
+  },
+  "summary": {
+    "revenue": {
+      "FU": 2619024.2,
+      "SJ": 1641861.88,
+      "stores": 4260886.08,
+      "sjOpening": 0.0,
+      "yj": 0.0,
+      "hq": 0.0,
+      "unallocated": 11919.28,
+      "group": 4272805.36
+    },
+    "directCost": {
+      "FU": 2660998.24,
+      "SJ": 1467430.93,
+      "stores": 4128429.17,
+      "sjOpening": 108185.08,
+      "yj": 57635.25,
+      "hq": 0.0,
+      "unallocated": 0.0,
+      "group": 4294249.5
+    },
+    "hqCost": {
+      "FU": 0.0,
+      "SJ": 0.0,
+      "stores": 0.0,
+      "sjOpening": 0.0,
+      "yj": 0.0,
+      "hq": 904206.14,
+      "unallocated": 0.0,
+      "group": 904206.14
+    },
+    "managementFee": {
+      "FU": -416424.84,
+      "SJ": -261056.05,
+      "stores": -677480.89,
+      "sjOpening": 0.0,
+      "yj": 0.0,
+      "hq": 677480.89,
+      "unallocated": 0.0,
+      "group": 0.0
+    },
+    "contributionBefore": {
+      "FU": -41974.04,
+      "SJ": 174430.95,
+      "stores": 132456.91,
+      "sjOpening": -108185.08,
+      "yj": -57635.25,
+      "hq": -904206.14,
+      "unallocated": 11919.28,
+      "group": -925650.28
+    },
+    "contributionAfter": {
+      "FU": -458398.88,
+      "SJ": -86625.1,
+      "stores": -545023.98,
+      "sjOpening": -108185.08,
+      "yj": -57635.25,
+      "hq": -226725.25,
+      "unallocated": 11919.28,
+      "group": -925650.28
+    },
+    "opening": {
+      "sjLabor": 42358.04,
+      "sjRent": 65827.04,
+      "sjTotal": 108185.08,
+      "yjRent": 57635.25,
+      "yjTotal": 57635.25,
+      "total": 165820.33
+    },
+    "costTotal": 5198455.64,
+    "costTotalB": 5071300.62,
+    "costStructure": [
+      {
+        "name": "疗愈师人工",
+        "value": 1657552.71,
+        "kind": "门店"
+      },
+      {
+        "name": "房租物业（经营期）",
+        "value": 870239.15,
+        "kind": "门店"
+      },
+      {
+        "name": "世纪汇开办费",
+        "value": 108185.08,
+        "kind": "开办",
+        "note": "人工 42,358.04 + 租金物业 65,827.04；不进经营损益"
+      },
+      {
+        "name": "云阶开办费",
+        "value": 57635.25,
+        "kind": "开办",
+        "note": "传希房租 57,635.25；新店未开业，无收入"
+      },
+      {
+        "name": "美团推广",
+        "value": 886208.42,
+        "kind": "门店"
+      },
+      {
+        "name": "总部费用",
+        "value": 904206.14,
+        "kind": "总部"
+      },
+      {
+        "name": "耗材",
+        "value": 228834.63,
+        "kind": "门店"
+      },
+      {
+        "name": "美团技术服务费",
+        "value": 167374.06,
+        "kind": "门店"
+      },
+      {
+        "name": "员工餐费",
+        "value": 145135.98,
+        "kind": "门店"
+      },
+      {
+        "name": "宿舍费",
+        "value": 120000.0,
+        "kind": "门店"
+      },
+      {
+        "name": "洗涤费",
+        "value": 36000.0,
+        "kind": "门店"
+      },
+      {
+        "name": "团建福利",
+        "value": 17084.22,
+        "kind": "门店"
+      }
+    ],
+    "costStructureB": [
+      {
+        "name": "疗愈师人工",
+        "value": 1657552.71,
+        "kind": "门店"
+      },
+      {
+        "name": "房租物业（经营期）",
+        "value": 870239.15,
+        "kind": "门店"
+      },
+      {
+        "name": "世纪汇开办费",
+        "value": 108185.08,
+        "kind": "开办",
+        "note": "人工 42,358.04 + 租金物业 65,827.04；不进经营损益"
+      },
+      {
+        "name": "云阶开办费",
+        "value": 57635.25,
+        "kind": "开办",
+        "note": "传希房租 57,635.25；新店未开业，无收入"
+      },
+      {
+        "name": "美团推广",
+        "value": 886208.42,
+        "kind": "门店"
+      },
+      {
+        "name": "总部费用",
+        "value": 777051.12,
+        "kind": "总部",
+        "note": "已剔除装修/软件摊销 127,155.02"
+      },
+      {
+        "name": "耗材",
+        "value": 228834.63,
+        "kind": "门店"
+      },
+      {
+        "name": "美团技术服务费",
+        "value": 167374.06,
+        "kind": "门店"
+      },
+      {
+        "name": "员工餐费",
+        "value": 145135.98,
+        "kind": "门店"
+      },
+      {
+        "name": "宿舍费",
+        "value": 120000.0,
+        "kind": "门店"
+      },
+      {
+        "name": "洗涤费",
+        "value": 36000.0,
+        "kind": "门店"
+      },
+      {
+        "name": "团建福利",
+        "value": 17084.22,
+        "kind": "门店"
+      }
+    ],
+    "hqBreakdown": [
+      {
+        "name": "管理岗人工",
+        "value": 240000.0,
+        "note": "Fiona 8,000 工资 + 7,000 泰柏服务费；社保个税在内"
+      },
+      {
+        "name": "其他公共支出",
+        "value": 452448.86,
+        "note": "服务/IT/物流/小额归集/招聘/营销/smsh/曾师兄/游沐/办公/保险等"
+      },
+      {
+        "name": "折旧摊销",
+        "value": 209675.28,
+        "note": "资本性支出 1,178,046.46 按 36 个月直线；装修 86,657.80 + 软件 40,497.22 + 设备/其他 82,520.26"
+      },
+      {
+        "name": "仓储房租",
+        "value": 2082.0,
+        "note": "道冲仓储，总部自用，不摊门店"
+      }
+    ],
+    "hqBreakdownB": [
+      {
+        "name": "管理岗人工",
+        "value": 240000.0,
+        "note": "Fiona 8,000 工资 + 7,000 泰柏服务费；社保个税在内"
+      },
+      {
+        "name": "其他公共支出",
+        "value": 452448.86,
+        "note": "服务/IT/物流/小额归集/招聘/营销/smsh/曾师兄/游沐/办公/保险等"
+      },
+      {
+        "name": "折旧摊销（仅设备/其他）",
+        "value": 82520.26,
+        "note": "已剔除装修摊销 86,657.80 与软件摊销 40,497.22；保留设备/软装等其他折旧 82,520.26"
+      },
+      {
+        "name": "仓储房租",
+        "value": 2082.0,
+        "note": "道冲仓储，总部自用，不摊门店"
+      }
+    ],
+    "groupBridge": [
+      {
+        "name": "两店经营期直接贡献",
+        "delta": 132456.91,
+        "kind": "start",
+        "note": "富愈 -41,974.04 + 世纪福愈 174,430.95；不含开办费、总部、未分摊"
+      },
+      {
+        "name": "世纪汇开办费",
+        "delta": -108185.08,
+        "kind": "neg",
+        "note": "2025-07～12 人工 42,358.04 + 租金物业 65,827.04；不进经营损益"
+      },
+      {
+        "name": "云阶开办费",
+        "delta": -57635.25,
+        "kind": "neg",
+        "note": "传希房租 57,635.25；新店未开业，无收入"
+      },
+      {
+        "name": "总部费用",
+        "delta": -904206.14,
+        "kind": "neg",
+        "note": "管理岗 240,000 + 其他公共 452,448.86 + 折旧 209,675.28 + 仓储 2,082"
+      },
+      {
+        "name": "未分摊美团收入",
+        "delta": 11919.28,
+        "kind": "pos",
+        "note": "账户级 11,919.28，不硬分到门店"
+      },
+      {
+        "name": "集团经营贡献",
+        "delta": -925650.28,
+        "kind": "total",
+        "note": "4,272,805.36 − 5,198,455.64"
+      }
+    ],
+    "groupBridgeB": [
+      {
+        "name": "两店经营期直接贡献",
+        "delta": 132456.91,
+        "kind": "start",
+        "note": "富愈 -41,974.04 + 世纪福愈 174,430.95；不含开办费、总部、未分摊"
+      },
+      {
+        "name": "世纪汇开办费",
+        "delta": -108185.08,
+        "kind": "neg",
+        "note": "2025-07～12 人工 42,358.04 + 租金物业 65,827.04；不进经营损益"
+      },
+      {
+        "name": "云阶开办费",
+        "delta": -57635.25,
+        "kind": "neg",
+        "note": "传希房租 57,635.25；新店未开业，无收入"
+      },
+      {
+        "name": "总部费用",
+        "delta": -777051.12,
+        "kind": "neg",
+        "note": "管理岗 240,000 + 其他公共 452,448.86 + 设备/其他折旧 82,520.26 + 仓储 2,082；已剔除装修/软件摊销 127,155.02"
+      },
+      {
+        "name": "未分摊美团收入",
+        "delta": 11919.28,
+        "kind": "pos",
+        "note": "账户级 11,919.28，不硬分到门店"
+      },
+      {
+        "name": "集团经营贡献",
+        "delta": -798495.26,
+        "kind": "total",
+        "note": "4,272,805.36 − 5,071,300.62（已剔除装修/软件摊销 127,155.02）"
+      }
+    ],
+    "managementBridge": [
+      {
+        "name": "富愈管理费",
+        "value": 416424.84,
+        "side": "门店成本"
+      },
+      {
+        "name": "世纪福愈管理费",
+        "value": 261056.05,
+        "side": "门店成本"
+      },
+      {
+        "name": "门店合计",
+        "value": 677480.89,
+        "side": "门店成本"
+      },
+      {
+        "name": "总部管理费收入",
+        "value": 677480.89,
+        "side": "总部收入"
+      },
+      {
+        "name": "集团抵销",
+        "value": 0.0,
+        "side": "合并"
+      }
+    ],
+    "pendingCost": 5991.93,
+    "pendingIncluded": false,
+    "depreciation": {
+      "total": 209675.28,
+      "renovation": 86657.8,
+      "software": 40497.22,
+      "equipmentOther": 82520.26,
+      "excludedB": 127155.02
+    }
+  },
+  "views": {
+    "A": {
+      "key": "A",
+      "label": "含折旧摊销",
+      "short": "全成本",
+      "note": "含装修、软件、设备等长期投入的 36 个月折旧摊销；回答整体赚亏。",
+      "costTotal": 5198455.64,
+      "hqCost": 904206.14,
+      "hqNet": -226725.25,
+      "groupContribution": -925650.28,
+      "depreciation": {
+        "total": 209675.28,
+        "renovation": 86657.8,
+        "software": 40497.22,
+        "equipmentOther": 82520.26,
+        "excluded": 0
+      },
+      "pendingCost": 0.0,
+      "pendingIncluded": false,
+      "pendingImpact": -931642.21,
+      "costStructure": [
+        {
+          "name": "疗愈师人工",
+          "value": 1657552.71,
+          "kind": "门店"
         },
-        "refundChannels": {
-          "wx": 1891,
-          "qr": 0,
-          "cash": 0
+        {
+          "name": "房租物业（经营期）",
+          "value": 870239.15,
+          "kind": "门店"
         },
-        "meituan": {
-          "gross": 61494.69,
-          "commission": 3026.22,
-          "marketing": -10819.9,
-          "rebate": 0,
-          "promo": 0,
-          "settle": 47648.57,
-          "revenue": 50674.79
+        {
+          "name": "世纪汇开办费",
+          "value": 108185.08,
+          "kind": "开办",
+          "note": "人工 42,358.04 + 租金物业 65,827.04；不进经营损益"
         },
-        "platform": {
-          "commission": 3026.22,
-          "promo": 30805.36,
-          "total": 33831.58
+        {
+          "name": "云阶开办费",
+          "value": 57635.25,
+          "kind": "开办",
+          "note": "传希房租 57,635.25；新店未开业，无收入"
         },
-        "directCosts": {
-          "labor": 74298.46,
-          "rent": 34667.45,
-          "meal": 0,
-          "laundry": 0,
-          "consumables": 0,
-          "other": 0,
-          "total": 108965.91
+        {
+          "name": "美团推广",
+          "value": 886208.42,
+          "kind": "门店"
         },
-        "allocCosts": {
-          "labor": 0,
-          "rent": 0,
-          "meal": 661.73,
-          "laundry": 0,
-          "consumables": 45.3,
-          "promo": 30805.36,
-          "total": 31512.39
+        {
+          "name": "总部费用",
+          "value": 904206.14,
+          "kind": "总部"
         },
-        "costs": {
-          "labor": 74298.46,
-          "rent": 34667.45,
-          "meal": 661.73,
-          "laundry": 0,
-          "consumables": 45.3,
-          "other": 0,
-          "total": 109672.94
+        {
+          "name": "耗材",
+          "value": 228834.63,
+          "kind": "门店"
         },
-        "contribution": 5318.66,
-        "directContribution": 36831.05,
-        "margin": 0.03573811552743329,
-        "directMargin": 0.24748194468092943,
-        "memo": {
-          "revenueShare": 0.5091795773879283,
-          "allocTotal": 31512.39,
-          "directTotal": 108965.91,
-          "centralPool": 61888.57,
-          "commissionRate": 0.04921107822480282
+        {
+          "name": "美团技术服务费",
+          "value": 167374.06,
+          "kind": "门店"
+        },
+        {
+          "name": "员工餐费",
+          "value": 145135.98,
+          "kind": "门店"
+        },
+        {
+          "name": "宿舍费",
+          "value": 120000.0,
+          "kind": "门店"
+        },
+        {
+          "name": "洗涤费",
+          "value": 36000.0,
+          "kind": "门店"
+        },
+        {
+          "name": "团建福利",
+          "value": 17084.22,
+          "kind": "门店"
         }
-      }
+      ],
+      "hqBreakdown": [
+        {
+          "name": "管理岗人工",
+          "value": 240000.0,
+          "note": "Fiona 8,000 工资 + 7,000 泰柏服务费；社保个税在内"
+        },
+        {
+          "name": "其他公共支出",
+          "value": 452448.86,
+          "note": "服务/IT/物流/小额归集/招聘/营销/smsh/曾师兄/游沐/办公/保险等"
+        },
+        {
+          "name": "折旧摊销",
+          "value": 209675.28,
+          "note": "资本性支出 1,178,046.46 按 36 个月直线；装修 86,657.80 + 软件 40,497.22 + 设备/其他 82,520.26"
+        },
+        {
+          "name": "仓储房租",
+          "value": 2082.0,
+          "note": "道冲仓储，总部自用，不摊门店"
+        }
+      ],
+      "groupBridge": [
+        {
+          "name": "两店经营期直接贡献",
+          "delta": 132456.91,
+          "kind": "start",
+          "note": "富愈 -41,974.04 + 世纪福愈 174,430.95；不含开办费、总部、未分摊"
+        },
+        {
+          "name": "世纪汇开办费",
+          "delta": -108185.08,
+          "kind": "neg",
+          "note": "2025-07～12 人工 42,358.04 + 租金物业 65,827.04；不进经营损益"
+        },
+        {
+          "name": "云阶开办费",
+          "delta": -57635.25,
+          "kind": "neg",
+          "note": "传希房租 57,635.25；新店未开业，无收入"
+        },
+        {
+          "name": "总部费用",
+          "delta": -904206.14,
+          "kind": "neg",
+          "note": "管理岗 240,000 + 其他公共 452,448.86 + 折旧 209,675.28 + 仓储 2,082"
+        },
+        {
+          "name": "未分摊美团收入",
+          "delta": 11919.28,
+          "kind": "pos",
+          "note": "账户级 11,919.28，不硬分到门店"
+        },
+        {
+          "name": "集团经营贡献",
+          "delta": -925650.28,
+          "kind": "total",
+          "note": "4,272,805.36 − 5,198,455.64"
+        }
+      ]
+    },
+    "B": {
+      "key": "B",
+      "label": "剔除装修/软件摊销",
+      "short": "日常经营",
+      "note": "剔除装修摊销与软件摊销，保留设备等其他折旧；看日常经营能否覆盖日常成本。",
+      "costTotal": 5071300.62,
+      "hqCost": 777051.12,
+      "hqNet": -99570.23,
+      "groupContribution": -798495.26,
+      "depreciation": {
+        "total": 82520.26,
+        "renovation": 0,
+        "software": 0,
+        "equipmentOther": 82520.26,
+        "excluded": 127155.02
+      },
+      "pendingCost": 0.0,
+      "pendingIncluded": false,
+      "pendingImpact": -804487.19,
+      "costStructure": [
+        {
+          "name": "疗愈师人工",
+          "value": 1657552.71,
+          "kind": "门店"
+        },
+        {
+          "name": "房租物业（经营期）",
+          "value": 870239.15,
+          "kind": "门店"
+        },
+        {
+          "name": "世纪汇开办费",
+          "value": 108185.08,
+          "kind": "开办",
+          "note": "人工 42,358.04 + 租金物业 65,827.04；不进经营损益"
+        },
+        {
+          "name": "云阶开办费",
+          "value": 57635.25,
+          "kind": "开办",
+          "note": "传希房租 57,635.25；新店未开业，无收入"
+        },
+        {
+          "name": "美团推广",
+          "value": 886208.42,
+          "kind": "门店"
+        },
+        {
+          "name": "总部费用",
+          "value": 777051.12,
+          "kind": "总部",
+          "note": "已剔除装修/软件摊销 127,155.02"
+        },
+        {
+          "name": "耗材",
+          "value": 228834.63,
+          "kind": "门店"
+        },
+        {
+          "name": "美团技术服务费",
+          "value": 167374.06,
+          "kind": "门店"
+        },
+        {
+          "name": "员工餐费",
+          "value": 145135.98,
+          "kind": "门店"
+        },
+        {
+          "name": "宿舍费",
+          "value": 120000.0,
+          "kind": "门店"
+        },
+        {
+          "name": "洗涤费",
+          "value": 36000.0,
+          "kind": "门店"
+        },
+        {
+          "name": "团建福利",
+          "value": 17084.22,
+          "kind": "门店"
+        }
+      ],
+      "hqBreakdown": [
+        {
+          "name": "管理岗人工",
+          "value": 240000.0,
+          "note": "Fiona 8,000 工资 + 7,000 泰柏服务费；社保个税在内"
+        },
+        {
+          "name": "其他公共支出",
+          "value": 452448.86,
+          "note": "服务/IT/物流/小额归集/招聘/营销/smsh/曾师兄/游沐/办公/保险等"
+        },
+        {
+          "name": "折旧摊销（仅设备/其他）",
+          "value": 82520.26,
+          "note": "已剔除装修摊销 86,657.80 与软件摊销 40,497.22；保留设备/软装等其他折旧 82,520.26"
+        },
+        {
+          "name": "仓储房租",
+          "value": 2082.0,
+          "note": "道冲仓储，总部自用，不摊门店"
+        }
+      ],
+      "groupBridge": [
+        {
+          "name": "两店经营期直接贡献",
+          "delta": 132456.91,
+          "kind": "start",
+          "note": "富愈 -41,974.04 + 世纪福愈 174,430.95；不含开办费、总部、未分摊"
+        },
+        {
+          "name": "世纪汇开办费",
+          "delta": -108185.08,
+          "kind": "neg",
+          "note": "2025-07～12 人工 42,358.04 + 租金物业 65,827.04；不进经营损益"
+        },
+        {
+          "name": "云阶开办费",
+          "delta": -57635.25,
+          "kind": "neg",
+          "note": "传希房租 57,635.25；新店未开业，无收入"
+        },
+        {
+          "name": "总部费用",
+          "delta": -777051.12,
+          "kind": "neg",
+          "note": "管理岗 240,000 + 其他公共 452,448.86 + 设备/其他折旧 82,520.26 + 仓储 2,082；已剔除装修/软件摊销 127,155.02"
+        },
+        {
+          "name": "未分摊美团收入",
+          "delta": 11919.28,
+          "kind": "pos",
+          "note": "账户级 11,919.28，不硬分到门店"
+        },
+        {
+          "name": "集团经营贡献",
+          "delta": -798495.26,
+          "kind": "total",
+          "note": "4,272,805.36 − 5,071,300.62（已剔除装修/软件摊销 127,155.02）"
+        }
+      ]
     }
   },
-  "centralMonth": {
-    "2025Q3": {
-      "laborUnalloc": 181773.41,
-      "meal": 15125.35,
-      "laundry": 0,
-      "consumables": 32305.31,
-      "promo": 33000,
-      "total": 262204.07
+  "help": {
+    "overview": {
+      "title": "两种视角与总口径",
+      "body": [
+        "本驾驶舱是管理口径，不是金蝶法定账；收入为轻疗系统确认收入（含美团），含税。",
+        "视角 A（含折旧摊销）：把装修、软件、设备等长期投入按 36 个月直线摊销后全部计入；集团经营贡献 -925,650.28。",
+        "视角 B（剔除装修和软件摊销）：只剔除装修摊销 86,657.80 和软件摊销 40,497.22，保留设备/软装等其他折旧 82,520.26；集团经营贡献 -798,495.26。",
+        "待确认成本 5,991.93 未计入主口径；若计入，A 为 -931,642.21、B 为 -804,487.19。",
+        "世纪汇 2026-01 开业：2025-07～12 直接人工 42,358.04、租金物业 65,827.04 单列开办费 108,185.08；开业前宿舍/餐费/团建归富愈。云阶房租 57,635.25 单列。"
+      ]
     },
-    "2025-10": {
-      "laborUnalloc": 0,
-      "meal": 0,
-      "laundry": 0,
-      "consumables": 12865.26,
-      "promo": 22000,
-      "total": 34865.26
+    "revenue": {
+      "title": "集团确认收入",
+      "body": [
+        "来源：轻疗系统确认收入（含美团渠道），不是银行流水；含税金额。",
+        "集团确认收入 = 富愈 2,619,024.20 + 世纪福愈 1,641,861.88 + 未分摊美团账户级收入 11,919.28 = 4,272,805.36。",
+        "世纪汇 2025 年开办期无收入；云阶暂无收入，未来收入直接进云阶列，不并回总部。",
+        "未打标门店的美团收入 11,919.28 保留在“未分摊”，不硬分到门店，也不收管理费。",
+        "预售/卡券按轻疗系统实际核销确认；不按收款时点确认。"
+      ]
     },
-    "2025-11": {
-      "laborUnalloc": 0,
-      "meal": 210.1,
-      "laundry": 0,
-      "consumables": 2756,
-      "promo": 22000,
-      "total": 24966.1
+    "storeDirect": {
+      "title": "两店经营期直接贡献（不含管理费）",
+      "body": [
+        "口径：两店确认收入 − 两店经营期直接成本；不含总部费用、折旧摊销、世纪汇开办费、云阶房租和未分摊收入。",
+        "直接成本包括：疗愈师人工、房租物业、宿舍、员工餐费、洗涤、耗材、美团推广、美团技术服务费、团建福利。",
+        "结果：富愈 -41,974.04 + 世纪福愈 174,430.95 = +132,456.91，贡献率 3.11%。",
+        "世纪汇 2025 年开办期人工/租金不在本口径；已单列开办费 108,185.08。"
+      ]
     },
-    "2025-12": {
-      "laborUnalloc": 0,
-      "meal": 1841,
-      "laundry": 0,
-      "consumables": 13513.85,
-      "promo": 44000,
-      "total": 59354.85
+    "storeAfter": {
+      "title": "两店管理费后贡献",
+      "body": [
+        "在经营期直接贡献基础上，再扣 S-16 内部管理费：门店含税收入 ×15% 净额，再加 6% 增值税。",
+        "富愈 -416,424.84、世纪福愈 -261,056.05，合计 -677,480.89；门店计成本、总部计收入、集团抵销。",
+        "管理费后两店合计 -545,023.98：富愈 -458,398.88、世纪福愈 -86,625.10；这是总部向门店收费后的门店结果，不是集团新增亏损。",
+        "管理费目前缺合同、定价依据、服务证据、发票四件套，先按内部管理口径列示。"
+      ]
     },
-    "2026-01": {
-      "laborUnalloc": 0,
-      "meal": 9722.21,
-      "laundry": 0,
-      "consumables": 34582.68,
-      "promo": 46635.07,
-      "total": 90939.96
+    "openingCost": {
+      "title": "开办费：世纪汇 + 云阶",
+      "body": [
+        "世纪汇开办费 108,185.08：2025-10～12 筹备人员 42,358.04 + 2025-11 租金 55,269.54 + 2025-12 服务费 10,557.50。",
+        "世纪汇 2026-01 开业；2025 年直接发生的人工/租金物业不进 2026 年经营损益，单列开办费；集团合计仍包含。",
+        "云阶开办费 57,635.25：传希房租 2026-08 起租；新店未开业、无收入，单列。未投用设备 11,605 是资产，不在本表。",
+        "开办费不是“消失的成本”；它只是从门店经营损益里拿出来单列，便于看开业前投入和经营期回报。"
+      ]
     },
-    "2026-02": {
-      "laborUnalloc": 0,
-      "meal": 534,
-      "laundry": 0,
-      "consumables": 16939.56,
-      "promo": 44000,
-      "total": 61473.56
+    "hqNet": {
+      "title": "总部净贡献",
+      "body": [
+        "口径：管理费收入 − 总部费用；待确认成本 5,991.93 未计入。",
+        "视角 A：677,480.89 − 904,206.14 = -226,725.25。",
+        "视角 B：677,480.89 − 777,051.12 = -99,570.23。",
+        "总部费用包括管理岗人工 240,000、其他公共支出 452,448.86、折旧摊销 209,675.28（A）/ 82,520.26（B）、仓储房租 2,082；当前不摊门店。"
+      ]
     },
-    "2026-03": {
-      "laborUnalloc": 0,
-      "meal": 1106.5,
-      "laundry": 0,
-      "consumables": 15542.62,
-      "promo": 95382.14,
-      "total": 112031.26
+    "groupContribution": {
+      "title": "集团经营贡献",
+      "body": [
+        "口径：集团确认收入 − 全部成本费用；管理费在集团层已抵销，不重复计算。",
+        "视角 A：4,272,805.36 − 5,198,455.64 = -925,650.28，整体亏损。",
+        "视角 B：4,272,805.36 − 5,071,300.62 = -798,495.26，剔除装修/软件摊销后仍亏损。",
+        "桥：两店经营期直接贡献 132,456.91 − 世纪汇开办 108,185.08 − 云阶开办 57,635.25 − 总部费用 904,206.14 + 未分摊美团 11,919.28 = -925,650.28。"
+      ]
     },
-    "2026-04": {
-      "laborUnalloc": 0,
-      "meal": 933.6,
-      "laundry": 0,
-      "consumables": 11485.44,
-      "promo": 76891.21,
-      "total": 89310.25
+    "trend": {
+      "title": "月度收入、门店贡献与开办费",
+      "body": [
+        "柱为两店确认收入（富愈 + 世纪汇），线为两店合计直接贡献与管理费后贡献，金色线为当月开办费（世纪汇 + 云阶，负数）。",
+        "门店线是经营期口径，不含总部费用、折旧摊销、开办费和未分摊收入；A/B 切换不改变本图。",
+        "2025-07～09 劳务系统月度明细缺失，仅按平台发票合计 181,773.41 暂按富愈归集，早期单月波动大。",
+        "房租、美团推广、餐费等付款不均，单月波动大，累计看总表。"
+      ]
     },
-    "2026-05": {
-      "laborUnalloc": 0,
-      "meal": 1032,
-      "laundry": 0,
-      "consumables": 8264.2,
-      "promo": 159500,
-      "total": 168796.2
+    "groupBridge": {
+      "title": "集团经营贡献桥",
+      "body": [
+        "从两店经营期直接贡献出发，逐项减去世纪汇开办费、云阶开办费、总部费用，再加未分摊美团收入，得到集团经营贡献。",
+        "视角 A：132,456.91 − 108,185.08 − 57,635.25 − 904,206.14 + 11,919.28 = -925,650.28。",
+        "视角 B：总部费用改为 777,051.12（剔除装修/软件摊销 127,155.02），集团 = -798,495.26。",
+        "总部费用和两家新店的先期投入是集团亏损主因；两店经营期直接贡献已转正。"
+      ]
     },
-    "2026-06": {
-      "laborUnalloc": 0,
-      "meal": 1067,
-      "laundry": 0,
-      "consumables": 10257.26,
-      "promo": 51300,
-      "total": 62624.26
+    "storeBridge": {
+      "title": "单店经营期贡献桥",
+      "body": [
+        "分别看富愈、世纪汇经营期：收入 → 减直接成本 → 减 S-16 管理费 → 管理费后贡献。",
+        "富愈：收入 2,619,024.20 − 直接成本 2,660,998.24 = -41,974.04；再减管理费 416,424.84 = -458,398.88。",
+        "世纪福愈：收入 1,641,861.88 − 直接成本 1,467,430.93 = +174,430.95；再减管理费 261,056.05 = -86,625.10。",
+        "世纪汇 2025 年开办费 108,185.08 不在本桥，已单列；管理费是内部交易，集团层抵销。"
+      ]
     },
-    "2026-07": {
-      "laborUnalloc": 0,
-      "meal": 1203.1,
-      "laundry": 0,
-      "consumables": 17553.6,
-      "promo": 99000,
-      "total": 117756.7
+    "cost": {
+      "title": "成本费用构成",
+      "body": [
+        "按管理口径归集，含税；合计等于集团全部成本费用。",
+        "视角 A 合计 5,198,455.64：疗愈师人工、房租物业（经营期）、世纪汇开办费、云阶开办费、美团推广、总部费用（含折旧 209,675.28）、耗材、美团技术服务费、餐费、宿舍、洗涤、团建。",
+        "视角 B 合计 5,071,300.62：总部费用剔除装修/软件摊销 127,155.02，保留设备/其他折旧 82,520.26。",
+        "房租物业已扣除集团仓储 2,082，避免与总部费用重复；世纪汇开办费和云阶开办费单列，不再混在经营房租里。"
+      ]
     },
-    "2026-08": {
-      "laborUnalloc": 0,
-      "meal": 390.38,
-      "laundry": 0,
-      "consumables": 21461.95,
-      "promo": 82500,
-      "total": 104352.33
+    "managementFee": {
+      "title": "内部管理费桥",
+      "body": [
+        "S-16：门店含税收入 ×15% 净额，再加 6% 增值税；门店计成本、总部计收入、集团抵销。",
+        "富愈 -416,424.84、世纪福愈 -261,056.05，合计 -677,480.89；总部管理费收入 +677,480.89；集团抵销 0。",
+        "管理费不是集团外部收入或成本，不改变集团经营贡献；它改变的是门店与总部之间的利润分布。",
+        "C-13 内部划拨 1,920,210 是资金归集/代付，不是管理费，不进入本表成本。"
+      ]
     },
-    "2026-09": {
-      "laborUnalloc": 0,
-      "meal": 1868.68,
-      "laundry": 0,
-      "consumables": 13525.31,
-      "promo": 49500,
-      "total": 64893.99
+    "heat": {
+      "title": "门店 × 月贡献热力图",
+      "body": [
+        "每格为某店某月的贡献；可切换“含管理费 / 不含管理费”。",
+        "不含管理费看门店自身经营；含管理费看总部收费后的门店结果。",
+        "A/B 视角不改变本图，因为折旧摊销全部在总部、不摊门店；世纪汇开办费、云阶房租也不在本图。",
+        "颜色按全期统一刻度，红为亏损、绿为盈利；空白数字表示绝对值小于 1 万元。"
+      ]
     },
-    "2026-10": {
-      "laborUnalloc": 0,
-      "meal": 1299.6,
-      "laundry": 0,
-      "consumables": 88.97,
-      "promo": 60500,
-      "total": 61888.57
+    "table": {
+      "title": "月度单店损益 / 开办费",
+      "body": [
+        "列：确认收入、直接成本、直接贡献、管理费、管理费后贡献、后贡献率。",
+        "可按两店合计 / 富愈 / 世纪汇 / 开办费切换；开办费页签把世纪汇开办期人工、租金和云阶房租按月列出。",
+        "管理费按当月门店收入 ×15% 净额再加 6% 增值税；零管理费月份显示“—”。",
+        "A/B 视角不改变本表；本表是门店/开办费口径。"
+      ]
+    },
+    "caveats": {
+      "title": "口径边界与待确认",
+      "body": [
+        "这些不是脚注，是会改变结论的变量；对外引用前逐条确认。",
+        "待确认成本 5,991.93 未计入主口径；若计入，A 为 -931,642.21、B 为 -804,487.19。",
+        "世纪汇 2025 年租金/服务费含可能预付 2026 年 1-2 月的部分；严格按租赁期间需合同/房东账单，当前总额不变。",
+        "云阶房租 57,635.25 列当期开办成本；若资本化/递延，当期亏损减少、开业后折旧增加。",
+        "金蝶 7 本账簿仍未结束初始化、当前期间 0 凭证；本表不是法定账。"
+      ]
     }
   },
-  "hq": {
-    "2025Q3": {
-      "base": {
-        "salary": 45000,
-        "other": 57144.31,
-        "dep": 3494.13,
-        "rentDorm": 68511.08,
-        "total": 174149.52
-      },
-      "capex": {
-        "total": 78673.41,
-        "bank": 71822.5,
-        "reimb": 6850.91
-      },
-      "pending": {
-        "total": 8041.51,
-        "bank": 1198,
-        "reimb": 6843.51
-      }
-    },
-    "2025-10": {
-      "base": {
-        "salary": 15000,
-        "other": 8027.48,
-        "dep": 2185.39,
-        "rentDorm": 32094.3,
-        "total": 57307.17
-      },
-      "capex": {
-        "total": 20091.44,
-        "bank": 19022.85,
-        "reimb": 1068.59
-      },
-      "pending": {
-        "total": 2019.33,
-        "bank": 0,
-        "reimb": 2019.33
-      }
-    },
-    "2025-11": {
-      "base": {
-        "salary": 15000,
-        "other": 9379.17,
-        "dep": 2743.49,
-        "rentDorm": 45690.41,
-        "total": 72813.07
-      },
-      "capex": {
-        "total": 71567.4,
-        "bank": 71000,
-        "reimb": 567.4
-      },
-      "pending": {
-        "total": 364.9,
-        "bank": 0,
-        "reimb": 364.9
-      }
-    },
-    "2025-12": {
-      "base": {
-        "salary": 15000,
-        "other": 43213.79,
-        "dep": 4731.47,
-        "rentDorm": 35171.96,
-        "total": 98117.22
-      },
-      "capex": {
-        "total": 307321.66,
-        "bank": 287192,
-        "reimb": 20129.66
-      },
-      "pending": {
-        "total": 1469.13,
-        "bank": 117.59,
-        "reimb": 1351.54
-      }
-    },
-    "2026-01": {
-      "base": {
-        "salary": 15000,
-        "other": 37391.15,
-        "dep": 12712.62,
-        "rentDorm": 47507,
-        "total": 112610.77
-      },
-      "capex": {
-        "total": 95349.87,
-        "bank": 69447.2,
-        "reimb": 25902.67
-      },
-      "pending": {
-        "total": 4478.21,
-        "bank": 0,
-        "reimb": 4478.21
-      }
-    },
-    "2026-02": {
-      "base": {
-        "salary": 15000,
-        "other": 14377.85,
-        "dep": 15361.24,
-        "rentDorm": 46636.95,
-        "total": 91376.04
-      },
-      "capex": {
-        "total": 108880,
-        "bank": 107000,
-        "reimb": 1880
-      },
-      "pending": {
-        "total": 1444.9,
-        "bank": 1056,
-        "reimb": 388.9
-      }
-    },
-    "2026-03": {
-      "base": {
-        "salary": 15000,
-        "other": 22270.56,
-        "dep": 18385.69,
-        "rentDorm": 44094.3,
-        "total": 99750.55
-      },
-      "capex": {
-        "total": 1117.4,
-        "bank": 950,
-        "reimb": 167.4
-      },
-      "pending": {
-        "total": 702.8,
-        "bank": 0,
-        "reimb": 702.8
-      }
-    },
-    "2026-04": {
-      "base": {
-        "salary": 15000,
-        "other": 18252.05,
-        "dep": 18416.74,
-        "rentDorm": 44094.3,
-        "total": 95763.09
-      },
-      "capex": {
-        "total": 30492.6,
-        "bank": 30000,
-        "reimb": 492.6
-      },
-      "pending": {
-        "total": 613.09,
-        "bank": 0,
-        "reimb": 613.09
-      }
-    },
-    "2026-05": {
-      "base": {
-        "salary": 15000,
-        "other": 76822.42,
-        "dep": 18430.42,
-        "rentDorm": 48291.55,
-        "total": 158544.39
-      },
-      "capex": {
-        "total": 32399.78,
-        "bank": 30000,
-        "reimb": 2399.78
-      },
-      "pending": {
-        "total": 607,
-        "bank": 0,
-        "reimb": 607
-      }
-    },
-    "2026-06": {
-      "base": {
-        "salary": 15000,
-        "other": 22475.52,
-        "dep": 18497.07,
-        "rentDorm": 46176.3,
-        "total": 102148.89
-      },
-      "capex": {
-        "total": 27057,
-        "bank": 27000,
-        "reimb": 57
-      },
-      "pending": {
-        "total": 2264.69,
-        "bank": 0,
-        "reimb": 2264.69
-      }
-    },
-    "2026-07": {
-      "base": {
-        "salary": 15000,
-        "other": 28296.29,
-        "dep": 19248.65,
-        "rentDorm": 45376.18,
-        "total": 107921.12
-      },
-      "capex": {
-        "total": 16080,
-        "bank": 16080,
-        "reimb": 0
-      },
-      "pending": {
-        "total": 3310.32,
-        "bank": 2912,
-        "reimb": 398.32
-      }
-    },
-    "2026-08": {
-      "base": {
-        "salary": 15000,
-        "other": 45131.62,
-        "dep": 19695.31,
-        "rentDorm": 105271.39,
-        "total": 185098.32
-      },
-      "capex": {
-        "total": 178063.4,
-        "bank": 178063.4,
-        "reimb": 0
-      },
-      "pending": {
-        "total": 1228.4,
-        "bank": 660.2,
-        "reimb": 568.2
-      }
-    },
-    "2026-09": {
-      "base": {
-        "salary": 15000,
-        "other": 35070.57,
-        "dep": 24641.51,
-        "rentDorm": 61014.94,
-        "total": 135727.02
-      },
-      "capex": {
-        "total": 153652.5,
-        "bank": 153172.5,
-        "reimb": 480
-      },
-      "pending": {
-        "total": 6618.35,
-        "bank": 5899.15,
-        "reimb": 719.2
-      }
-    },
-    "2026-10": {
-      "base": {
-        "salary": 15000,
-        "other": 29311.48,
-        "dep": 31131.55,
-        "rentDorm": 36237.75,
-        "total": 111680.78
-      },
-      "capex": {
-        "total": 57300,
-        "bank": 57300,
-        "reimb": 0
-      },
-      "pending": {
-        "total": 20411.12,
-        "bank": 18005,
-        "reimb": 2406.12
-      }
-    }
-  },
-  "group": {
-    "2025Q3": {
-      "storeRevenue": 312717.07,
-      "accountRevenue": 11538.3,
-      "accountCommission": 692.24,
-      "accountNet": 10846.06,
-      "revenue": 324255.37,
-      "storeContribution": -2332.15,
-      "contribution": 8513.91,
-      "hqBase": 174149.52,
-      "groupBase": -165635.61,
-      "capex": 78673.41,
-      "pending": 8041.51,
-      "groupCash": -244309.02,
-      "conservative": -252350.53,
-      "margin": -0.5108184021748043
-    },
-    "2025-10": {
-      "storeRevenue": 134658.04,
-      "accountRevenue": 36.98,
-      "accountCommission": 0,
-      "accountNet": 36.98,
-      "revenue": 134695.02,
-      "storeContribution": 23242.27,
-      "contribution": 23279.25,
-      "hqBase": 57307.17,
-      "groupBase": -34027.92,
-      "capex": 20091.44,
-      "pending": 2019.33,
-      "groupCash": -54119.36,
-      "conservative": -56138.69,
-      "margin": -0.2526293845162204
-    },
-    "2025-11": {
-      "storeRevenue": 149825,
-      "accountRevenue": 0,
-      "accountCommission": 0,
-      "accountNet": 0,
-      "revenue": 149825,
-      "storeContribution": -978.3,
-      "contribution": -978.3,
-      "hqBase": 72813.07,
-      "groupBase": -73791.37,
-      "capex": 71567.4,
-      "pending": 364.9,
-      "groupCash": -145358.77,
-      "conservative": -145723.67,
-      "margin": -0.4925170699149007
-    },
-    "2025-12": {
-      "storeRevenue": 205867.32,
-      "accountRevenue": 344,
-      "accountCommission": 0,
-      "accountNet": 344,
-      "revenue": 206211.32,
-      "storeContribution": 42536.05,
-      "contribution": 42880.05,
-      "hqBase": 98117.22,
-      "groupBase": -55237.17,
-      "capex": 307321.66,
-      "pending": 1469.13,
-      "groupCash": -362558.83,
-      "conservative": -364027.96,
-      "margin": -0.2678668173987732
-    },
-    "2026-01": {
-      "storeRevenue": 267360.4,
-      "accountRevenue": 0,
-      "accountCommission": 0,
-      "accountNet": 0,
-      "revenue": 267360.4,
-      "storeContribution": 41611.92,
-      "contribution": 41611.92,
-      "hqBase": 112610.77,
-      "groupBase": -70998.85,
-      "capex": 95349.87,
-      "pending": 4478.21,
-      "groupCash": -166348.72,
-      "conservative": -170826.93,
-      "margin": -0.26555484656665684
-    },
-    "2026-02": {
-      "storeRevenue": 292938.41,
-      "accountRevenue": 0,
-      "accountCommission": 0,
-      "accountNet": 0,
-      "revenue": 292938.41,
-      "storeContribution": 60613.69,
-      "contribution": 60613.69,
-      "hqBase": 91376.04,
-      "groupBase": -30762.35,
-      "capex": 108880,
-      "pending": 1444.9,
-      "groupCash": -139642.35,
-      "conservative": -141087.25,
-      "margin": -0.10501302987204716
-    },
-    "2026-03": {
-      "storeRevenue": 316291.88,
-      "accountRevenue": 0,
-      "accountCommission": 0,
-      "accountNet": 0,
-      "revenue": 316291.88,
-      "storeContribution": 25981.91,
-      "contribution": 25981.91,
-      "hqBase": 99750.55,
-      "groupBase": -73768.64,
-      "capex": 1117.4,
-      "pending": 702.8,
-      "groupCash": -74886.04,
-      "conservative": -75588.84,
-      "margin": -0.23322963586671905
-    },
-    "2026-04": {
-      "storeRevenue": 341017.11,
-      "accountRevenue": 0,
-      "accountCommission": 0,
-      "accountNet": 0,
-      "revenue": 341017.11,
-      "storeContribution": 74066.67,
-      "contribution": 74066.67,
-      "hqBase": 95763.09,
-      "groupBase": -21696.42,
-      "capex": 30492.6,
-      "pending": 613.09,
-      "groupCash": -52189.02,
-      "conservative": -52802.11,
-      "margin": -0.0636226727743954
-    },
-    "2026-05": {
-      "storeRevenue": 385384.55,
-      "accountRevenue": 0,
-      "accountCommission": 0,
-      "accountNet": 0,
-      "revenue": 385384.55,
-      "storeContribution": -20117.06,
-      "contribution": -20117.06,
-      "hqBase": 158544.39,
-      "groupBase": -178661.45,
-      "capex": 32399.78,
-      "pending": 607,
-      "groupCash": -211061.23,
-      "conservative": -211668.23,
-      "margin": -0.46359266348378525
-    },
-    "2026-06": {
-      "storeRevenue": 381230.31,
-      "accountRevenue": 0,
-      "accountCommission": 0,
-      "accountNet": 0,
-      "revenue": 381230.31,
-      "storeContribution": 124192.23,
-      "contribution": 124192.23,
-      "hqBase": 102148.89,
-      "groupBase": 22043.34,
-      "capex": 27057,
-      "pending": 2264.69,
-      "groupCash": -5013.66,
-      "conservative": -7278.35,
-      "margin": 0.05782158296909813
-    },
-    "2026-07": {
-      "storeRevenue": 373067.73,
-      "accountRevenue": 0,
-      "accountCommission": 0,
-      "accountNet": 0,
-      "revenue": 373067.73,
-      "storeContribution": 44986.35,
-      "contribution": 44986.35,
-      "hqBase": 107921.12,
-      "groupBase": -62934.77,
-      "capex": 16080,
-      "pending": 3310.32,
-      "groupCash": -79014.77,
-      "conservative": -82325.09,
-      "margin": -0.16869529294318755
-    },
-    "2026-08": {
-      "storeRevenue": 419668.95,
-      "accountRevenue": 0,
-      "accountCommission": 0,
-      "accountNet": 0,
-      "revenue": 419668.95,
-      "storeContribution": 92699.78,
-      "contribution": 92699.78,
-      "hqBase": 185098.32,
-      "groupBase": -92398.54,
-      "capex": 178063.4,
-      "pending": 1228.4,
-      "groupCash": -270461.94,
-      "conservative": -271690.34,
-      "margin": -0.22017006500004346
-    },
-    "2026-09": {
-      "storeRevenue": 388578.97,
-      "accountRevenue": 0,
-      "accountCommission": 0,
-      "accountNet": 0,
-      "revenue": 388578.97,
-      "storeContribution": 129200.09,
-      "contribution": 129200.09,
-      "hqBase": 135727.02,
-      "groupBase": -6526.93,
-      "capex": 153652.5,
-      "pending": 6618.35,
-      "groupCash": -160179.43,
-      "conservative": -166797.78,
-      "margin": -0.016796920327417617
-    },
-    "2026-10": {
-      "storeRevenue": 292280.34,
-      "accountRevenue": 0,
-      "accountCommission": 0,
-      "accountNet": 0,
-      "revenue": 292280.34,
-      "storeContribution": 60155.42,
-      "contribution": 60155.42,
-      "hqBase": 111680.78,
-      "groupBase": -51525.36,
-      "capex": 57300,
-      "pending": 20411.12,
-      "groupCash": -108825.36,
-      "conservative": -129236.48,
-      "margin": -0.17628746428856623
-    }
-  },
-  "totals": {
-    "storeRevenue": 4260886.08,
-    "accountRevenue": 11919.28,
-    "accountCommission": 692.24,
-    "accountNet": 11227.04,
-    "revenue": 4272805.36,
-    "storeContribution": 695858.87,
-    "contribution": 707085.91,
-    "hqBase": 1603007.95,
-    "groupBase": -895922.04,
-    "capex": 1178046.46,
-    "pending": 53573.75,
-    "groupCash": -2073968.5,
-    "conservative": -2127542.25,
-    "hq_salary": 240000,
-    "hq_other": 447164.26,
-    "hq_dep": 209675.28,
-    "hq_rentDorm": 706168.41,
-    "hq_total": 1603007.95,
-    "direct_labor": 1518137.34,
-    "cost_labor": 1699910.75,
-    "direct_rent": 409615.03,
-    "cost_rent": 409615.03,
-    "direct_meal": 108802.46,
-    "cost_meal": 145135.98,
-    "direct_laundry": 32500,
-    "cost_laundry": 32500,
-    "direct_consumables": 14984.62,
-    "cost_consumables": 226126.63,
-    "direct_total": 2084039.45,
-    "cost_total": 2513288.39,
-    "commission": 165530.4,
-    "promo": 886208.42,
-    "coupon": 653805.64,
-    "refund": 67439.94,
-    "couponCount": 9098,
-    "orders": 6515,
-    "directContribution": 2011316.23,
-    "central_laborUnalloc": 181773.41,
-    "central_meal": 36333.52,
-    "central_laundry": 0,
-    "central_consumables": 211142.01,
-    "central_promo": 886208.42,
-    "central_total": 1315457.36,
-    "margin": -0.2096800496430757,
-    "costTotal": 5002504.76,
-    "storeCostInclCommission": 3565027.21,
-    "groupCostInclCommission": 5168035.16
-  },
-  "pending": [
+  "caveats": [
     {
-      "no": "C-06",
-      "priority": "P2",
-      "category": "报销分类",
-      "object": "报销其他/待归类",
-      "amount": "17,733.88 元 / 236 行",
-      "question": "236 行报销未细分用途，含老张 616、AI 额度 422.20、摆台 367.60、海报架 310、无票报销 286.82 等。",
-      "current": "暂计入“其他/待归类”，未并入主表费用。",
-      "options": "按发票/用途逐笔复核；无票/替票单列。",
-      "impact": "影响费用归集与总部成本，不影响现金。"
+      "tag": "未计入",
+      "title": "待确认成本 5,991.93 未进主口径",
+      "body": "C-07 3,813.31 + C-21 2,178.62；未归类前不硬摊门店。若计入，A 集团 -931,642.21、B -804,487.19。"
     },
     {
-      "no": "C-07",
-      "priority": "P1",
-      "category": "报销待确认",
-      "object": "待确认大额报销",
-      "amount": "3,813.31 元（余田青 2,351.90 + 老张 1,461.41）",
-      "question": "smsh 10,560、曾师兄 6,041、游沐 3,000 已确认；剩余两笔用途未明。",
-      "current": "余款挂“待确认-大额”，未计入成本。",
-      "options": "营销/服务/会议/其他。",
-      "impact": "确认后并入对应费用，主表成本增加。"
+      "tag": "开办期",
+      "title": "世纪汇开办费 108,185.08",
+      "body": "2025-10～12 人工 42,358.04 + 租金物业 65,827.04；2026-01 开业后经营期成本从 0 起算。2025 年租金可能含 2026 年预付，严格按期间需合同拆分，总额不变。"
     },
     {
-      "no": "C-08",
-      "priority": "P2",
-      "category": "银行待确认",
-      "object": "银行付款待确认",
-      "amount": "28,611.00 元 / 10 笔",
-      "question": "比得兔 10,900、佰里川 7,105、铭响 4,500、秦明 2,708 等，可能为货款/服务/平台费。",
-      "current": "未计入成本。",
-      "options": "耗材/服务/平台费/押金。",
-      "impact": "影响费用分类与成本总额。"
+      "tag": "单列",
+      "title": "云阶房租 57,635.25",
+      "body": "传希房租 2026-08 起租；新店未开业、无收入，单列开办期成本。若改为资本化/递延，当期亏损减少，开业后增加折旧。"
     },
     {
-      "no": "C-09",
-      "priority": "P3",
-      "category": "银行待归类",
-      "object": "银行付款待归类",
-      "amount": "1,236.94 元",
-      "question": "王岚 270、秉航 399、新轩阳 310、蔓萱 257.79 等；含代发手续费 2.50。",
-      "current": "未计入成本。",
-      "options": "手续费归财务费用；其余待查。",
-      "impact": "金额小，影响尾差。"
+      "tag": "合同口径",
+      "title": "租金 = max(保底, 含税收入×12%) + 固定物业",
+      "body": "来福士保底 23,609.6、物业 8,484.7；世纪汇保底 14,311.04、物业 10,915.6；实付差异含水电/一次性/预付，见工作簿 07 表。"
     },
     {
-      "no": "C-10",
-      "priority": "P1",
-      "category": "房租水电",
-      "object": "房租/物业中的水电未拆",
-      "amount": "明示水电 14,307.70；总部房租 586,168.41 未拆",
-      "question": "大量无摘要行仍含水电/物业/提成租金；总部与门店租金未完全分离。",
-      "current": "房租物业整体列示；总部/宿舍房租留在总部成本。",
-      "options": "按出租方账单拆水电/物业/提成。",
-      "impact": "门店可控成本与总部成本会重分类，集团利润不变。"
+      "tag": "视角",
+      "title": "A/B 差异 127,155.02",
+      "body": "A 含全部折旧摊销 209,675.28；B 只剔除装修摊销 86,657.80 + 软件摊销 40,497.22，保留设备/其他折旧 82,520.26。B 不是现金口径。"
     },
     {
-      "no": "C-11",
-      "priority": "P2",
-      "category": "洗涤",
-      "object": "洗涤费与 1,500/店/月差异",
-      "amount": "实付 32,500；理论 36,000；差 3,500",
-      "question": "2026-11 另付 6,000 期间外；可能有漏记/预付/免租期。",
-      "current": "按实付计入，不预提。",
-      "options": "补 2026-11 付款；核对枫染账单。",
-      "impact": "影响门店洗涤成本与期间归属。"
+      "tag": "未分摊",
+      "title": "美团账户级收入 11,919.28",
+      "body": "未打标门店，保留账户级，不硬分门店；管理费不按此收费，门店收入合计与集团差此数。"
     },
     {
-      "no": "C-12",
-      "priority": "P2",
-      "category": "美团费用",
-      "object": "美团技术服务费列示",
-      "amount": "166,222.64 元",
-      "question": "平台技术服务费为负数，是收入抵减；若再列费用会重复/错配。",
-      "current": "收入按 R-09 总额列示，故在成本页单列扣减；不并入成本 v2.2 合计。",
-      "options": "净额法/总额法，待财务确认。",
-      "impact": "不影响集团利润，影响收入/费用列示。"
+      "tag": "口径",
+      "title": "2025Q3 劳务 181,773.41",
+      "body": "仅有平台发票合计，系统月度明细缺失；暂按富愈 7–9 月收入比例归集，未来拆店只影响两店之间。"
     },
     {
-      "no": "C-13",
-      "priority": "P1",
-      "category": "内部往来",
-      "object": "内部管理费与内部划拨",
-      "amount": "银行划拨 1,920,210；S-16 净额 639,132.91；发票 677,480.89",
-      "question": "差额约 124 万，可能是预缴/期间/主体错分；合并口径需抵销。",
-      "current": "集团表剔除；单店表保留并标注。",
-      "options": "逐笔拆预缴与所属期；确认管理费定价。",
-      "impact": "不影响集团利润，影响单店/总部费用。"
+      "tag": "计提",
+      "title": "美团技术费 167,374.06",
+      "body": "按集团美团收入 ×6% 计提后按门店收入比例分摊；等实际账单出来再做轧差。"
     },
     {
-      "no": "C-14",
-      "priority": "P1",
-      "category": "资本性",
-      "object": "资本性支出与押金",
-      "amount": "资本性 1,178,046.46；押金 332,897.89；折旧 209,675.28",
-      "question": "验收/投用日期未全，2025-07 前资产未纳入；峻语 100,000 已资本化。",
-      "current": "36 个月直线摊销；押金为资产。",
-      "options": "补验收/投用日期与前期资产台账。",
-      "impact": "影响折旧与利润，不影响本期现金。"
+      "tag": "内部",
+      "title": "管理费 677,480.89 尚未四件套",
+      "body": "S-16 口径为门店含税收入 ×15% 净额再加 6% 增值税；目前缺合同、定价依据、服务证据、发票，先按内部管理口径列示。"
     },
     {
-      "no": "C-15",
-      "priority": "P2",
-      "category": "餐费宿舍",
-      "object": "员工餐费/团建/宿舍归集",
-      "amount": "餐费 145,135.98；团建 17,084.22；宿舍 120,000",
-      "question": "门店/总部/福利划分影响单店成本；宿舍未按人数分摊。",
-      "current": "餐费按付款门店归集；宿舍留在总部。",
-      "options": "按实际用餐门店/人数分摊。",
-      "impact": "影响单店贡献与总部成本，集团利润不变。"
+      "tag": "资金",
+      "title": "内部划拨 1,920,210 不进成本",
+      "body": "C-13 是资金归集/代付，不是费用，也不是欠款；本表只把 677,480.89 管理费作为内部交易。"
     },
     {
-      "no": "C-17",
-      "priority": "P2",
-      "category": "劳务发票",
-      "object": "劳务平台发票缺口",
-      "amount": "系统成本 1,699,910.75；已收发票约 1,086,537.40；缺口约 431,599.94",
-      "question": "天津腾石 2026-08~10 发票未到，税前扣除/合规风险。",
-      "current": "管理口径按系统成本；发票台账另补。",
-      "options": "催票/补票；确认平台服务费税率。",
-      "impact": "不影响管理利润，影响税务扣除。"
+      "tag": "平台",
+      "title": "美团代扣三项待补",
+      "body": "外卖费用→员工餐费、到店餐费→业务招待费、打车费用→总部管理费用；尚无明细，先留行不估数，到账后核对是否已从收入扣除，避免重复。"
     },
     {
-      "no": "C-18",
-      "priority": "P2",
-      "category": "劳务明细",
-      "object": "2025-07~09 劳务系统月度明细",
-      "amount": "181,773.41 元",
-      "question": "仅有平台发票合计，系统月度从 2025-10 起；无法看单月/单店。",
-      "current": "合并为 2025Q3；按收入分摊给当期唯一门店。",
-      "options": "补平台月度明细后重算。",
-      "impact": "影响 2025Q3 单月/单店成本。"
-    },
-    {
-      "no": "C-20",
-      "priority": "P2",
-      "category": "门店归属",
-      "object": "门店/总部归属",
-      "amount": "银行流水多数仅标 FY 总部",
-      "question": "房租/餐费/耗材按供应商与用途推断，门店标签不足。",
-      "current": "先按供应商/用途归集；总部房租留总部。",
-      "options": "补门店标签/门店确认。",
-      "impact": "单店损益可能失真。"
-    },
-    {
-      "no": "C-21",
-      "priority": "P2",
-      "category": "未报销",
-      "object": "未报销/未支付报销款",
-      "amount": "2,178.62 元 / 5 笔",
-      "question": "rituals 精油 250、AI 包月 402.92、AI 资源包 1,341.70、世纪汇图纸 86、过路费 98，均无银行流水。",
-      "current": "现金口径暂不计入。",
-      "options": "确认已发生/待付后并入相应类别。",
-      "impact": "影响成本与现金口径。"
+      "tag": "边界",
+      "title": "不是金蝶法定账",
+      "body": "金蝶 7 本账簿仍未结束初始化、当前期间 0 凭证；本表是管理口径，法定凭证后续通过金蝶生成。"
     }
   ],
-  "questions": [
-    {
-      "no": "Q-R06",
-      "question": "非预收来源券如何确认收入？",
-      "why": "礼品卡/手工券核销 44,369.63，营销赠券 1,666.50，无 source order。",
-      "risk": "若全部确认收入，可能缺少售卡收款匹配；若不计，门店耗卡收入少计。",
-      "default": "礼品卡走 2204.01 并匹配售卡收款；赠券走营销费用；未匹配部分挂待确认。",
-      "needed": "确认礼品卡售卡/发放台账与赠券税务处理。"
-    },
-    {
-      "no": "Q-R09",
-      "question": "美团 38 元会员卡收入是否纳入？",
-      "why": "当前美团明细只有团购/预订，38 元卡不在单张团购券内。",
-      "risk": "会员卡收入与核销缺失，美团收入可能少计。",
-      "default": "暂不纳入，新建 S-21 待补。",
-      "needed": "向美团导出会员卡订单/核销明细。"
-    },
-    {
-      "no": "Q-R10",
-      "question": "美团账户级 11,919.28 如何归属？",
-      "why": "账户级推广/返利行，未标门店；门店收入合计少此数。",
-      "risk": "若摊入门店，单店收入虚增；若不摊，集团收入与门店合计不平。",
-      "default": "保留账户级，集团收入单列；管理费不按未分摊收费。",
-      "needed": "确认是否按门店活动归集。"
-    },
-    {
-      "no": "Q-R12",
-      "question": "礼品卡台账缺口 195,900 如何处理？",
-      "why": "194 张无发放时间/台账；D-35 100,702.84 vs 台账 81,237.74；银行到账 12,997.56。",
-      "risk": "售卡收款与核销无法闭环，预收/收入可能错配。",
-      "default": "未匹配挂 2204.01，不确认收入。",
-      "needed": "补礼品卡销售/发放/核销台账，逐笔认领银行到账。"
-    },
-    {
-      "no": "Q-R14",
-      "question": "2025-07 前是否有线下收入？",
-      "why": "系统首笔订单 2025-07-02；开业前可能已有线下收款。",
-      "risk": "若存在，历史收入少计。",
-      "default": "暂不补假数据，标注待确认。",
-      "needed": "提供 2025-07 前银行/手工台账。"
-    },
-    {
-      "no": "Q-R15",
-      "question": "美团提现超额 27,503.89 如何处理？",
-      "why": "R-09 已列收入；提现大于结算，累计差 -27,503.89（2026-10 为 -11,799.14）。",
-      "risk": "若直接补收入会重复；若不查，银行与收入桥无法闭合。",
-      "default": "保留 1012 归零 + 1221/2241 调平，不直接补收入。",
-      "needed": "确认提现超额性质（预提/跨期/错账）。"
-    },
-    {
-      "no": "Q-R17",
-      "question": "直接退款无汇付流水 666.00 是否冲减？",
-      "why": "订单 29409 退款申请已通过，但无 refund_hf_seq_id，可能线下退/改单。",
-      "risk": "若实际退款未冲，收入高估；若未退，冲减会少计收入。",
-      "default": "未见流水前不冲减。",
-      "needed": "确认是否实际退款并提供凭证。"
-    },
-    {
-      "no": "Q-R18",
-      "question": "待审批退款 2,387.92 是否计提？",
-      "why": "12 笔 refund_status=0，pass_time 为空，未实际退款。",
-      "risk": "提前冲减会少计收入。",
-      "default": "审批通过后按退款日期冲减，当前不处理。",
-      "needed": "确认审批进度。"
-    },
-    {
-      "no": "Q-R20",
-      "question": "现金退款 6,056.75 如何核对？",
-      "why": "s_order.has_refund_amount 对现金不记退款；refund_apply 有 pass_time。",
-      "risk": "现金退款未冲减，现金收入高估。",
-      "default": "按退款申请日期冲减现金收入，保留门店签字单。",
-      "needed": "提供现金退款签字单/门店确认。"
-    },
-    {
-      "no": "Q-R21",
-      "question": "礼品卡/手工券无源单 44,369.63 如何匹配？",
-      "why": "type=4 券 state=0，source order_id 为空，与售卡收款无法一一对应。",
-      "risk": "预收与收入无法闭环。",
-      "default": "未匹配挂 2204.01。",
-      "needed": "建立券-售卡-银行到账匹配。"
-    }
-  ],
-  "notes": [
-    "2025-07~09 劳务仅有平台发票合计 181,773.41，系统月度明细缺失，合并为 2025Q3（C-18）。",
-    "美团推广 886,208.42 为账户级投放，按门店收入占比分摊；不是门店实际推广消耗（Q-R10 / 成本 05）。",
-    "总部/宿舍房租 706,168.41 未拆门店，留在总部成本；总部房租 586,168.41、宿舍 120,000（C-10/C-15/C-20）。",
-    "2025Q3 劳务未拆门店，按收入分摊给当期唯一门店来福士；2026-01 起世纪汇开业，按门店收入占比分摊。",
-    "资本性支出 1,178,046.46 为资产，不进入利润；本期折旧 209,675.28 已计入总部成本（C-14）。",
-    "待确认 53,573.75 未入账，主表不含；银行 29,847.94 + 报销 23,725.81（C-06/C-07/C-08/C-09/C-21）。",
-    "内部管理费 677,480.89、内部划拨 1,920,210 为集团内部，合并口径剔除；单店表保留并标注（C-13）。",
-    "美团技术服务费 166,222.64 为收入抵减；收入按 R-09 总额列示，故在成本页单列扣减，不并入成本 v2.2 合计（C-12）。",
-    "卡券耗卡 653,805.64 为券核销确认收入，不是估算；其中预收来源 607,769.51、礼品卡/手工 44,369.63、营销赠券 1,666.50（Q-R06/Q-R21）。",
-    "收入 4,272,805.36 = 门店 4,260,886.08 + 账户级美团 11,919.28；成本 5,002,504.76；集团经营利润 -895,922.04。"
+  "sources": [
+    "轻疗_单店管理损益_202507-202610_v3.xlsx（01/02/03/06/07 表）",
+    "Full愈_收入清洗_202507-202610_v1.xlsx",
+    "Full愈_成本管理口径_202507-202610_v3.1_20261206.xlsx",
+    "轻疗_劳务服务费_202510-202610_v1.xlsx",
+    "FY_美团收益_202507-202610_v1.xlsx"
   ]
 }
