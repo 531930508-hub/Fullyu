@@ -644,12 +644,12 @@ export default {
     async exportCsv() {
       this.exporting = true
       try {
-        const blob = await incentiveApi.exportSettlement({
+        const res = await incentiveApi.exportSettlement({
           month: this.month,
           shopId: this.shopId || undefined,
           status: this.status || undefined
         })
-        saveAs(blob, `月度结算单-${this.month}.csv`)
+        saveAs(new Blob([res.data], {type: 'text/csv;charset=utf-8'}), `月度结算单-${this.month}.csv`)
       } finally {
         this.exporting = false
       }
