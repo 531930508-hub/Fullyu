@@ -84,7 +84,7 @@ public final class IncentiveMath {
     }
 
     /**
-     * 激励/结算模块从 2026-11 起接管薪资口径；更早月份的薪资在旧版工资系统里，
+     * 激励/结算模块从 2026-11 起接管结算口径；更早月份的结算在历史劳务结算系统里，
      * 这里直接拒绝，避免两套数字并存造成误会（历史月份没有落库快照，都是实时算的）。
      */
     public static final YearMonth FIRST_SUPPORTED_MONTH = YearMonth.of(2026, 11);
@@ -92,7 +92,7 @@ public final class IncentiveMath {
     public static String normalizeMonth(String month) {
         YearMonth selected = parseMonth(month);
         if (selected.isBefore(FIRST_SUPPORTED_MONTH)) {
-            throw new BusinessException("2026-11 之前的薪资请在旧版工资系统中查看");
+            throw new BusinessException("2026-11 之前的结算请在历史劳务结算系统中查看");
         }
         return selected.toString();
     }

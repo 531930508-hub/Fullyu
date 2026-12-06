@@ -54,7 +54,7 @@ public class TrainingCertificationService {
         cert.setPassedAt(decision.getPassedAt());
         cert.setCertifierId(operatorId);
         cert.setCertifierName("内训师团队");
-        cert.setRemark("3位内训师考核通过");
+        cert.setRemark("3位内训师认证通过");
         cert.setSource("TEAM");
         cert.setCertifiedAt(LocalDateTime.now());
         cert.setTeamSize(TrainingCertificationPolicy.REQUIRED_TRAINERS);
@@ -70,7 +70,7 @@ public class TrainingCertificationService {
         String safeReason = requireReason(reason);
         MassagistTrainingCert cert = certMapper.selectById(certId);
         if (cert == null) {
-            throw new BusinessException("考核记录不存在");
+            throw new BusinessException("认证记录不存在");
         }
         requireNotPaid(cert);
         writeLog(cert, "REVOKE", cert.getPassedAt(), null,
@@ -133,13 +133,13 @@ public class TrainingCertificationService {
         String safeReason = requireReason(reason);
         MassagistTrainingAssessment row = assessmentMapper.selectById(assessmentId);
         if (row == null) {
-            throw new BusinessException("考核记录不存在");
+            throw new BusinessException("认证记录不存在");
         }
         if (Integer.valueOf(1).equals(row.getVoided())) {
             throw new BusinessException("该记录已作废");
         }
         if (findByTargetAndProject(row.getMassagistId(), row.getProjectKey()) != null) {
-            throw new BusinessException("该项目已认证，请先撤销认证再作废单条考核");
+            throw new BusinessException("该项目已认证，请先撤销认证再作废单条认证");
         }
         row.setVoided(1);
         row.setVoidedBy(accessService.currentAdmin().getId());
@@ -165,13 +165,13 @@ public class TrainingCertificationService {
     }
 
     /**
-     * 已计发的考核不允许撤销：删掉记录会丢失「这笔钱已发过」的事实，
-     * 该伙伴重新认证后会被再算一次补贴。确需撤销时先清库里的 paid_month。
+     * 已计入的认证不允许撤销：删掉记录会丢失「这笔钱已发过」的事实，
+     * 该伙伴重新认证后会被再算一次奖励。确需撤销时先清库里的 paid_month。
      */
     private void requireNotPaid(MassagistTrainingCert cert) {
         if (cert.getPaidMonth() != null && !cert.getPaidMonth().trim().isEmpty()) {
-            throw new BusinessException("该考核已于 " + cert.getPaidMonth()
-                    + " 计发，撤销会造成重复发放；如确需撤销，请先清除已计发标记");
+            throw new BusinessException("该认证已于 " + cert.getPaidMonth()
+                    + " 计入，撤销会造成重复奖励；如确需撤销，请先清除已计入标记");
         }
     }
 

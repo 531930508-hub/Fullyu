@@ -24,7 +24,7 @@ import java.util.Map;
 /**
  * 内训师手机端接口。所有“我是谁”均由登录态推导，客户端不能传入内训师 ID。
  */
-@Api(tags = "内训考核")
+@Api(tags = "内训认证")
 @RestController
 @RequestMapping("/incentive/trainer")
 public class TrainerAssessmentController {
@@ -42,7 +42,7 @@ public class TrainerAssessmentController {
     }
 
     @GetMapping("/therapists")
-    @ApiOperation("可考核疗愈师（在职，最多200人）")
+    @ApiOperation("可认证疗愈师（合作中，最多200人）")
     public CommonResult<List<TrainerTherapistOption>> therapists(
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) Long shopId) {
@@ -50,19 +50,19 @@ public class TrainerAssessmentController {
     }
 
     @GetMapping("/projects")
-    @ApiOperation("疗愈师待考核/已认证项目（盲考）")
+    @ApiOperation("疗愈师待认证/已认证项目（盲考）")
     public CommonResult<List<TrainerProjectOption>> projects(@RequestParam Long massagistId) {
         return CommonResult.success(queryService.trainerProjects(massagistId));
     }
 
     @PostMapping("/assessments")
-    @ApiOperation("提交一次考核")
+    @ApiOperation("提交一次认证")
     public CommonResult<AssessmentSubmitResult> submit(@RequestBody AssessmentSubmitRequest request) {
-        return CommonResult.success(assessmentService.submit(request), "考核已记录");
+        return CommonResult.success(assessmentService.submit(request), "认证已记录");
     }
 
     @GetMapping("/assessments")
-    @ApiOperation("我提交的考核记录")
+    @ApiOperation("我提交的认证记录")
     public CommonResult<Map<String, Object>> mine(
             @RequestParam(required = false) String month,
             @RequestParam(defaultValue = "1") int page,

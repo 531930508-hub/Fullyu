@@ -155,7 +155,7 @@ export default {
   exportAssessments(params) {
     return request({url: '/incentive/training-assessments/export', method: 'get', params, responseType: 'blob'})
   },
-  // ---------------- 薪资调整 ----------------
+  // ---------------- 结算调整 ----------------
   adjustments(params) {
     return request({url: '/incentive/adjustments', method: 'get', params})
   },

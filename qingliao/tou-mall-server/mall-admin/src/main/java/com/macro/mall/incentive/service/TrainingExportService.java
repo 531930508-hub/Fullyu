@@ -20,7 +20,7 @@ public class TrainingExportService {
 
     public String assessmentCsv(List<TrainingAssessmentRow> rows) {
         StringBuilder csv = new StringBuilder("\ufeff");
-        csv.append("考核日期,门店,疗愈师,项目,结果,内训师,内训师门店,提交时间,备注,状态\n");
+        csv.append("认证日期,门店,疗愈师,项目,结果,内训师,内训师门店,提交时间,备注,状态\n");
         if (rows != null) {
             for (TrainingAssessmentRow row : rows) {
                 csv.append(csv(row.getAssessDate())).append(',')
@@ -47,7 +47,7 @@ public class TrainingExportService {
         Map<Long, Shop> safeShops = shops == null ? Collections.emptyMap() : shops;
         Map<String, String> safeProjects = projectNames == null ? Collections.emptyMap() : projectNames;
         StringBuilder csv = new StringBuilder("\ufeff");
-        csv.append("门店,疗愈师,项目编码,项目,认证来源,通过日期,认证时间,团队人数,已计发月份,已计发金额\n");
+        csv.append("门店,疗愈师,项目编码,项目,认证来源,通过日期,认证时间,团队人数,已计入月份,已计入金额\n");
         if (certs != null) {
             for (MassagistTrainingCert cert : certs) {
                 Massagist massagist = safeMassagists.get(cert.getMassagistId());
