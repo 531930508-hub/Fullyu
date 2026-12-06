@@ -56,7 +56,7 @@ test('drawer loads blind-safe detail and labels sources', async () => {
   assert.equal(calls[0].kind, 'detail');
   assert.equal(calls[0].params.massagistId, 7);
   assert.equal(state.detail.projectName, '头部 60 分钟');
-  assert.equal(state.title, '头部 60 分钟 · 考核明细');
+  assert.equal(state.title, '头部 60 分钟 · 认证明细');
   assert.equal(state.sourceLabel('TEAM'), '三人认证');
   assert.equal(state.sourceLabel('MANUAL'), '人工特批');
   assert.equal(state.sourceLabel(null), '历史登记');
@@ -92,5 +92,5 @@ test('void vote sends non-empty reason and reloads detail', async () => {
   assert.equal(voids.length, 1);
   assert.equal(voids[0].data.reason, '外聘老师考核');
   assert.ok(calls.filter(call => call.kind === 'detail').length >= 2);
-  assert.ok(notices.includes('考核记录已作废'));
+  assert.ok(notices.includes('认证记录已作废'));
 });

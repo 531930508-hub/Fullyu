@@ -1,7 +1,7 @@
 <template>
   <div class="salaryOtherAmountForm">
     <el-dialog
-      :title="'劳务服务费调整'"
+      :title="incentiveMode ? '结算调整' : '劳务服务费调整'"
       :visible.sync="dialogVisible"
       width="30%"
       :before-close="handleClose">
@@ -42,12 +42,12 @@
           <el-input @input="handleInput1" v-model="form.amount"></el-input>
         </el-form-item>
 
-        <el-form-item label="动账标题" prop="title"
-                      :rules="[{required: true, message: `请输入动账标题`, trigger: ['blur', 'change']}]">
+        <el-form-item label="调整标题" prop="title"
+                      :rules="[{required: true, message: `请输入调整标题`, trigger: ['blur', 'change']}]">
           <el-input  v-model="form.title"></el-input>
         </el-form-item>
-        <el-form-item label="动账原因" prop="content"
-                      :rules="[{required: true, message: `请输入动账原因`, trigger: ['blur', 'change']}]">
+        <el-form-item label="调整说明" prop="content"
+                      :rules="[{required: true, message: `请输入调整说明`, trigger: ['blur', 'change']}]">
           <el-input  v-model="form.content"></el-input>
         </el-form-item>
 
@@ -67,11 +67,14 @@ import {mapGetters} from 'vuex'
 import ShopSelector from '@/views/shop/shopList/ShopSelector';
 import MassagistSelector from '@/views/massagist/management/MassagitSelector';
 import salaryOtherAmountApi from "@/api/salaryOtherAmount"
-import DateUtil from "../../../utils/dateUtil";
+import incentiveApi from '@/api/incentive'
 
 export default {
   name: 'salaryOtherAmountForm',
-  props: {},
+  props: {
+    /** 激励中心入口：走 /incentive/adjustments，录入人由服务端取当前账号。 */
+    incentiveMode: {type: Boolean, default: false}
+  },
   components: {MassagistSelector, ShopSelector},
   data() {
     return {
@@ -115,15 +118,27 @@ export default {
         return
       }
 
-      this.form.monthCode=this.form.monthCode.substring(0,7)
-      this.form.createUser=this.userId
+      const payload = Object.assign({}, this.form, {
+        monthCode: this.form.monthCode.substring(0, 7),
+        shopId: this.form.shopId ? Number(this.form.shopId) : null,
+        massagistId: this.form.massagistId ? Number(this.form.massagistId) : null,
+        type: Number(this.form.type),
+        amount: Number(this.form.amount)
+      })
       this.showFullLoading()
-      console.log(this.form);
-      await salaryOtherAmountApi.saveSalaryOtherAmount(this.form)
-      this.handleClose()
-      this.hideFullLoading()
-      this.$notify.success('操作成功')
-      this.$emit('submit-success')
+      try {
+        if (this.incentiveMode) {
+          await incentiveApi.saveAdjustment(payload)
+        } else {
+          payload.createUser = this.userId
+          await salaryOtherAmountApi.saveSalaryOtherAmount(payload)
+        }
+        this.handleClose()
+        this.$notify.success('操作成功')
+        this.$emit('submit-success')
+      } finally {
+        this.hideFullLoading()
+      }
     },
     selectedMassagit(item) {
       if (item) {

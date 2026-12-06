@@ -2,7 +2,7 @@
   <div class="app-container settings-page">
     <div class="page-head">
       <div>
-        <h2>奖励参数与门店目标</h2>
+        <h2>激励设置</h2>
         <p>参数按生效月份生成新版本，不回写历史月份；保存后从所选月份起适用。未单独设置的月份自动沿用最近一次设置（参数与门店目标同理）。</p>
       </div>
       <div class="head-actions">
@@ -21,7 +21,7 @@
 
     <div v-if="!isGlobal" class="readonly-tip">
       <i class="el-icon-view"></i>
-      当前账号仅可查看参数与门店目标。保存参数、门店目标和登记考核需要运营/财务角色。
+      当前账号仅可查看参数与门店目标。保存参数、门店目标和登记认证需要运营/财务角色。
     </div>
 
     <el-tabs v-model="activeTab" class="settings-tabs">
@@ -51,8 +51,8 @@
         <div class="config-layout">
           <section class="config-card">
             <div class="card-title">
-              <h3>基础薪资</h3>
-              <span>基础薪资 = 当月折算分钟 × 当前档位单价（元/分钟）；左闭右开，达到起点即跳档，整月单一档位、不分段累加。</span>
+              <h3>基础服务费</h3>
+              <span>基础服务费 = 当月折算分钟 × 当前档位单价（元/分钟）；左闭右开，达到起点即跳档，整月单一档位、不分段累加。</span>
             </div>
             <el-form :inline="true" size="small" label-width="152px" class="base-form">
               <el-form-item label="新人合作期单价">
@@ -127,7 +127,7 @@
                 <el-form-item label="适用单价">
                   <span class="form-static">{{ decimal(previewUnitPrice) }} 元/分钟</span>
                 </el-form-item>
-                <el-form-item label="基础薪资">
+                <el-form-item label="基础服务费">
                   <span class="form-static preview-amount">¥{{ money(previewAmount) }}</span>
                 </el-form-item>
               </el-form>
@@ -137,7 +137,7 @@
           <section class="config-card">
             <div class="card-title">
               <h3>新客复购奖励</h3>
-              <span>老客 60 天留存率达门槛后计入；30 天取最高档，不叠加；10 天按斐波那契单价逐位递增。</span>
+              <span>老客 60 天留存率达到标准后计入；30 天取最高档，不叠加；10 天按斐波那契单价逐位递增。</span>
             </div>
             <p class="card-hint">
               留存率按“到店人次”计算：窗口内本店由该伙伴服务过的老客到店（非首单）各算一次，
@@ -145,7 +145,7 @@
               未满 60 天观察期的到店不计入；样本不足 30 人次时仅展示、不判定合格。
             </p>
             <el-form :inline="true" size="small" label-width="128px" class="base-form">
-              <el-form-item label="老客留存门槛">
+              <el-form-item label="老客留存标准">
                 <el-input-number v-model="form.retentionThreshold" :min="0" :max="100" :step="1" :precision="0"/>
                 <span class="unit">%</span>
               </el-form-item>
@@ -236,8 +236,8 @@
 
           <section class="config-card full">
             <div class="card-title">
-              <h3>培训达标奖励项目</h3>
-              <span>8 个独立项目；通过考核次日起累计有效订单，达到目标单数的当月计入一次。</span>
+              <h3>培训奖励项目</h3>
+              <span>8 个独立项目；通过认证次日起累计有效订单，达到目标单数的当月计入一次。</span>
             </div>
             <el-table :data="form.trainingProjects" size="mini" border>
               <el-table-column label="项目编码" width="120">
@@ -299,7 +299,7 @@
                     style="width: 76px"/>
                 </template>
               </el-table-column>
-              <el-table-column label="达标奖励" width="115">
+              <el-table-column label="奖励金额" width="115">
                 <template slot-scope="scope">
                   <el-input-number
                     v-model="scope.row.amount"
@@ -347,7 +347,7 @@
         <div class="target-toolbar">
           <div>
             <h3>门店月度目标</h3>
-            <p>业绩目标按整店实际实收判定，复购目标按当月复购金额判定；店长奖励 = 实际值 × 提点比例，只有实际值达到目标才计入。当月未单独设置时自动沿用之前最近一次目标（标「沿用」的行）。</p>
+            <p>业绩目标按整店实际实收判定，复购目标按当月复购金额判定；店长奖励 = 实际值 × 奖励比例，只有实际值达到目标才计入。当月未单独设置时自动沿用之前最近一次目标（标「沿用」的行）。</p>
           </div>
           <el-button
             size="small"
@@ -377,7 +377,7 @@
           <el-table-column label="目标值" width="150" align="right">
             <template slot-scope="scope">¥{{ money(scope.row.targetRevenue) }}</template>
           </el-table-column>
-          <el-table-column label="店长提点" width="110" align="right">
+          <el-table-column label="店长奖励比例" width="130" align="right">
             <template slot-scope="scope">{{ percent(scope.row.commissionRate, 0) }}</template>
           </el-table-column>
           <el-table-column label="店长" width="130">
@@ -450,7 +450,7 @@
             <el-option v-for="shop in shops" :key="shop.id" :label="shop.name" :value="shop.id"/>
           </el-select>
         </el-form-item>
-        <el-form-item label="考核指标" required>
+        <el-form-item label="目标指标" required>
           <el-radio-group v-model="targetForm.metricType">
             <el-radio :label="0">业绩目标（整店实收）</el-radio>
             <el-radio :label="1">复购目标（当月复购金额）</el-radio>
@@ -459,7 +459,7 @@
         <el-form-item :label="targetLabel" required>
           <el-input-number v-model="targetForm.targetRevenue" :min="0" :step="10000" :precision="2" style="width: 100%"/>
         </el-form-item>
-        <el-form-item label="店长提点" required>
+        <el-form-item label="店长奖励比例" required>
           <el-input-number v-model="targetForm.commissionRate" :min="0" :max="100" :step="0.5" :precision="2" style="width: 100%"/>
           <span class="unit">%</span>
         </el-form-item>
@@ -494,7 +494,7 @@
           <el-input v-model="internalForm.phone" maxlength="11" placeholder="11 位手机号"/>
         </el-form-item>
         <el-form-item label="备注">
-          <el-input v-model="internalForm.remark" type="textarea" :rows="2" maxlength="255" show-word-limit placeholder="如：内部测试账号 / 员工本人"/>
+          <el-input v-model="internalForm.remark" type="textarea" :rows="2" maxlength="255" show-word-limit placeholder="如：内部测试账号 / 伙伴本人"/>
         </el-form-item>
       </el-form>
       <div class="dialog-hint">保存后即时生效，历史月份看板与导出同样不再统计该手机号。</div>
@@ -554,7 +554,7 @@ export default {
       month: currentMonth(),
       monthOptions: {
         disabledDate(date) {
-          // 2026-11 之前的薪资在旧版工资系统，避免两套数字并存
+          // 2026-11 之前的结算在历史劳务结算系统，避免两套数字并存
           return date.getTime() > Date.now() || date.getTime() < new Date(2026, 10, 1).getTime()
         }
       },
@@ -862,7 +862,7 @@ export default {
         }
         const price = numberValue(item.coefficient)
         if (price < 1 || price > 1.5) {
-          throw new Error('基础薪资单价须在 1.00–1.50 元/分钟之间')
+          throw new Error('基础服务费单价须在 1.00–1.50 元/分钟之间')
         }
       })
       if (!hasZero) {
@@ -900,7 +900,7 @@ export default {
           throw new Error('培训目标次数不能小于 1')
         }
         if (numberValue(item.amount) < 0) {
-          throw new Error('培训达标奖励不能为负')
+          throw new Error('培训奖励不能为负')
         }
       })
     },
@@ -1037,7 +1037,7 @@ export default {
       }
       if (numberValue(this.targetForm.commissionRate) < 0
         || numberValue(this.targetForm.commissionRate) > 100) {
-        this.notifyWarning('店长提点必须在 0–100% 之间')
+        this.notifyWarning('店长奖励比例必须在 0–100% 之间')
         return
       }
       this.savingTarget = true

@@ -60,8 +60,8 @@
       </div>
 
       <div class="ad-section-title">
-        <h4>考核记录</h4>
-        <span>按考核日期倒序，作废票不计入三人认证</span>
+        <h4>认证记录</h4>
+        <span>按认证日期倒序，作废票不计入三人认证</span>
       </div>
 
       <el-timeline v-if="detail && detail.votes && detail.votes.length" class="ad-timeline">
@@ -99,7 +99,7 @@
           </div>
         </el-timeline-item>
       </el-timeline>
-      <el-empty v-else-if="detail" description="暂无考核记录"></el-empty>
+      <el-empty v-else-if="detail" description="暂无认证记录"></el-empty>
       <p v-else-if="error" class="ad-error">{{ error }}</p>
     </div>
   </el-drawer>
@@ -134,7 +134,7 @@ export default {
       }
     },
     title() {
-      return this.detail ? this.detail.projectName + ' · 考核明细' : '考核明细'
+      return this.detail ? this.detail.projectName + ' · 认证明细' : '认证明细'
     }
   },
   watch: {
@@ -164,14 +164,14 @@ export default {
       } catch (e) {
         if (targetId !== this.massagistId || targetKey !== this.projectKey) return
         this.detail = null
-        this.error = '考核明细暂时无法读取，请稍后重试。'
+        this.error = '认证明细暂时无法读取，请稍后重试。'
       } finally {
         this.loading = false
       }
     },
     async revoke() {
       if (this.busy || !this.detail || !this.detail.certId) return
-      const reason = await this.promptReason('撤销认证后，该项目所有考核记录将作废，奖励会按未认证重算。')
+      const reason = await this.promptReason('撤销认证后，该项目所有认证记录将作废，奖励会按未认证重算。')
       if (!reason) return
       this.busy = true
       try {
@@ -190,7 +190,7 @@ export default {
       this.busy = true
       try {
         await incentiveApi.voidAssessment(vote.id, {reason})
-        this.notify('考核记录已作废')
+        this.notify('认证记录已作废')
         this.$emit('changed')
         await this.load()
       } finally {

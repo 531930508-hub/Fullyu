@@ -21,6 +21,8 @@ import com.macro.mall.incentive.model.ShopRepeatAmount;
 import com.macro.mall.incentive.model.TrainingProgress;
 import com.macro.mall.incentive.model.TrainingSection;
 import com.macro.mall.incentive.service.*;
+import com.macro.mall.entity.SalaryOtherAmount;
+import com.macro.mall.model.UmsAdmin;
 import com.macro.mall.service.shop.ShopService;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.*;
@@ -125,7 +127,7 @@ class IncentiveExportTest {
         String csv = service.exportCsv("2026-11", null);
         String[] lines = csv.split("\n");
         String header = lines[1];
-        assertTrue(header.contains("考核通过部位"), header);
+        assertTrue(header.contains("认证通过部位"), header);
         assertTrue(header.contains("老客60天留存率(%)"), header);
         assertTrue(header.contains("新客30天复购率(%)"), header);
         assertTrue(header.contains("新客10天复购(单)"), header);
@@ -134,9 +136,59 @@ class IncentiveExportTest {
         // 结算明细对外统一用「基础服务费单价」，别让导出表头退回旧词。
         assertTrue(header.contains("基础服务费单价(元/分钟)"), header);
         assertFalse(header.contains("基础薪资单价"), header);
+        assertTrue(header.contains("调整明细"), header);
+        assertTrue(header.contains("激励小计(调整前)"), header);
+        assertTrue(header.contains("调整后合计"), header);
         int columns = header.split(",", -1).length;
-        assertEquals(22, columns);
+        assertEquals(24, columns);
         assertEquals(columns, lines[2].split(",", -1).length, "数据行必须与表头列数一致");
+    }
+
+    @Test void adjustmentDetailsAppearOnBoardAndInExport() {
+        SalaryOtherAmountService amounts = mock(SalaryOtherAmountService.class);
+        SalaryOtherAmount plus = new SalaryOtherAmount();
+        plus.setId(11L);
+        plus.setMassagistId(1L);
+        plus.setShopId(5L);
+        plus.setType(1);
+        plus.setAmount(new java.math.BigDecimal("100"));
+        plus.setTitle("活动补发");
+        plus.setContent("周末活动");
+        plus.setCreateUser(9L);
+        plus.setCreateTime(java.time.LocalDateTime.of(2026, 11, 20, 10, 0));
+        SalaryOtherAmount minus = new SalaryOtherAmount();
+        minus.setId(12L);
+        minus.setMassagistId(1L);
+        minus.setShopId(5L);
+        minus.setType(0);
+        minus.setAmount(new java.math.BigDecimal("30"));
+        minus.setTitle("物料扣回");
+        minus.setCreateUser(9L);
+        minus.setCreateTime(java.time.LocalDateTime.of(2026, 11, 10, 9, 0));
+        when(amounts.findSalaryOtherAmountList("2026-11", null)).thenReturn(Arrays.asList(plus, minus));
+        ReflectionTestUtils.setField(service, "salaryOtherAmountService", amounts);
+        UmsAdminService admins = mock(UmsAdminService.class);
+        UmsAdmin admin = new UmsAdmin();
+        admin.setId(9L);
+        admin.setUsername("finance");
+        admin.setNickName("财务甲");
+        when(admins.getItem(9L)).thenReturn(admin);
+        ReflectionTestUtils.setField(service, "adminService", admins);
+        when(access.authorizedShopIds()).thenReturn(null);
+        when(access.resolveShopId(any())).thenReturn(null);
+
+        IncentiveBoard board = service.dashboard("2026-11", null, 1, 1, 20)
+                .getTherapists().get(0);
+        assertEquals(0, new java.math.BigDecimal("70").compareTo(board.getSettlement().getAdjustment()),
+                "id=" + board.getMassagistId() + " adjustment=" + board.getSettlement().getAdjustment()
+                        + " details=" + board.getAdjustments().size());
+        assertEquals(2, board.getAdjustments().size());
+        assertEquals("活动补发", board.getAdjustments().get(0).getTitle());
+        assertEquals("财务甲", board.getAdjustments().get(0).getOperatorName());
+
+        String csv = service.exportCsv("2026-11", null);
+        assertTrue(csv.contains("活动补发 +¥100.00（财务甲）"), csv);
+        assertTrue(csv.contains("物料扣回 -¥30.00（财务甲）"), csv);
     }
 
     @Test void missingSampleLeavesRateBlankInsteadOfZero() throws Throwable {

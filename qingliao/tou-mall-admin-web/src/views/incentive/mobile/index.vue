@@ -137,11 +137,11 @@
               <span class="hero-label">{{ monthText(board.month) }}{{ published ? '已发布结算' : '接单奖励' }}</span>
               <span class="hero-tag">{{ published ? '已发布' : '预估' }}</span>
             </div>
-            <div class="hero-value">{{ cash(published ? published.subtotal : settlement.subtotal) }}</div>
+            <div class="hero-value">{{ cash(published ? published.gross : settlement.gross) }}</div>
             <p class="hero-note">
               {{ published
-                ? '财务已发布本月的结算快照，金额作为发放依据；下方过程数据仅供参考。'
-                : '基础、培训、复购' + (manager.manager ? '、店长' : '') + '奖励合计，仅含已满足条件的部分。' }}
+                ? '财务已发布本月的结算快照（含人工调整），金额作为发放依据；下方过程数据仅供参考。'
+                : '基础、培训、复购' + (manager.manager ? '、店长' : '') + '奖励合计，含人工调整，仅含已满足条件的部分。' }}
             </p>
             <div class="hero-settle">
               <span>{{ published ? '已发布应发' : '预计合作结算' }}</span>
@@ -176,7 +176,7 @@
               <div class="compose-box">
                 <div class="compose-head">
                   <span>结算构成（快照）</span>
-                  <small>发布后金额冻结，不随排班、考核与规则变化</small>
+                  <small>发布后金额冻结，不随排班、认证与规则变化</small>
                 </div>
                 <div class="compose-row">
                   <span>基础服务费</span>
@@ -195,22 +195,22 @@
                   <span>复购激励</span>
                   <b>{{ cash(published.repurchaseAmount) }}</b>
                   <em v-if="numberValue(published.repurchasePotential) > numberValue(published.repurchaseAmount)">
-                    未达门槛潜力 {{ cash(published.repurchasePotential) }}
+                    未达标准潜力 {{ cash(published.repurchasePotential) }}
                   </em>
                 </div>
                 <div class="compose-row">
                   <span>其他调整</span>
-                  <b>{{ cash(published.adjustmentAmount) }}</b>
+                  <b>{{ signedCash(published.adjustmentAmount) }}</b>
                 </div>
                 <div class="compose-row total">
-                  <span>小计</span>
+                  <span>调整前小计</span>
                   <b>{{ cash(published.subtotal) }}</b>
                 </div>
               </div>
 
               <div class="compose-box">
                 <div class="compose-row">
-                  <span>含服务费金额</span>
+                  <span>调整后合计</span>
                   <b>{{ cash(published.gross) }}</b>
                 </div>
                 <div class="compose-row">
@@ -314,7 +314,7 @@
               <span>
                 <b class="toggle-title">
                   复购接单奖励
-                  <em class="status-tag" :class="repurchase.retentionEligible ? 'done' : 'pending'">{{ repurchase.retentionEligible ? '留存已达标' : '留存待达标' }}</em>
+                  <em class="status-tag" :class="repurchase.retentionEligible ? 'done' : 'pending'">{{ repurchase.retentionEligible ? '留存已达成' : '留存待达成' }}</em>
                 </b>
                 <small>30 天复购 {{ conversionRateText }} · 10 天复购 {{ repurchase.tenDayHeadCount || 0 }} 头 · 已计入 {{ cash(repurchaseApplied) }} / 理论 {{ cash(repurchase.potentialAmount) }}</small>
               </span>
@@ -339,9 +339,9 @@
                   <template v-else-if="repurchase.retentionSample < (repurchase.minRetentionSample || 0)">
                     样本不足 {{ repurchase.minRetentionSample }} 人次，仅展示不判合格。
                   </template>
-                  <template v-else-if="!repurchase.retentionEligible">门槛未达成，复购奖励暂不计入。</template>
-                  <template v-else-if="numberValue(repurchase.appliedTierAmount) === 0">门槛已达成，但本月未达复购档位。</template>
-                  <template v-else>门槛已达成，复购奖励计入当月。</template>
+                  <template v-else-if="!repurchase.retentionEligible">留存标准未达成，复购奖励暂不计入。</template>
+                  <template v-else-if="numberValue(repurchase.appliedTierAmount) === 0">留存标准已达成，但本月未达到复购档位。</template>
+                  <template v-else>留存标准已达成，复购奖励计入当月。</template>
                 </p>
                 <p class="window-line">留存窗口 {{ repurchase.retentionWindowStart }} 至 {{ repurchase.retentionWindowEnd }}</p>
               </div>
@@ -391,7 +391,7 @@
                   <div class="progress">
                     <i :style="{width: repurchaseProgressWidth}"></i>
                   </div>
-                  <small>未计入部分待门槛/档位达成后自动补入</small>
+                  <small>未计入部分待标准/档位达成后自动补入</small>
                 </div>
               </div>
 
@@ -439,7 +439,7 @@
                 <div>
                   <small>10 天复购奖励</small>
                   <b>{{ cash(repurchase.appliedTenDayAmount) }}</b>
-                  <span>{{ repurchase.retentionEligible ? '按递增单价累计' : '留存达标后计入' }}</span>
+                  <span>{{ repurchase.retentionEligible ? '按递增单价累计' : '留存达成后计入' }}</span>
                 </div>
               </div>
 
@@ -465,8 +465,8 @@
               @click="toggleDetail('training')">
               <span>
                 <b class="toggle-title">
-                  培训达标奖励
-                  <em v-if="completedThisMonthCount" class="status-tag done">当月达标 {{ completedThisMonthCount }}</em>
+                  培训奖励
+                  <em v-if="completedThisMonthCount" class="status-tag done">当月达成 {{ completedThisMonthCount }}</em>
                 </b>
                 <small>已登记 {{ registeredTrainingCount }} / {{ trainingProjects.length }} 项 · 进行中 {{ activeTraining.length }} 项</small>
               </span>
@@ -477,10 +477,10 @@
             </button>
 
             <div v-show="open('training')" class="card-body">
-              <p class="card-note intro-note">通过考核的次日起累计对应项目订单，达到目标后计入达标当月，之后月份不重复。</p>
+              <p class="card-note intro-note">通过认证的次日起累计对应项目订单，达到目标后计入达成当月，之后月份不重复。</p>
 
               <div v-if="!activeTraining.length" class="training-empty">
-                当月没有进行中的培训项目，下方为全部项目与考核状态。
+                当月没有进行中的培训项目，下方为全部项目与认证状态。
               </div>
 
               <div v-for="group in trainingGroups" :key="group.name" class="training-group">
@@ -489,7 +489,7 @@
                   <div class="training-row-head">
                     <div class="training-name">
                       <b>{{ project.projectName }}</b>
-                      <small>{{ project.passedAt ? project.passedAt + ' 通过考核 · 次日起累计' : '尚未登记考核' }}</small>
+                      <small>{{ project.passedAt ? project.passedAt + ' 通过认证 · 次日起累计' : '尚未登记认证' }}</small>
                     </div>
                     <span class="status-tag" :class="trainingTagClass(project)">{{ trainingLabel(project) }}</span>
                   </div>
@@ -507,7 +507,7 @@
               </div>
 
               <p class="card-note">
-                全感舒筋 6 个部位与头部水疗 60 / 90 分钟分别独立累计；未登记考核的项目不累计。
+                全感舒筋 6 个部位与头部水疗 60 / 90 分钟分别独立累计；未登记认证的项目不累计。
               </p>
             </div>
           </section>
@@ -523,7 +523,7 @@
                   店长奖励
                   <em class="status-tag" :class="managerAchievedCount ? 'done' : 'muted'">{{ managerAchievedCount }} / {{ manager.shops.length }} 家达成</em>
                 </b>
-                <small>门店目标（业绩 / 复购）达成后，按全部实际值提点</small>
+                <small>门店目标（业绩 / 复购）达成后，按全部实际值 × 奖励比例</small>
               </span>
               <span class="toggle-side">
                 <strong class="toggle-amount">{{ cash(manager.totalAmount) }}</strong>
@@ -542,7 +542,7 @@
                 </div>
                 <div class="manager-meta">
                   <span>{{ shop.metricType === 1 ? '复购' : '实收' }} {{ cash(shop.actualRevenue) }} / 目标 {{ cash(shop.targetRevenue) }}</span>
-                  <span>提点 {{ percent(shop.commissionRate, 0) }}</span>
+                  <span>奖励比例 {{ percent(shop.commissionRate, 0) }}</span>
                 </div>
                 <p class="card-note">
                   {{ shop.achieved
@@ -578,10 +578,25 @@
                   <b>{{ managerGapSummary(shop) }}</b>
                 </div>
               </div>
-              <div class="kv"><span>培训达标奖励</span><b>{{ cash(settlement.trainingReward) }}</b></div>
+              <div class="kv"><span>培训奖励</span><b>{{ cash(settlement.trainingReward) }}</b></div>
               <div class="kv"><span>复购接单奖励</span><b>{{ cash(settlement.repurchaseReward) }}</b></div>
-              <div v-if="numberValue(settlement.adjustment) !== 0" class="kv"><span>其他调整</span><b>{{ cash(settlement.adjustment) }}</b></div>
-              <div class="kv total"><span>接单奖励合计</span><b>{{ cash(settlement.subtotal) }}</b></div>
+              <div v-if="adjustments.length" class="adjust-mobile">
+                <div class="adjust-mobile-title">
+                  <span>人工调整明细</span>
+                  <em>{{ adjustments.length }} 笔 · 合计 {{ signedCash(settlement.adjustment) }}</em>
+                </div>
+                <div v-for="(item, index) in adjustments" :key="item.id || index" class="kv adjust-kv">
+                  <span>
+                    {{ item.title || '结算调整' }}
+                    <em v-if="item.createTime"> · {{ String(item.createTime).slice(0, 10) }}</em>
+                  </span>
+                  <b :class="{minus: numberValue(item.signedAmount) < 0}">{{ signedCash(item.signedAmount) }}</b>
+                </div>
+              </div>
+              <div v-else-if="numberValue(settlement.adjustment) !== 0" class="kv">
+                <span>其他调整</span><b>{{ signedCash(settlement.adjustment) }}</b>
+              </div>
+              <div class="kv total"><span>调整前小计</span><b>{{ cash(settlement.subtotal) }}</b></div>
               <div class="kv"><span>调整后合计</span><b>{{ cash(settlement.gross) }}</b></div>
               <div class="kv"><span>服务费折算（÷{{ decimal(settlement.serviceFeeDivisor || 1.068, 3) }}）</span><b>{{ cash(settlement.preTax) }}</b></div>
               <div class="kv"><span>税费预估</span><b>−{{ cash(settlement.tax) }}</b></div>
@@ -656,7 +671,7 @@ export default {
     return {
       month: currentMonth(),
       currentMonth: currentMonth(),
-      // 2026-11 之前的薪资在旧版工资系统，避免两套数字并存
+      // 2026-11 之前的结算在历史劳务结算系统，避免两套数字并存
       minMonth: '2026-11',
       board: null,
       config: null,
@@ -697,6 +712,9 @@ export default {
     },
     settlement() {
       return (this.board && this.board.settlement) || {}
+    },
+    adjustments() {
+      return (this.board && this.board.adjustments) || []
     },
     warnings() {
       return (this.board && this.board.warnings) || []
@@ -807,7 +825,7 @@ export default {
     },
     tierStateText() {
       if (!this.repurchase.retentionEligible) {
-        return '留存达标后计入'
+        return '留存达成后计入'
       }
       if (this.repurchase.conversionSampleSufficient === false) {
         return '样本不足，暂不计档'
@@ -820,7 +838,7 @@ export default {
     tierHint() {
       const r = this.repurchase
       if (!r.retentionEligible) {
-        return '老客留存率达标后，30 天与 10 天复购奖励才计入；当前仅展示可达金额。'
+        return '老客留存率达到标准后，30 天与 10 天复购奖励才计入；当前仅展示可达金额。'
       }
       if (r.conversionSampleSufficient === false) {
         return '新客样本 ' + this.count(r.newCustomerCount) + ' / ' + this.count(r.minNewSample)
@@ -908,6 +926,16 @@ export default {
       const places = digits === undefined ? 2 : digits
       return '¥' + money(value, places)
     },
+    signedCash(value, digits) {
+      if (this.moneyHidden) {
+        return '••••'
+      }
+      const places = digits === undefined ? 2 : digits
+      const num = numberValue(value)
+      if (num > 0) return '+¥' + money(num, places)
+      if (num < 0) return '-¥' + money(Math.abs(num), places)
+      return '¥' + money(0, places)
+    },
     monthText(month) {
       const parts = String(month || '').split('-')
       if (parts.length !== 2) {
@@ -992,23 +1020,23 @@ export default {
         return ''
       }
       if (numberValue(shop.targetRevenue) <= 0) {
-        return '门店目标未设置，当前奖励为零；设置目标后按全部金额提点，不只计算超出部分。'
+        return '门店目标未设置，当前奖励为零；设置目标后按全部金额 × 奖励比例，不只计算超出部分。'
       }
       return '目标尚未完成，当前奖励为零；' + this.managerGapSummary(shop)
-        + '，完成后按全部' + (shop.metricType === 1 ? '复购' : '实收') + '金额提点，不只计算超出部分。'
+        + '，完成后按全部' + (shop.metricType === 1 ? '复购' : '实收') + '金额 × 奖励比例，不只计算超出部分。'
     },
     trainingLabel(project) {
       if (!project || !project.passedAt) {
         return '未登记'
       }
       if (project.status === 'completed-this-month') {
-        return '当月达标'
+        return '当月达成'
       }
       if (project.status === 'completed') {
-        return '已达标'
+        return '已达成'
       }
       if (project.status === 'paid') {
-        return '已计发'
+        return '已计入'
       }
       if (project.status === 'upcoming') {
         return '待开始'
@@ -1032,16 +1060,16 @@ export default {
     },
     trainingNote(project) {
       if (!project || !project.passedAt) {
-        return '未登记考核，暂不累计'
+        return '未登记认证，暂不累计'
       }
       if (project.status === 'completed-this-month') {
-        return (project.completionDate || '') + ' 达标 · 计入当月'
+        return (project.completionDate || '') + ' 达成 · 计入当月'
       }
       if (project.status === 'completed') {
         return (project.completionMonth || '') + ' 已计入 · 不重复'
       }
       if (project.status === 'paid') {
-        return (project.paidMonth || '') + ' 已计发 · 不再重复'
+        return (project.paidMonth || '') + ' 已计入 · 不再重复'
       }
       if (project.status === 'upcoming') {
         return (project.startDate || '') + ' 起开始累计'
@@ -1056,12 +1084,12 @@ export default {
         return '已计入'
       }
       if (project.status === 'paid') {
-        return '已计发'
+        return '已计入'
       }
       if (project.status === 'completed-this-month') {
         return '+' + this.cash(project.earnedAmount, 0)
       }
-      return '达标 ' + this.cash(project.configuredAmount, 0)
+      return '达成 ' + this.cash(project.configuredAmount, 0)
     },
     shiftMonth(delta) {
       if (this.loading) {
@@ -2369,6 +2397,54 @@ export default {
 
 .settlement-body {
   border-top: 1px solid var(--line-light);
+}
+
+.adjust-mobile {
+  margin: 2px 0 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--line-light);
+  border-radius: 10px;
+  background: rgba(246, 241, 232, 0.45);
+}
+
+.adjust-mobile-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 4px;
+
+  span {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  em {
+    font-size: 10px;
+    color: var(--muted);
+    font-style: normal;
+  }
+}
+
+.adjust-kv {
+  border-bottom: 0;
+  padding: 5px 0;
+
+  span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  b {
+    color: #2E7D32;
+
+    &.minus {
+      color: #C62828;
+    }
+  }
 }
 
 .kv {

@@ -52,6 +52,7 @@ import com.macro.mall.incentive.model.ManagerShopReward;
 import com.macro.mall.incentive.model.RepurchaseMetrics;
 import com.macro.mall.incentive.model.SalaryDetailRow;
 import com.macro.mall.incentive.model.ServiceDetailRow;
+import com.macro.mall.incentive.model.SettlementAdjustment;
 import com.macro.mall.incentive.model.SettlementResult;
 import com.macro.mall.incentive.model.ShopRepeatAmount;
 import com.macro.mall.incentive.model.TrainingOrder;
@@ -65,14 +66,17 @@ import com.macro.mall.service.MassagistService;
 import com.macro.mall.service.OrderService;
 import com.macro.mall.service.SalaryOtherAmountService;
 import com.macro.mall.service.SalaryRecordService;
+import com.macro.mall.service.UmsAdminService;
 import com.macro.mall.service.shop.ShopService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.CollectionUtils;
+import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
@@ -149,6 +153,9 @@ public class IncentiveDataService {
 
     @Autowired
     private SalaryOtherAmountService salaryOtherAmountService;
+
+    @Autowired
+    private UmsAdminService adminService;
 
     @Autowired
     private SalaryRecordService salaryRecordService;
@@ -608,10 +615,10 @@ public class IncentiveDataService {
         if (request == null || request.getMassagistId() == null
                 || request.getProjectKey() == null || request.getProjectKey().trim().isEmpty()
                 || request.getPassedAt() == null) {
-            throw new BusinessException("疗愈师、培训项目和考核日不能为空");
+            throw new BusinessException("疗愈师、培训项目和认证日不能为空");
         }
         if (request.getPassedAt().isAfter(LocalDate.now())) {
-            throw new BusinessException("考核日不能晚于今天");
+            throw new BusinessException("认证日不能晚于今天");
         }
         Massagist massagist = massagistService.getById(request.getMassagistId());
         if (massagist == null) {
@@ -691,11 +698,11 @@ public class IncentiveDataService {
         accessService.requireGlobal();
         MassagistTrainingCert cert = certMapper.selectById(certId);
         if (cert == null) {
-            throw new BusinessException("考核记录不存在");
+            throw new BusinessException("认证记录不存在");
         }
         if (cert.getPaidMonth() != null && !cert.getPaidMonth().trim().isEmpty()) {
-            throw new BusinessException("该考核已于 " + cert.getPaidMonth()
-                    + " 计发，删除会造成重复发放；如确需删除，请先清除已计发标记");
+            throw new BusinessException("该认证已于 " + cert.getPaidMonth()
+                    + " 计入，删除会造成重复奖励；如确需删除，请先清除已计入标记");
         }
         MassagistTrainingCertLog log = new MassagistTrainingCertLog();
         log.setCertId(cert.getId());
@@ -713,7 +720,7 @@ public class IncentiveDataService {
     @Transactional(rollbackFor = Exception.class)
     public MassagistTrainingCert manualCert(TrainingManualCertRequest request) {
         if (!teamCertProperties.enabled()) {
-            throw new BusinessException("内训考核功能尚未开启");
+            throw new BusinessException("内训认证功能尚未开启");
         }
         accessService.requireSuperAdmin();
         if (request == null || request.getMassagistId() == null
@@ -739,7 +746,7 @@ public class IncentiveDataService {
 
     public void revokeCert(Long certId, String reason) {
         if (!teamCertProperties.enabled()) {
-            throw new BusinessException("内训考核功能尚未开启");
+            throw new BusinessException("内训认证功能尚未开启");
         }
         certificationService.revoke(certId, reason);
     }
@@ -761,7 +768,7 @@ public class IncentiveDataService {
 
     public void voidAssessment(Long id, String reason) {
         if (!teamCertProperties.enabled()) {
-            throw new BusinessException("内训考核功能尚未开启");
+            throw new BusinessException("内训认证功能尚未开启");
         }
         certificationService.voidAssessment(id, reason);
     }
@@ -830,7 +837,7 @@ public class IncentiveDataService {
         if (request.getCommissionRate() == null
                 || request.getCommissionRate().compareTo(BigDecimal.ZERO) < 0
                 || request.getCommissionRate().compareTo(new BigDecimal("100")) > 0) {
-            throw new BusinessException("提点比例必须在 0–100 之间");
+            throw new BusinessException("奖励比例必须在 0–100 之间");
         }
         if (request.getManagerMassagistId() != null
                 && massagistService.getById(request.getManagerMassagistId()) == null) {
@@ -878,10 +885,10 @@ public class IncentiveDataService {
         csv.append("数据月份,").append(csv(dashboard.getMonth()))
                 .append(",数据截止,").append(csv(String.valueOf(dashboard.getCutoff())))
                 .append('\n');
-        csv.append("门店,疗愈师,合作状态,加入天数,折算时长(分钟),基础服务费单价(元/分钟),基础薪资,店长奖励,")
-                .append("考核通过部位,培训补贴,复购激励,复购潜力,老客60天留存率(%),可观察老客到店人次,")
+        csv.append("门店,疗愈师,合作状态,加入天数,折算时长(分钟),基础服务费单价(元/分钟),基础服务费,店长奖励,")
+                .append("认证通过部位,培训奖励,复购激励,复购潜力,老客60天留存率(%),可观察老客到店人次,")
                 .append("新客30天复购率(%),新客人数,新客10天复购(单),")
-                .append("其他调整,激励合计,税前预估,个税预估,结算预估\n");
+                .append("其他调整,调整明细,激励小计(调整前),调整后合计,税前预估,个税预估,结算预估\n");
         for (IncentiveBoard board : dashboard.getTherapists()) {
             csv.append(csv(board.getShopName())).append(',')
                     .append(csv(board.getMassagistName())).append(',')
@@ -906,7 +913,9 @@ public class IncentiveDataService {
                     .append(board.getRepurchase().getTenDayHeadCount() == null
                             ? "" : board.getRepurchase().getTenDayHeadCount()).append(',')
                     .append(board.getSettlement().getAdjustment()).append(',')
+                    .append(csv(adjustmentDetailText(board))).append(',')
                     .append(board.getSettlement().getSubtotal()).append(',')
+                    .append(board.getSettlement().getGross()).append(',')
                     .append(board.getSettlement().getPreTax()).append(',')
                     .append(board.getSettlement().getTax()).append(',')
                     .append(board.getSettlement().getNet()).append('\n');
@@ -1050,6 +1059,18 @@ public class IncentiveDataService {
             BigDecimal signed = item.getType() != null && item.getType() == 0
                     ? item.getAmount().negate() : item.getAmount();
             context.otherAmounts.merge(item.getMassagistId(), signed, BigDecimal::add);
+            context.otherAmountDetails
+                    .computeIfAbsent(item.getMassagistId(), k -> new ArrayList<>()).add(item);
+            if (item.getCreateUser() != null) {
+                context.operatorNames.computeIfAbsent(item.getCreateUser(), id -> {
+                    UmsAdmin admin = adminService.getItem(id);
+                    if (admin == null) {
+                        return null;
+                    }
+                    return StringUtils.hasText(admin.getNickName())
+                            ? admin.getNickName().trim() : admin.getUsername();
+                });
+            }
         }
 
         String taxStart = taxStartMonth(month);
@@ -1276,7 +1297,7 @@ public class IncentiveDataService {
                 && base.getReceptionExcessMinutes().signum() > 0) {
             board.getWarnings().add("接待工时超过排班上限 " + plain(base.getReceptionCapMinutes())
                     + " 分钟，超出 " + plain(base.getReceptionExcessMinutes())
-                    + " 分钟未计入基础薪资（接待不影响接待上限内的正常计提）。");
+                    + " 分钟未计入基础服务费（接待不影响接待上限内的正常计提）。");
         }
         TrainingSection training = trainingSection(context, massagist);
         board.setTraining(training);
@@ -1288,6 +1309,27 @@ public class IncentiveDataService {
         board.setManager(manager);
 
         BigDecimal adjustment = context.otherAmounts.getOrDefault(massagist.getId(), BigDecimal.ZERO);
+        List<SettlementAdjustment> adjustmentDetails = new ArrayList<>();
+        for (SalaryOtherAmount item : context.otherAmountDetails
+                .getOrDefault(massagist.getId(), new ArrayList<>())) {
+            SettlementAdjustment detail = new SettlementAdjustment();
+            detail.setId(item.getId());
+            detail.setType(item.getType());
+            detail.setAmount(item.getAmount());
+            detail.setSignedAmount(item.getType() != null && item.getType() == 0
+                    ? item.getAmount().negate() : item.getAmount());
+            detail.setTitle(item.getTitle());
+            detail.setContent(item.getContent());
+            detail.setOperatorName(context.operatorNames.get(item.getCreateUser()));
+            detail.setCreateTime(item.getCreateTime());
+            adjustmentDetails.add(detail);
+        }
+        adjustmentDetails.sort(Comparator
+                .comparing(SettlementAdjustment::getCreateTime,
+                        Comparator.nullsLast(Comparator.reverseOrder()))
+                .thenComparing(SettlementAdjustment::getId,
+                        Comparator.nullsLast(Comparator.reverseOrder())));
+        board.setAdjustments(adjustmentDetails);
         List<SalaryRecord> prior = context.priorSalaryByMassagist
                 .getOrDefault(massagist.getId(), new ArrayList<>());
         BigDecimal priorAnnual = prior.stream()
@@ -1605,7 +1647,7 @@ public class IncentiveDataService {
             board.getWarnings().add("老客留存样本不足 " + metrics.getMinRetentionSample()
                     + " 人次，留存率仅供参考，复购激励暂不计入。");
         } else if (!Boolean.TRUE.equals(metrics.getRetentionEligible())) {
-            board.getWarnings().add("老客 60 天留存未达门槛，复购激励暂不计入，潜力金额仅供参考。");
+            board.getWarnings().add("老客 60 天留存未达标准，复购激励暂不计入，潜力金额仅供参考。");
         }
         if (Boolean.FALSE.equals(metrics.getConversionSampleSufficient())) {
             board.getWarnings().add("新客 30 天样本不足 " + metrics.getMinNewSample()
@@ -1636,7 +1678,7 @@ public class IncentiveDataService {
         if (unbound > 0) {
             warnings.add("有 " + unbound + " 个培训项目尚未绑定线上项目 ID，暂按部位/时长匹配，建议绑定后复核。");
         }
-        warnings.add("店长奖励、培训补贴与其他调整可能与现有手工结算重复，请财务在正式结算前核对。");
+        warnings.add("店长奖励、培训奖励与其他调整可能与现有手工结算重复，请财务在正式结算前核对。");
         warnings.add("复购按首单月归属，二次到店统计至 " + context.cutoff
                 + "；个税为预估，最终以财务结算为准。");
     }
@@ -1725,6 +1767,26 @@ public class IncentiveDataService {
         return metricType == ShopIncentiveTarget.METRIC_REPEAT ? "复购目标" : "业绩目标";
     }
 
+    static String adjustmentDetailText(IncentiveBoard board) {
+        if (board == null || board.getAdjustments() == null || board.getAdjustments().isEmpty()) {
+            return "";
+        }
+        return board.getAdjustments().stream().map(item -> {
+            BigDecimal amount = item.getAmount() == null ? BigDecimal.ZERO : item.getAmount();
+            BigDecimal signed = item.getSignedAmount() == null ? amount : item.getSignedAmount();
+            StringBuilder text = new StringBuilder();
+            if (StringUtils.hasText(item.getTitle())) {
+                text.append(item.getTitle().trim()).append(' ');
+            }
+            text.append(signed.signum() < 0 ? "-¥" : "+¥")
+                    .append(amount.abs().setScale(2, RoundingMode.HALF_UP).toPlainString());
+            if (StringUtils.hasText(item.getOperatorName())) {
+                text.append("（").append(item.getOperatorName().trim()).append("）");
+            }
+            return text.toString();
+        }).collect(Collectors.joining("；"));
+    }
+
     private String csv(String value) {
         if (value == null) {
             return "";
@@ -1798,6 +1860,8 @@ public class IncentiveDataService {
         /** 门店当月复购金额，只装复购目标的门店。 */
         private Map<Long, BigDecimal> repeatByShop = new HashMap<>();
         private Map<Long, BigDecimal> otherAmounts = new HashMap<>();
+        private Map<Long, List<SalaryOtherAmount>> otherAmountDetails = new HashMap<>();
+        private Map<Long, String> operatorNames = new HashMap<>();
         private Map<Long, List<SalaryRecord>> priorSalaryByMassagist = new HashMap<>();
         private List<String> warnings = new ArrayList<>();
     }
