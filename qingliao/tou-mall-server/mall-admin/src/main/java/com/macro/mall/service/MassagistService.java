@@ -120,9 +120,18 @@ public class MassagistService extends BaseService<MassagistMapper, Massagist> {
         LambdaQueryWrapper<Massagist> queryWrapper = new LambdaQueryWrapper();
         queryWrapper.eq(Massagist::getStatus, 1);
         queryWrapper.eq(Massagist::getShopId, shopId);
-        List<Massagist> list = list(queryWrapper);
+        List<Massagist> list = new ArrayList<>(list(queryWrapper));
         try {
             List<Long> massagistSchedulesList = massagistSchedulesService.getMassagistSchedulesList(day, shopId);
+            // 当天调入本店的人档案在别的门店，按接单门店并入排序列表（调店优先排在最前）
+            Set<Long> ownIds = list.stream().map(Massagist::getId).collect(Collectors.toSet());
+            List<Long> inboundIds = massagistSchedulesList.stream()
+                    .filter(id -> id != null && !ownIds.contains(id)).distinct().collect(Collectors.toList());
+            for (Massagist massagist : listByIdsAcrossShops(inboundIds)) {
+                if (massagist != null && Integer.valueOf(1).equals(massagist.getStatus())) {
+                    list.add(massagist);
+                }
+            }
             list.forEach(s -> s.setSequence(massagistSchedulesList.indexOf(s.getId()) + 1));
             return list.stream().sorted(Comparator.comparing(Massagist::getSequence)).collect(Collectors.toList());
         } catch (Exception e) {
