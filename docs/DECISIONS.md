@@ -329,3 +329,9 @@ jar 从 `git archive origin/main` 干净导出、JDK17（release=8）打包，sh
 **2026-12-06 决定：轻疗激励中心统一入口与灵活用工用词（第二批）已发生产 `4c2cfc3`（jar 03:09 / 管理端 dist 03:11 / 菜单 SQL 03:12）。**
 
 发布顺序 **jar → dist → 菜单 SQL**：菜单改名与新增只影响前端入口，旧 dist 不认识 `incentiveSettings` 路由，先换 dist 再改菜单，避免旧页面点到新菜单 404。生产库快照 `tou_mall_current-20261205T190714Z.sql.gz`（174 表），预检 0 FAIL。菜单脚本 `sql/prod/2026-12-05-incentive-ia-wording.sql`：备份表 `ums_menu_bak_20261205` / `ums_role_menu_relation_bak_20261205`；`analysis`→「数据与激励」；`salaryDetail/salarySet hidden=1`；新增 `incentiveSettings`(203)，按原激励中心持有角色授权 **5/7/9/10/11**（生产比测试多店铺运营、店长，与「能看到激励中心即可看到激励设置」一致）。探针：jar `Implementation-Build=4c2cfc3…` PID 3407621、dist 双域名 build-info `4c2cfc3` + 25/25 标记、健康 200、启动后三类日志指纹 0；tag `prod-qingliao-mall-api-20261206-0309` / `prod-qingliao-mall-web-20261206-0311`。回滚：jar `/server/java/fully/backup/20261206-030911/`，dist `dist.bak-20261206-031129`，SQL 回滚语句见脚本末尾注释。详见 `qingliao/docs/ops/生产上线手册.md` §29。遗留：生产账号实际点击验收（菜单/页签/保存/移动端）。
+
+---
+
+**2026-12-06 决定：月度结算单「导出结算单」无反应按前端 Blob 缺失修复，已发生产 `3d416f9`（仅管理端 dist）。**
+
+原因：`responseType:'blob'` 时 request.js 对非 JSON 返回整个 response，页面把 response 直接传给 file-saver `saveAs`，普通对象无法 `URL.createObjectURL`，TypeError 被 async 吞掉，表现为点击无反应。修复与其它导出页一致：`saveAs(new Blob([res.data], {type:'text/csv;charset=utf-8'}), ...)`；今后 CSV/Blob 导出均按此写法，不要把 response 直接交 saveAs。发布：`release-dist.mjs --env prod` 从 `3d416f9` 构建（25/25 标记，入口 `app.c56dd22b…` 同名，tgz sha256 `2c1af58e…`），12:54:27 切换，备份 `dist.bak-20261206-125427`；双域名 build-info `commit=3d416f99 / env=prod`、结算 chunk `41.a7643b…` 与本地构建 md5 一致、首页/API 200；tag `prod-qingliao-mall-web-20261206-1254`。测试环境已用无头浏览器真实点击下载 CSV 验证。详见 §31。
