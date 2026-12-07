@@ -118,6 +118,8 @@ model Product {
   unitEn          String   @default("") @map("unit_en")
   // 后台上传的商品图（相对 uploads 的 key）；为空时小程序回退到内置系列插画。
   imageUrl        String   @default("") @map("image_url")
+  // 是否支持快递到家：开启后小程序可下快递单，库存从品牌仓（store_id='brand'）占用。
+  shipEnabled     Boolean  @default(false) @map("ship_enabled")
   // 总部默认排序：同系列同分类内生效，门店可用 Stock.sortOrder 覆盖。
   sortOrder       Int      @default(0) @map("sort_order")
   updatedAt       DateTime @map("updated_at")
@@ -452,6 +454,15 @@ model Order {
   paidAt        DateTime? @map("paid_at")
   deliveredAt   DateTime? @map("delivered_at")
   refundPending Boolean   @default(false) @map("refund_pending")
+  // 履约方式：pickup 到店自提 / ship 快递到家。历史订单一律视为 pickup。
+  fulfillment      String    @default("pickup")
+  receiverName     String?   @map("receiver_name")
+  receiverPhone    String?   @map("receiver_phone")
+  receiverAddress  String?   @db.Text @map("receiver_address")
+  shippingFeeCents Int       @default(0) @map("shipping_fee_cents")
+  shippingCompany  String?   @map("shipping_company")
+  shippingNo       String?   @map("shipping_no")
+  shippedAt        DateTime? @map("shipped_at")
 
   // storeId 允许为 'brand'（品牌零售 / 总部），因此不设外键，仅保留字符串标识。
   customer Customer?   @relation(fields: [customerId], references: [id])
@@ -462,6 +473,7 @@ model Order {
 
   @@index([storeId, status, createdAt])
   @@index([customerId, createdAt])
+  @@index([fulfillment, status, createdAt])
   @@map("orders")
 }
 

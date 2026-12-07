@@ -14,6 +14,12 @@ import { logAction } from '../common/logs';
 import { UPLOAD_ROOT } from '../common/assets';
 import { IMAGE_CONTENT_TYPES, matchesImageSignature } from '../common/image';
 import { StaffService } from '../auth/staff.service';
+import {
+  RETAIL_SHIPPING_SETTING_KEY,
+  loadRetailShippingPolicy,
+  normalizeRetailShippingPolicy,
+  type RetailShippingPolicy
+} from '../orders/retail-shipping.policy';
 
 /** 与顾客端一致：醒 → 松 → 庆 → 眠。 */
 const SERIES_RANK_ORDER: Record<string, number> = { xing: 0, song: 1, qing: 2, mian: 3 };
@@ -44,6 +50,10 @@ export type ProductInput = {
   tagEn?: string;
   unit?: string;
   unitEn?: string;
+  /** 零售商品是否支持快递到家；茶饮（kind=tea）不允许开启。 */
+  shipEnabled?: boolean;
+  /** 品牌仓快递库存（件），写入 Stock(storeId='brand')。 */
+  shipStock?: number;
 };
 
 export type StoreInput = {
@@ -132,17 +142,24 @@ export class AdminService {
   ) {}
 
   private async stockTotals() {
-    const [gramSums, soldOut] = await Promise.all([
-      this.prisma.stock.groupBy({ by: ['productId'], _sum: { grams: true } }),
+    const [gramSums, soldOut, brand] = await Promise.all([
+      // 门店库存合计不含品牌仓；快递库存单独展示，避免「总库存」口径混入线上仓。
       this.prisma.stock.groupBy({
         by: ['productId'],
-        where: { soldOut: true },
+        where: { storeId: { not: 'brand' } },
+        _sum: { grams: true }
+      }),
+      this.prisma.stock.groupBy({
+        by: ['productId'],
+        where: { soldOut: true, storeId: { not: 'brand' } },
         _count: { _all: true }
-      })
+      }),
+      this.prisma.stock.findMany({ where: { storeId: 'brand' }, select: { productId: true, grams: true } })
     ]);
     const grams = new Map(gramSums.map((row) => [row.productId, row._sum.grams ?? 0]));
     const soldOutCount = new Map(soldOut.map((row) => [row.productId, row._count._all]));
-    return { grams, soldOutCount };
+    const shipStock = new Map(brand.map((row) => [row.productId, row.grams]));
+    return { grams, soldOutCount, shipStock };
   }
 
   async listProducts() {
@@ -161,7 +178,8 @@ export class AdminService {
     return rows.map((row) => ({
       ...mapProduct(row),
       totalGrams: totals.grams.get(row.id) ?? 0,
-      soldOutStores: totals.soldOutCount.get(row.id) ?? 0
+      soldOutStores: totals.soldOutCount.get(row.id) ?? 0,
+      shipStock: totals.shipStock.get(row.id) ?? 0
     }));
   }
 
@@ -197,14 +215,21 @@ export class AdminService {
   async findProduct(id: string) {
     const row = await this.prisma.product.findUnique({ where: { id } });
     if (!row) throw notFound('商品不存在');
-    const [grams, soldOut] = await Promise.all([
-      this.prisma.stock.aggregate({ where: { productId: id }, _sum: { grams: true } }),
-      this.prisma.stock.count({ where: { productId: id, soldOut: true } })
+    const [grams, soldOut, brand] = await Promise.all([
+      this.prisma.stock.aggregate({
+        where: { productId: id, storeId: { not: 'brand' } },
+        _sum: { grams: true }
+      }),
+      this.prisma.stock.count({ where: { productId: id, soldOut: true, storeId: { not: 'brand' } } }),
+      this.prisma.stock.findUnique({
+        where: { storeId_productId: { storeId: 'brand', productId: id } }
+      })
     ]);
     return {
       ...mapProduct(row),
       totalGrams: grams._sum.grams ?? 0,
-      soldOutStores: soldOut
+      soldOutStores: soldOut,
+      shipStock: brand?.grams ?? 0
     };
   }
 
@@ -273,6 +298,19 @@ export class AdminService {
           data: stores.map((store) => ({ storeId: store.id, productId: id, grams: 0, soldOut: false }))
         });
       }
+      if (input.shipEnabled === true) {
+        if (kind === 'tea') throw badRequest('茶饮不能开启快递，请选择零售商品');
+        await tx.product.update({ where: { id }, data: { shipEnabled: true } });
+      }
+      if (input.shipStock != null) {
+        const stock = Math.round(Number(input.shipStock));
+        if (!Number.isInteger(stock) || stock < 0 || stock > 100000) throw badRequest('快递库存无效');
+        await tx.stock.upsert({
+          where: { storeId_productId: { storeId: 'brand', productId: id } },
+          create: { storeId: 'brand', productId: id, grams: stock, soldOut: false },
+          update: { grams: stock }
+        });
+      }
       await logAction(tx, {
         actorId: staff.id,
         actorName: staff.name,
@@ -336,6 +374,20 @@ export class AdminService {
     if (input.tagEn != null) data.tagEn = input.tagEn;
     if (input.unit != null) data.unitZh = input.unit;
     if (input.unitEn != null) data.unitEn = input.unitEn;
+    if (input.shipEnabled != null) {
+      const kind = input.kind || row.kind;
+      if (input.shipEnabled && kind === 'tea') throw badRequest('茶饮不能开启快递，请选择零售商品');
+      data.shipEnabled = input.shipEnabled;
+    }
+    if (input.shipStock != null) {
+      const stock = Math.round(Number(input.shipStock));
+      if (!Number.isInteger(stock) || stock < 0 || stock > 100000) throw badRequest('快递库存无效');
+      await this.prisma.stock.upsert({
+        where: { storeId_productId: { storeId: 'brand', productId: id } },
+        create: { storeId: 'brand', productId: id, grams: stock, soldOut: false },
+        update: { grams: stock }
+      });
+    }
     if (!Object.keys(data).length) return this.findProduct(id);
     data.updatedAt = new Date();
     await this.prisma.product.update({ where: { id }, data });
@@ -343,7 +395,9 @@ export class AdminService {
       actorId: staff.id,
       actorName: staff.name,
       action: '更新商品',
-      detail: `${row.name}${input.priceCents != null ? ` · 售价 ¥${(input.priceCents / 100).toFixed(2)}` : ''}`,
+      detail: `${row.name}${input.priceCents != null ? ` · 售价 ¥${(input.priceCents / 100).toFixed(2)}` : ''}${
+        input.shipEnabled != null ? ` · 快递${input.shipEnabled ? '开' : '关'}` : ''
+      }${input.shipStock != null ? ` · 快递库存 ${input.shipStock}` : ''}`,
       type: 'product'
     });
     return this.findProduct(id);
@@ -602,6 +656,31 @@ export class AdminService {
     } catch (error) {
       return { baseUrl: '' };
     }
+  }
+
+  /** 零售快递运费：扁平运费 + 满额包邮门槛，保存前统一取整并夹到安全范围。 */
+  async retailShippingSettings(): Promise<RetailShippingPolicy> {
+    return loadRetailShippingPolicy(this.prisma);
+  }
+
+  async saveRetailShippingSettings(staff: StaffContext, input: unknown): Promise<RetailShippingPolicy> {
+    const current = await loadRetailShippingPolicy(this.prisma);
+    const policy = normalizeRetailShippingPolicy({ ...current, ...((input || {}) as object) });
+    await this.prisma.setting.upsert({
+      where: { key: RETAIL_SHIPPING_SETTING_KEY },
+      create: { key: RETAIL_SHIPPING_SETTING_KEY, valueJson: JSON.stringify(policy) },
+      update: { valueJson: JSON.stringify(policy) }
+    });
+    await logAction(this.prisma, {
+      actorId: staff.id,
+      actorName: staff.name,
+      action: '零售配送设置',
+      detail: `运费 ¥${(policy.flatFeeCents / 100).toFixed(2)}${
+        policy.freeThresholdCents > 0 ? `，满 ¥${(policy.freeThresholdCents / 100).toFixed(2)} 包邮` : '，未启用满额包邮'
+      }`,
+      type: 'product'
+    });
+    return policy;
   }
 
   async saveSeatQrSettings(staff: StaffContext, input: { baseUrl?: string }): Promise<{ baseUrl: string }> {
