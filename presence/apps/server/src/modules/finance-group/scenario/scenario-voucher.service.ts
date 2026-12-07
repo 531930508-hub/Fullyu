@@ -56,9 +56,14 @@ export class ScenarioVoucherService {
     }
     const preview = await this.preview(input)
     if (preview.status === 'BLOCKED') {
+      const blocked = preview.gates.filter((gate) => gate.severity === 'BLOCK')
+      const detail = blocked
+        .slice(0, 3)
+        .map((gate) => gate.message)
+        .join('；')
       throw new BadRequestException({
         code: 'PREVIEW_BLOCKED',
-        message: '场景校验未通过，不能生成凭证草稿',
+        message: `场景校验未通过：${detail}${blocked.length > 3 ? `；另有 ${blocked.length - 3} 项` : ''}`,
         gates: preview.gates,
       })
     }
