@@ -3140,6 +3140,21 @@ model FgMgmtMonthlyPnl {
   @@map("fg_mgmt_monthly_pnl")
 }
 
+model FgMgmtMonthlyRevenue {
+  id             String   @id @default(cuid())
+  dedupeKey      String   @unique @map("dedupe_key") @db.VarChar(191)
+  period         String   @db.VarChar(7)
+  revenueInclTax Decimal  @map("revenue_incl_tax") @db.Decimal(18, 2)
+  sourceFile     String   @map("source_file") @db.VarChar(255)
+  sourceSheet    String   @map("source_sheet") @db.VarChar(100)
+  sourceRow      Int      @map("source_row")
+  importBatchId  String   @map("import_batch_id") @db.VarChar(30)
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  @@index([period])
+  @@map("fg_mgmt_monthly_revenue")
+}
+
 model FgStoreAlias {
   id              String   @id @default(cuid())
   alias           String   @unique @db.VarChar(100)

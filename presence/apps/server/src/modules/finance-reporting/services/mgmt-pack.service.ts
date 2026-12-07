@@ -45,7 +45,7 @@ export class MgmtPackService {
       }
     }
 
-    const [costGroups, depAgg, depMonthAgg, rentAgg, feeAgg, monthlyAgg, costRows, depRows, depMonthRows, rentRows, feeRows, monthlyRows] =
+    const [costGroups, depAgg, depMonthAgg, rentAgg, feeAgg, monthlyAgg, monthlyRevenueAgg, costRows, depRows, depMonthRows, rentRows, feeRows, monthlyRows, monthlyRevenueRows] =
       await Promise.all([
         this.prisma.fgMgmtCostLine.groupBy({
           by: ['l1Key', 'l1Name'],
@@ -78,12 +78,17 @@ export class MgmtPackService {
           },
           _count: { _all: true },
         }),
+        this.prisma.fgMgmtMonthlyRevenue.aggregate({
+          _sum: { revenueInclTax: true },
+          _count: { _all: true },
+        }),
         this.prisma.fgMgmtCostLine.count(),
         this.prisma.fgMgmtDepreciation.count(),
         this.prisma.fgMgmtDepreciationMonth.count(),
         this.prisma.fgMgmtRentAllocation.count(),
         this.prisma.fgMgmtHqFee.count(),
         this.prisma.fgMgmtMonthlyPnl.count(),
+        this.prisma.fgMgmtMonthlyRevenue.count(),
       ])
 
     const depA = this.num(depAgg._sum.currentAmountA)
@@ -117,6 +122,7 @@ export class MgmtPackService {
       this.check('feeNet', '管理费净额合计', expected['管理费净额合计'], this.num(feeAgg._sum.feeNet)),
       this.check('feeInvoice', '管理费发票含税合计', expected['管理费发票合计'], this.num(feeAgg._sum.invoiceInclTax)),
       this.check('monthlyRevenue', '月度损益收入合计', expected['月度收入合计'], this.num(monthlyAgg._sum.revenue)),
+      this.check('revenueTotal', '收入清洗确认合计', expected['收入清洗合计'], this.num(monthlyRevenueAgg._sum.revenueInclTax)),
     ]
 
     return {
@@ -170,6 +176,10 @@ export class MgmtPackService {
         managementFee: this.num(monthlyAgg._sum.managementFee),
         storeContributionIncFee: this.num(monthlyAgg._sum.storeContributionIncFee),
       },
+      revenueTotal: {
+        rows: monthlyRevenueRows,
+        revenueInclTax: this.num(monthlyRevenueAgg._sum.revenueInclTax),
+      },
       counts: {
         costLines: costRows,
         depreciationAssets: depRows,
@@ -177,6 +187,7 @@ export class MgmtPackService {
         rentRows,
         hqFeeRows: feeRows,
         monthlyRows,
+        monthlyRevenueRows,
       },
       checks,
       allOk: checks.every((item) => item.ok !== false),

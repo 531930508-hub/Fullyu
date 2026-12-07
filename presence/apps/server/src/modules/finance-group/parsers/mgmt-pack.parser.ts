@@ -134,6 +134,16 @@ export interface MgmtMonthlyPnlRow {
   sourceRow: number
 }
 
+export interface MgmtMonthlyRevenueRow {
+  kind: 'MONTHLY_REVENUE'
+  dedupeKey: string
+  period: string
+  revenueInclTax: number
+  sourceFile: string
+  sourceSheet: string
+  sourceRow: number
+}
+
 export type MgmtPackRow =
   | MgmtCostLineRow
   | MgmtDepreciationRow
@@ -141,6 +151,7 @@ export type MgmtPackRow =
   | MgmtRentRow
   | MgmtHqFeeRow
   | MgmtMonthlyPnlRow
+  | MgmtMonthlyRevenueRow
 
 const ENTITY_CODES = new Set(['FY', 'SJ', 'FU', 'SX', 'YJ', 'XF', 'FM', 'BJ'])
 const PERIOD_PATTERN = /^(\d{4}-(0[1-9]|1[0-2])(~\d{2}|~\d{4}-(0[1-9]|1[0-2]))?|全期)$/
@@ -153,6 +164,7 @@ const SHEET_DEPRECIATION_MONTH = '03-折旧月度'
 const SHEET_RENT = '04-房租分摊'
 const SHEET_HQ_FEE = '05-管理费'
 const SHEET_MONTHLY = '06-月度损益'
+const SHEET_MONTHLY_REVENUE = '07-月度收入'
 
 const COST_HEADERS = [
   '期间',
@@ -226,6 +238,7 @@ const MONTHLY_HEADERS = [
   '管理费',
   '门店贡献含管理费',
 ]
+const MONTHLY_REVENUE_HEADERS = ['期间', '确认收入合计（含税）']
 
 function dedupeKey(fileHash: string, sheet: string, rowNumber: number): string {
   return createHash('sha256').update(`${fileHash}|${sheet}|${rowNumber}`).digest('hex')
@@ -577,6 +590,31 @@ export function parseMgmtPackWorkbook(
     })
   }
 
+  const revenueWs = wb.getWorksheet(SHEET_MONTHLY_REVENUE)
+  if (!revenueWs) throw new WorkbookFormatError(`管理口径数据集缺少「${SHEET_MONTHLY_REVENUE}」工作表`)
+  const revenueHeaders = headerMap(revenueWs, 1)
+  requireHeaders(revenueHeaders, MONTHLY_REVENUE_HEADERS, SHEET_MONTHLY_REVENUE)
+  for (let r = 2; r <= revenueWs.rowCount; r++) {
+    if (isBlankRow(revenueWs, r, revenueHeaders)) continue
+    const row = revenueWs.getRow(r)
+    const period = requireMonth(cellText(row, revenueHeaders.get('期间')!), r, errors, '月度收入')
+    const revenueInclTax = requiredNumber(row, revenueHeaders, '确认收入合计（含税）', '月度收入', errors, r)
+    if (!period || revenueInclTax == null) continue
+    rows.push({
+      rowNumber: r,
+      warnings: [],
+      data: {
+        kind: 'MONTHLY_REVENUE',
+        dedupeKey: dedupeKey(fileHash, SHEET_MONTHLY_REVENUE, r),
+        period,
+        revenueInclTax,
+        sourceFile: fileName,
+        sourceSheet: SHEET_MONTHLY_REVENUE,
+        sourceRow: r,
+      },
+    })
+  }
+
   return { rows, errors, meta: readMeta(wb) }
 }
 
@@ -592,6 +630,8 @@ export function summarizeMgmtPackRows(rows: ParsedRow<MgmtPackRow>[]) {
     rentRows: 0,
     hqFeeRows: 0,
     monthlyRows: 0,
+    monthlyRevenueRows: 0,
+    monthlyRevenueTotal: 0,
   }
   for (const row of rows) {
     const data = row.data
@@ -617,6 +657,10 @@ export function summarizeMgmtPackRows(rows: ParsedRow<MgmtPackRow>[]) {
         break
       case 'MONTHLY':
         summary.monthlyRows += 1
+        break
+      case 'MONTHLY_REVENUE':
+        summary.monthlyRevenueRows += 1
+        summary.monthlyRevenueTotal = round2(summary.monthlyRevenueTotal + data.revenueInclTax)
         break
     }
   }

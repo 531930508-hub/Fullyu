@@ -1,7 +1,5 @@
-// 管理口径 v3 快照 · 2025-07—2026-10（D-55/D-56：世纪汇开办费与云阶单列、宿舍 50/50、总部代付划转）
-// 由财务工作区 06-报表/管理报表/可视化demo_v3/build_presence_bundle.py 生成。
-// 仅经鉴权接口下发，不进入前端静态资源。
-export const MANAGEMENT_DASHBOARD_SNAPSHOT: Record<string, unknown> = {
+// 旧版静态快照，仅作勾稽测试基准；生产数据改由 fg_mgmt_* 构建。
+export const LEGACY_MANAGEMENT_DASHBOARD_SNAPSHOT: Record<string, unknown> = {
   "meta": {
     "title": "Full愈 管理损益驾驶舱",
     "subtitle": "轻疗两家在营门店 · 世纪汇开办费 · 云阶",

@@ -222,7 +222,13 @@ export class ImportService {
     const data = row.data
     if (data.kind === 'COST') return Math.abs(data.amountA)
     if (data.kind === 'DEPRECIATION') return Math.abs(data.currentAmountA)
-    if (data.kind === 'DEPRECIATION_MONTH' || data.kind === 'RENT' || data.kind === 'HQ_FEE' || data.kind === 'MONTHLY') {
+    if (
+      data.kind === 'DEPRECIATION_MONTH' ||
+      data.kind === 'RENT' ||
+      data.kind === 'HQ_FEE' ||
+      data.kind === 'MONTHLY' ||
+      data.kind === 'MONTHLY_REVENUE'
+    ) {
       return 0
     }
     if (typeof data.total === 'number') return Math.abs(data.total)
@@ -651,6 +657,9 @@ export class ImportService {
     const monthly = rows
       .filter((r) => r.data.kind === 'MONTHLY')
       .map((r) => r.data as Extract<MgmtPackRow, { kind: 'MONTHLY' }>)
+    const monthlyRevenue = rows
+      .filter((r) => r.data.kind === 'MONTHLY_REVENUE')
+      .map((r) => r.data as Extract<MgmtPackRow, { kind: 'MONTHLY_REVENUE' }>)
 
     const missing = [
       cost.length ? '' : '成本明细',
@@ -659,6 +668,7 @@ export class ImportService {
       rent.length ? '' : '房租分摊',
       hqFee.length ? '' : '管理费',
       monthly.length ? '' : '月度损益',
+      monthlyRevenue.length ? '' : '月度收入',
     ].filter(Boolean)
     if (missing.length) {
       throw new BadRequestException(`管理口径数据集不完整，未写入：缺少 ${missing.join('、')}`)
@@ -674,6 +684,7 @@ export class ImportService {
         await tx.fgMgmtRentAllocation.deleteMany({})
         await tx.fgMgmtHqFee.deleteMany({})
         await tx.fgMgmtMonthlyPnl.deleteMany({})
+        await tx.fgMgmtMonthlyRevenue.deleteMany({})
 
         await tx.fgMgmtCostLine.createMany({
           data: cost.map((data) => ({
@@ -801,6 +812,18 @@ export class ImportService {
             storeContributionExFee: dec(data.storeContributionExFee),
             managementFee: dec(data.managementFee),
             storeContributionIncFee: dec(data.storeContributionIncFee),
+            sourceFile: data.sourceFile,
+            sourceSheet: data.sourceSheet,
+            sourceRow: data.sourceRow,
+            importBatchId: batchId,
+          })),
+        })
+
+        await tx.fgMgmtMonthlyRevenue.createMany({
+          data: monthlyRevenue.map((data) => ({
+            dedupeKey: data.dedupeKey,
+            period: data.period,
+            revenueInclTax: dec(data.revenueInclTax),
             sourceFile: data.sourceFile,
             sourceSheet: data.sourceSheet,
             sourceRow: data.sourceRow,

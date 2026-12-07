@@ -12,6 +12,7 @@ import { ReportSnapshotService } from './services/report-snapshot.service'
 import { ReportExportService } from './services/report-export.service'
 import { FinanceReportingService } from './services/finance-reporting.service'
 import { MgmtPackService } from './services/mgmt-pack.service'
+import { MgmtDashboardService } from './services/mgmt-dashboard.service'
 
 @Module({
   controllers: [FinanceReportingController],
@@ -28,6 +29,7 @@ import { MgmtPackService } from './services/mgmt-pack.service'
     ReportExportService,
     FinanceReportingService,
     MgmtPackService,
+    MgmtDashboardService,
   ],
   exports: [ReportPeriodService, ReportSourceService, MgmtPackService],
 })

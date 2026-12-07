@@ -5,11 +5,11 @@ import { loadWorkbookFromFile } from '../src/modules/finance-group/parsers/workb
 const DATA_DIR = process.env.FINANCE_DATA_DIR || '/Users/th/Desktop/Fullyu-Finance'
 const PACK_FILE = path.join(
   DATA_DIR,
-  '03-数据源与历史账/清洗结果/管理口径/轻疗_管报数据集_202507-202610_v1_20261208.xlsx',
+  '03-数据源与历史账/清洗结果/管理口径/轻疗_管报数据集_202507-202610_v2_20261208.xlsx',
 )
 
 describe('finance group management pack parser', () => {
-  it('parses six sheets with dual-caliber totals', async () => {
+  it('parses seven sheets with dual-caliber totals', async () => {
     const wb = await loadWorkbookFromFile(PACK_FILE)
     const result = parseMgmtPackWorkbook(wb, path.basename(PACK_FILE), 'test-file-hash')
     expect(result.errors).toEqual([])
@@ -26,6 +26,8 @@ describe('finance group management pack parser', () => {
       rentRows: 28,
       hqFeeRows: 26,
       monthlyRows: 37,
+      monthlyRevenueRows: 16,
+      monthlyRevenueTotal: 4272805.36,
     })
 
     const totalA = Math.round((summary.costAmountA + summary.depreciationAmountA) * 100) / 100
@@ -43,6 +45,7 @@ describe('finance group management pack parser', () => {
     expect(expected['管理费净额合计']).toBe(639132.91)
     expect(expected['管理费发票合计']).toBe(677480.89)
     expect(expected['月度收入合计']).toBe(4260886.08)
+    expect(expected['收入清洗合计']).toBe(4272805.36)
   })
 
   it('recomputes rent, fee and monthly totals from parsed rows', async () => {
@@ -60,5 +63,6 @@ describe('finance group management pack parser', () => {
     expect(sum('HQ_FEE', 'feeNet')).toBe(639132.91)
     expect(sum('HQ_FEE', 'invoiceInclTax')).toBe(677480.89)
     expect(sum('MONTHLY', 'revenue')).toBe(4260886.08)
+    expect(sum('MONTHLY_REVENUE', 'revenueInclTax')).toBe(4272805.36)
   })
 })
