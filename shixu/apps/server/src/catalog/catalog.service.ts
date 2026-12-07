@@ -3,6 +3,7 @@ import { PrismaService } from '../common/prisma.service';
 import { badRequest, notFound } from '../common/errors';
 import { mapProduct, mapPublicProduct, mapStore, productImageUrl } from '../common/mappers';
 import { loadByoCupPolicy } from '../orders/byo-cup.policy';
+import { loadRetailShippingPolicy, type RetailShippingPolicy } from '../orders/retail-shipping.policy';
 
 /** 品牌固定顺序：醒 → 松 → 庆 → 眠。数据库按 series 字符串排序会变成 mian 在前。 */
 const SERIES_RANK: Record<string, number> = { xing: 0, song: 1, qing: 2, mian: 3 };
@@ -191,6 +192,11 @@ export class CatalogService {
       stores,
       imageUrl: productImageUrl(product.imageUrl)
     }));
+  }
+
+  /** 零售快递运费政策：小程序结算页据此预估运费，最终金额仍以服务端下单为准。 */
+  async retailShippingPolicy(): Promise<RetailShippingPolicy> {
+    return loadRetailShippingPolicy(this.prisma);
   }
 
   async categoriesAdmin() {

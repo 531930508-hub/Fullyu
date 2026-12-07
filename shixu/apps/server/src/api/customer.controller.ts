@@ -147,6 +147,8 @@ export class CustomerController {
       // 自带杯政策：小程序结算页据此提示「自带杯到柜台每杯立减」，金额仍以服务端结算为准。
       byoCup: catalog.byoCup,
       retail: await this.catalog.retailAvailability(),
+      // 快递运费政策：结算页预估展示，真实运费由下单服务端重算。
+      retailShipping: await this.catalog.retailShippingPolicy(),
       // 首页轮播与系列图覆盖；后台未配置时小程序回落到内置图。
       home: await this.content.publicHome(),
       hardware: {

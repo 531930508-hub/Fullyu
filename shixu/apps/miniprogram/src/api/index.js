@@ -69,6 +69,10 @@ export const api = {
   createOrder(body) {
     return request('/customer/orders', { method: 'POST', data: body });
   },
+  /** 快递订单确认收货：仅本人已发货订单；重复确认返回当前状态。 */
+  confirmReceipt(orderId) {
+    return request(`/customer/orders/${encodeURIComponent(orderId)}/confirm-receipt`, { method: 'POST' });
+  },
   myOrders() {
     return request('/customer/orders');
   },

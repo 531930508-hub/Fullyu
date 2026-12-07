@@ -2,6 +2,7 @@ import { reactive } from 'vue';
 import { api } from '@/api';
 import { parseTableCode } from '@/lib/tableCode';
 import { isTableEntryFresh } from '@/lib/visitDay';
+import { DEFAULT_RETAIL_SHIPPING, normalizeRetailShipping } from '@/lib/retailShipping';
 
 const STORE_KEY = 'teahour.customer.store';
 const CART_KEY = 'teahour.customer.bags';
@@ -20,6 +21,8 @@ export const state = reactive({
   retail: [],
   /** 自带杯政策：只在结算页做提示，线上单不自动抵扣，减免由门店柜台当面确认。 */
   byoCup: { enabled: false, perCupCents: 0 },
+  /** 零售快递运费政策：结算页预估展示，真实金额以下单服务端重算为准。 */
+  retailShipping: { ...DEFAULT_RETAIL_SHIPPING },
   /** 后台配置的首页轮播与系列图覆盖；未配置时页面回落到内置图。 */
   home: { banners: [], series: {} },
   freshCart: [],
@@ -367,6 +370,7 @@ function applyCatalog(boot, opts = {}) {
   state.byoCup = boot.byoCup && boot.byoCup.enabled
     ? { enabled: true, perCupCents: Math.max(0, Number(boot.byoCup.perCupCents) || 0) }
     : { enabled: false, perCupCents: 0 };
+  state.retailShipping = normalizeRetailShipping(boot.retailShipping);
   state.home = {
     banners: (boot.home && boot.home.banners) || [],
     series: (boot.home && boot.home.series) || {}
@@ -467,16 +471,19 @@ export function clearCart(kind) {
 }
 
 export async function submitOrder(kind, options = {}) {
-  if (!state.store) throw new Error('请先选择门店');
+  const ship = kind === 'retail' && options.fulfillment === 'ship';
+  // 快递单由品牌仓发货，不依赖当前门店；到店自提与鲜酿单仍需先选门店。
+  if (!ship && !state.store) throw new Error('请先选择门店');
   // 零点后可能还留着昨天的桌号：提交前再校验一次，避免把堂食送到旧桌。
   expireStaleTable();
   const couponId = options.couponId || undefined;
   const body =
     kind === 'retail'
       ? {
-          storeId: state.store.id,
+          ...(ship ? {} : { storeId: state.store.id }),
           business: 'retail',
           type: 'retail',
+          ...(ship ? { fulfillment: 'ship', receiver: options.receiver } : {}),
           couponId,
           items: state.retailCart.map((line) => ({ productId: line.item.id, qty: line.qty }))
         }
