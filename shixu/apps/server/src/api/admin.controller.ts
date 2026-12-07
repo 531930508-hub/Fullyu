@@ -45,7 +45,9 @@ const productSchema = z.object({
   tag: z.string().max(100).optional(),
   tagEn: z.string().max(100).optional(),
   unit: z.string().max(20).optional(),
-  unitEn: z.string().max(20).optional()
+  unitEn: z.string().max(20).optional(),
+  shipEnabled: z.boolean().optional(),
+  shipStock: z.number().int().min(0).max(100000).optional()
 });
 
 const productImageSchema = z.object({
@@ -448,6 +450,26 @@ export class AdminController {
       body
     );
     return { policy: await this.losses.savePolicy(staff, input) };
+  }
+
+  /** 零售快递运费设置：POST /store/retail/:id/ship 的运费按此规则在服务端计算。 */
+  @Get('retail-shipping')
+  @RequirePerm('retail:settings')
+  async retailShipping() {
+    return { policy: await this.admin.retailShippingSettings() };
+  }
+
+  @Put('retail-shipping')
+  @RequirePerm('retail:settings')
+  async saveRetailShipping(@Body() body: unknown, @Staff() staff: StaffContext) {
+    const input = parseInput(
+      z.object({
+        flatFeeCents: z.number().int().min(0).max(100000).optional(),
+        freeThresholdCents: z.number().int().min(0).max(10000000).optional()
+      }),
+      body
+    );
+    return { policy: await this.admin.saveRetailShippingSettings(staff, input) };
   }
 
   @Get('products')

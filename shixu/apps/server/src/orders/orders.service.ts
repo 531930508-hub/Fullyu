@@ -12,6 +12,7 @@ import { FinanceService, saleMethod } from '../finance/finance.service';
 import { PrintingService } from '../printing/printing.service';
 import { CouponsService, type ResolvedCoupon } from '../coupons/coupons.service';
 import { loadByoCupPolicy } from './byo-cup.policy';
+import { loadRetailShippingPolicy, retailShippingFeeCents } from './retail-shipping.policy';
 import { refundChannelOf, type RefundChannel } from './refund-channel';
 import { ICE_OPTIONS } from '@teahour/shared';
 import type { PaymentGateway, PaymentState } from '@teahour/integrations';
@@ -54,6 +55,9 @@ export type CreateOrderInput = {
    * 缺省/0 表示不使用；小程序与外部平台单传非 0 一律拒绝。
    */
   byoCups?: number;
+  /** 履约方式：缺省 pickup 到店自提；ship 仅零售 + 小程序，收货信息必填，库存从品牌仓占用。 */
+  fulfillment?: 'pickup' | 'ship';
+  receiver?: { name: string; phone: string; address: string };
 };
 
 export type RefundLineInput = { itemId: string; qty: number };
@@ -318,6 +322,8 @@ export class OrdersService {
       byoCupCups: byoCup.cups,
       byoCupDiscountCents,
       couponDiscountCents,
+      // 运费在 createOrder 里按配送策略叠加，不参与券基数；缺省 0。
+      shippingFeeCents: 0,
       totalCents: Math.max(0, grossCents - discountCents - byoCupDiscountCents - couponDiscountCents),
       costCents
     };
@@ -390,6 +396,17 @@ export class OrdersService {
           if (!result.count) throw conflict(`${line.product.name} 本店库存不足`);
         }
       }
+      // 快递零售单在下单时就占用品牌仓库存（件数），与到店提货「核销时才扣」不同，
+      // 避免多个顾客同时买最后一件。未支付取消/支付失败会原额回补。
+      if (input.business === 'retail' && input.fulfillment === 'ship') {
+        for (const line of prepared.lines) {
+          const result = await tx.stock.updateMany({
+            where: { storeId: 'brand', productId: line.product.id, grams: { gte: line.qty } },
+            data: { grams: { decrement: line.qty } }
+          });
+          if (!result.count) throw conflict(`「${line.product.name}」快递库存不足`);
+        }
+      }
       await tx.order.create({
         data: {
           id,
@@ -416,6 +433,11 @@ export class OrdersService {
           memberDiscountPerCupCents: prepared.memberDiscountPerCupCents,
           memberDiscountCups: prepared.memberDiscountCups,
           memberDiscountCents: prepared.memberDiscountCents,
+          fulfillment: input.fulfillment || 'pickup',
+          receiverName: input.receiver?.name || null,
+          receiverPhone: input.receiver?.phone || null,
+          receiverAddress: input.receiver?.address || null,
+          shippingFeeCents: prepared.shippingFeeCents,
           customerId: input.customerId || null,
           ownerKind: input.ownerKind || 'customer',
           createdBy: input.actor?.id || null,
@@ -475,6 +497,17 @@ export class OrdersService {
     return id;
   }
 
+  /** 快递收货信息：姓名 1–30、手机号 6–20 位（容忍空格与 + -）、地址 5–200 字。 */
+  private normalizeReceiver(input?: { name?: unknown; phone?: unknown; address?: unknown }) {
+    const name = String(input?.name || '').trim();
+    const phone = String(input?.phone || '').replace(/\s+/g, '');
+    const address = String(input?.address || '').trim();
+    if (!name || name.length > 30) throw badRequest('请填写收货人姓名（30 字以内）');
+    if (!/^[0-9+\-]{6,20}$/.test(phone)) throw badRequest('请填写有效的收货人手机号');
+    if (address.length < 5 || address.length > 200) throw badRequest('请填写详细收货地址（5–200 字）');
+    return { name, phone, address };
+  }
+
   private async assignPickupCode(db: Prisma.TransactionClient = this.prisma): Promise<string> {
     const rows = await db.order.findMany({
       where: { business: 'retail', status: 'awaiting', pickupCode: { not: null } },
@@ -516,7 +549,11 @@ export class OrdersService {
           channel: order.channel,
           paymentMethod: order.paymentMethod ? this.methodLabel(order.paymentMethod) : null
         });
-        const pickupCode = order.business === 'retail' ? await this.assignPickupCode(tx) : null;
+        // 快递单不去门店收货，不生成取货码；到店自提的零售单才分配。
+        const pickupCode =
+          order.business === 'retail' && order.fulfillment !== 'ship'
+            ? await this.assignPickupCode(tx)
+            : null;
         // 并发落账（汇付回调 + 顾客查单 + 0 元单兜底可能同时到达）只允许一个写入者：
         // 用条件更新把「未支付且未取消」的订单原子抢到手，后到者 count=0 直接收口，
         // 否则两边都会插同一批杯标，撞 order_units.label 唯一键让回调 500、钱已到而单未落。
@@ -652,6 +689,20 @@ export class OrdersService {
             await tx.stock.updateMany({
               where: { storeId: order.storeId, productId: item.productId },
               data: { grams: { increment: product.doseG * item.qty } }
+            });
+          }
+        }
+      }
+      // 快递零售单：下单时已占品牌仓库存，未支付取消时按件回补。
+      if (order.business === 'retail' && order.fulfillment === 'ship') {
+        for (const item of items) {
+          const restored = await tx.stock.updateMany({
+            where: { storeId: 'brand', productId: item.productId },
+            data: { grams: { increment: item.qty } }
+          });
+          if (!restored.count) {
+            await tx.stock.create({
+              data: { storeId: 'brand', productId: item.productId, grams: item.qty, soldOut: false }
             });
           }
         }
@@ -1070,6 +1121,14 @@ export class OrdersService {
       memberDiscountPerCupCents: input.memberDiscountPerCupCents || 0,
       couponId: input.couponId || null,
       paymentMethod: input.paymentMethod || null,
+      fulfillment: input.fulfillment || 'pickup',
+      receiver: input.receiver
+        ? {
+            name: input.receiver.name,
+            phone: input.receiver.phone,
+            address: input.receiver.address
+          }
+        : null,
       items: input.items
         .map((x) => ({ productId: x.productId, qty: x.qty, temp: x.temp || null, ice: x.ice || null }))
         .sort((a, b) => a.productId.localeCompare(b.productId) || a.qty - b.qty)
@@ -1152,6 +1211,16 @@ export class OrdersService {
             data: { grams: { decrement: line.product.doseG * line.qty } }
           });
           if (!result.count) throw conflict(`${line.product.name} 本店库存不足`);
+        }
+      }
+      // 失败重试同样要重新占用品牌仓库存；取消时已经回补过。
+      if (business === 'retail' && order.fulfillment === 'ship') {
+        for (const line of prepared.lines) {
+          const result = await tx.stock.updateMany({
+            where: { storeId: 'brand', productId: line.product.id, grams: { gte: line.qty } },
+            data: { grams: { decrement: line.qty } }
+          });
+          if (!result.count) throw conflict(`「${line.product.name}」快递库存不足`);
         }
       }
       await tx.order.update({
@@ -1290,8 +1359,22 @@ export class OrdersService {
     }
     if (input.business === 'retail' && input.type !== 'retail') throw badRequest('零售订单类型无效');
     if (input.business === 'fresh' && input.type === 'retail') throw badRequest('请选择堂食、外带或配送');
+    if (input.fulfillment === 'ship') {
+      if (!retail) throw badRequest('只有零售商品支持快递');
+      if (input.channel !== 'mini') throw badRequest('快递下单仅限小程序');
+      input.receiver = this.normalizeReceiver(input.receiver);
+    } else {
+      input.receiver = undefined;
+    }
 
     let prepared = await this.prepareLines(input, storeId);
+    if (retail && input.fulfillment === 'ship') {
+      const blocked = prepared.lines.find((line) => !line.product.shipEnabled);
+      if (blocked) throw badRequest(`「${blocked.product.name}」不支持快递，请选择到店自提`);
+      const policy = await loadRetailShippingPolicy(this.prisma);
+      const fee = retailShippingFeeCents(policy, prepared.totalCents);
+      prepared = { ...prepared, shippingFeeCents: fee, totalCents: prepared.totalCents + fee };
+    }
 
     // 外卖平台单由平台结算，不走支付网关，也不产生支付意图。
     if (external) {
@@ -1344,6 +1427,12 @@ export class OrdersService {
       } else if (existing.status === 'cancelled') {
         // 失败后的同键重试：重新占用同一单。券可能仍锁在本单上，按重试单核验后复用。
         prepared = await this.prepareLines({ ...input, retryOrderId: orderId }, storeId);
+        // 运费按原单锁定：重试期间改配送价不能让回调金额与订单应付不一致。
+        prepared = {
+          ...prepared,
+          shippingFeeCents: existing.shippingFeeCents,
+          totalCents: prepared.totalCents + existing.shippingFeeCents
+        };
         await this.reoccupyOrder(orderId, storeId, input.business, prepared);
       }
       // 其余情况：未支付订单保持原单续跑（扣款中断恢复）。
@@ -1570,7 +1659,11 @@ export class OrdersService {
           { storeId: { in: options.storeIds } },
           {
             business: 'retail',
-            OR: [{ pickupStoreId: null }, { pickupStoreId: { in: options.storeIds } }]
+            OR: [
+              { pickupStoreId: { in: options.storeIds } },
+              // 未指定提货门店的到店单所有门店可见；快递单只在品牌仓视角可见。
+              { fulfillment: 'pickup', pickupStoreId: null }
+            ]
           }
         ]
       });
@@ -1622,6 +1715,7 @@ export class OrdersService {
           {
             business: 'retail',
             status: 'awaiting',
+            fulfillment: 'pickup',
             OR: [{ pickupStoreId: storeId }, { pickupStoreId: null }]
           }
         ]
@@ -2005,11 +2099,24 @@ export class OrdersService {
       cost += lineCost;
       detail.push({ item, qty, amountCents: lineAmount, costCents: lineCost });
     }
+    // 快递单未发货时整单退款：运费一并退回；部分退款或已发货不退运费（货已寄出）。
+    if (
+      order.business === 'retail' &&
+      order.fulfillment === 'ship' &&
+      order.status === 'awaiting' &&
+      order.shippingFeeCents > 0
+    ) {
+      const coversAll = items.every(
+        (item) => item.qty - item.refundedQty - (wanted.get(item.id) || 0) === 0
+      );
+      if (coversAll) amount += order.shippingFeeCents;
+    }
     return { amount, cost, detail };
   }
 
   private async isPrepared(order: Order): Promise<boolean> {
-    if (order.business === 'retail') return order.status === 'delivered';
+    // 零售：到店已交付或快递已发出，都算货物已出仓（成本不冲回、库存不返还）。
+    if (order.business === 'retail') return order.status === 'delivered' || order.status === 'shipped';
     if (order.status === 'ready') return true;
     const scanned = await this.prisma.orderUnit.count({ where: { orderId: order.id, status: 'scanned' } });
     return scanned > 0;
@@ -2437,9 +2544,33 @@ export class OrdersService {
             });
           }
         }
+        // 快递单未发货就退款：货还在品牌仓，按件回补；已发货不再回补（货已寄出）。
+        if (orderRow.business === 'retail' && orderRow.fulfillment === 'ship' && orderRow.status === 'awaiting') {
+          const item = await tx.orderItem.findUnique({ where: { id: line.itemId } });
+          if (item) {
+            const restored = await tx.stock.updateMany({
+              where: { storeId: 'brand', productId: item.productId },
+              data: { grams: { increment: line.qty } }
+            });
+            if (!restored.count) {
+              await tx.stock.create({
+                data: { storeId: 'brand', productId: item.productId, grams: line.qty, soldOut: false }
+              });
+            }
+          }
+        }
       }
       const refunded = orderRow.refundedCents + fresh.amountCents;
-      const fully = refunded >= orderRow.totalCents;
+      // 零售单商品全部退完即关单：快递单即使运费不退（已发货），销售也结束了。
+      const itemsNow =
+        orderRow.business === 'retail'
+          ? await tx.orderItem.findMany({
+              where: { orderId: orderRow.id },
+              select: { qty: true, refundedQty: true }
+            })
+          : [];
+      const allItemsRefunded = itemsNow.length > 0 && itemsNow.every((x) => x.refundedQty >= x.qty);
+      const fully = refunded >= orderRow.totalCents || (orderRow.business === 'retail' && allItemsRefunded);
       await tx.order.update({
         where: { id: orderRow.id },
         data: {
@@ -2553,7 +2684,7 @@ export class OrdersService {
     const digits = String(code || '').replace(/\D/g, '');
     if (digits.length !== 4) throw badRequest('请输入顾客的 4 位提货码');
     const row = await this.prisma.order.findFirst({
-      where: { business: 'retail', pickupCode: digits, status: 'awaiting' },
+      where: { business: 'retail', fulfillment: 'pickup', pickupCode: digits, status: 'awaiting' },
       orderBy: { createdAt: 'desc' }
     });
     if (!row) throw notFound('没有匹配的待交付零售订单');
@@ -2563,6 +2694,7 @@ export class OrdersService {
   async deliverRetail(staff: StaffContext, input: { orderId: string; storeId: string; code: string }) {
     const order = await this.getOrderRow(input.orderId);
     if (order.business !== 'retail') throw badRequest('仅零售订单需要交付确认');
+    if (order.fulfillment === 'ship') throw badRequest('快递订单请使用发货操作，不能按到店提货核销');
     // 提货码先于状态判断：已交付回读也必须对码，错码不得凭状态放行（TX-08）。
     const code = String(input.code || '').replace(/\D/g, '');
     if (!code || code !== order.pickupCode) {
@@ -2606,6 +2738,79 @@ export class OrdersService {
       });
     });
     return this.getOrder(order.id);
+  }
+
+  /** 后台快递发货列表：待发货按时间正序先处理旧的；已发货/全部按倒序回看。 */
+  async listShipments(status: 'awaiting' | 'shipped' | 'all' = 'awaiting') {
+    const where: Prisma.OrderWhereInput = {
+      business: 'retail',
+      fulfillment: 'ship',
+      paymentStatus: 'paid'
+    };
+    if (status === 'awaiting') where.status = 'awaiting';
+    else if (status === 'shipped') where.status = 'shipped';
+    const rows = await this.prisma.order.findMany({
+      where,
+      include: ORDER_INCLUDE,
+      orderBy: { createdAt: status === 'awaiting' ? 'asc' : 'desc' },
+      take: 200
+    });
+    return rows.map((row) => mapOrder(row, row.items, row.units, '品牌零售'));
+  }
+
+  /** 快递发货：只在「已支付 + 待发货」时生效，写入快递公司与单号后转为已发货。 */
+  async shipOrder(staff: StaffContext, orderId: string, input: { company: string; trackingNo: string }) {
+    const order = await this.getOrderRow(orderId);
+    if (order.business !== 'retail' || order.fulfillment !== 'ship') {
+      throw badRequest('仅快递零售订单可以发货');
+    }
+    if (order.paymentStatus !== 'paid') throw conflict('订单尚未支付，不能发货');
+    const company = String(input.company || '').trim();
+    const trackingNo = String(input.trackingNo || '').replace(/\s+/g, '');
+    if (!company || company.length > 40) throw badRequest('请填写快递公司（40 字以内）');
+    if (!trackingNo || trackingNo.length > 60) throw badRequest('请填写快递单号');
+    const claim = await this.prisma.order.updateMany({
+      where: { id: orderId, status: 'awaiting', fulfillment: 'ship' },
+      data: {
+        status: 'shipped',
+        shippingCompany: company,
+        shippingNo: trackingNo,
+        shippedAt: new Date()
+      }
+    });
+    if (!claim.count) throw conflict('订单状态已变化，请刷新后重试');
+    await logAction(this.prisma, {
+      actorId: staff.id,
+      actorName: staff.name,
+      action: '快递发货',
+      detail: `${order.number} · ${company} ${trackingNo}`,
+      type: 'order',
+      storeId: 'brand',
+      orderId
+    });
+    return this.getOrder(orderId);
+  }
+
+  /** 顾客确认收货：仅本人快递单、仅已发货状态；重复确认按幂等返回。 */
+  async confirmReceipt(customerId: string, orderId: string) {
+    const order = await this.customerOrder(customerId, orderId);
+    if (order.fulfillment !== 'ship') throw badRequest('该订单为到店提货，无需确认收货');
+    if (order.status === 'delivered') return order;
+    if (order.status !== 'shipped') throw conflict('订单尚未发货');
+    const claim = await this.prisma.order.updateMany({
+      where: { id: orderId, status: 'shipped' },
+      data: { status: 'delivered', deliveredAt: new Date() }
+    });
+    if (!claim.count) throw conflict('订单状态已变化，请刷新后查看');
+    await logAction(this.prisma, {
+      actorName: '顾客',
+      action: '确认收货',
+      detail: order.number,
+      type: 'order',
+      storeId: 'brand',
+      orderId
+    });
+    return this.getOrder(orderId);
   }
 
   async orderLogs(orderId: string) {

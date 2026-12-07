@@ -70,6 +70,7 @@ export const mapProduct = (row: Product) => ({
   unitEn: row.unitEn,
   imageUrl: productImageUrl(row.imageUrl),
   sortOrder: row.sortOrder,
+  shipEnabled: row.shipEnabled,
   updatedAt: row.updatedAt.getTime()
 });
 
@@ -126,6 +127,14 @@ export const mapOrder = (
   paidAt: ms(row.paidAt),
   deliveredAt: ms(row.deliveredAt),
   refundPending: row.refundPending,
+  fulfillment: row.fulfillment,
+  receiverName: row.receiverName,
+  receiverPhone: row.receiverPhone,
+  receiverAddress: row.receiverAddress,
+  shippingFeeCents: row.shippingFeeCents,
+  shippingCompany: row.shippingCompany,
+  shippingNo: row.shippingNo,
+  shippedAt: ms(row.shippedAt),
   items: items.map((item) => ({
     id: item.id,
     productId: item.productId,
