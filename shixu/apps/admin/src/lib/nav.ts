@@ -17,7 +17,8 @@ export type OpsNavItem = {
   key: string;
   label: string;
   icon: IconName;
-  perm: string;
+  /** 单个权限码；数组表示任一命中即可见（页面内部再按权限分块渲染）。 */
+  perm: string | string[];
   group: OpsGroup;
   /** 一级直达入口：固定显示在分组上方，不参与手风琴折叠。 */
   pinned?: boolean;
@@ -34,7 +35,7 @@ export const OPS_NAV: OpsNavItem[] = [
   // 到店确认排在门店组第一位：开门第一件事就是它，比帮客人点单更早。
   { key: 'store/attendance', label: '到店确认', icon: 'clock', perm: 'attendance:clock', group: '门店营业' },
   { key: 'store/assisted', label: '帮客人点单', icon: 'plus', perm: 'pos:use', group: '门店营业' },
-  { key: 'store/retail', label: '零售提取', icon: 'bag', perm: 'retail:handover', group: '门店营业' },
+  { key: 'store/retail', label: '零售提取', icon: 'bag', perm: ['retail:handover', 'retail:ship'], group: '门店营业' },
   { key: 'store/orders', label: '订单记录', icon: 'receipt', perm: 'order:view', group: '门店营业' },
   { key: 'store/inventory', label: '本店在售', icon: 'tray', perm: 'store:stock', group: '门店营业' },
   { key: 'store/losses', label: '报损登记', icon: 'alert', perm: 'loss:report', group: '门店营业' },
@@ -65,9 +66,13 @@ export const OPS_NAV: OpsNavItem[] = [
   { key: 'admin/logs', label: '操作记录', icon: 'list', perm: 'log:view', group: '组织与权限' }
 ];
 
+/** 菜单权限判定：字符串按单码，数组按任一命中。 */
+export const navPermitted = (perm: string | string[], can: (permission: string) => boolean): boolean =>
+  Array.isArray(perm) ? perm.some(can) : can(perm);
+
 /** 按权限过滤出当前账号可见的菜单。 */
 export const visibleNav = (can: (permission: string) => boolean): OpsNavItem[] =>
-  OPS_NAV.filter((item) => can(item.perm));
+  OPS_NAV.filter((item) => navPermitted(item.perm, can));
 
 /** 一级直达入口（如营业台），始终保持一次点击可达。 */
 export const pinnedNav = <T extends OpsNavItem>(items: T[]): T[] =>

@@ -46,6 +46,10 @@ export type Product = {
   unitEn: string;
   /** 后台上传的商品图；空字符串表示使用内置系列插画。 */
   imageUrl: string;
+  /** 是否支持快递到家；仅零售/瓶装商品可开启。 */
+  shipEnabled?: boolean;
+  /** 品牌仓可发快递的库存件数。 */
+  shipStock?: number;
   /** 总部默认排序（同系列同分类内）。 */
   sortOrder?: number;
   updatedAt: number;
@@ -62,6 +66,12 @@ export type RetailAvailability = {
   price_cents: number;
   totalStock: number;
   stores: number;
+};
+
+/** 零售快递运费政策：flatFeeCents=每单运费（分）；freeThresholdCents>0 时商品净额达到即免运费。 */
+export type RetailShippingPolicy = {
+  flatFeeCents: number;
+  freeThresholdCents: number;
 };
 
 export type Customer = {
@@ -150,6 +160,15 @@ export type Order = {
   paidAt: number | null;
   deliveredAt: number | null;
   refundPending: boolean;
+  /** 履约方式：pickup=到店自提，ship=快递到家。 */
+  fulfillment: 'pickup' | 'ship';
+  receiverName: string | null;
+  receiverPhone: string | null;
+  receiverAddress: string | null;
+  shippingFeeCents: number;
+  shippingCompany: string | null;
+  shippingNo: string | null;
+  shippedAt: number | null;
   items: OrderItem[];
   units: OrderUnit[];
   cupTotal: number;
