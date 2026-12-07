@@ -3692,6 +3692,7 @@ function ProductsPage() {
   const [kind, setKind] = useState<'all' | 'tea' | 'retail' | 'bottle'>('all');
   const [editing, setEditing] = useState<Product | 'new' | null>(null);
   const [categoryOpen, setCategoryOpen] = useState(false);
+  const [shippingOpen, setShippingOpen] = useState(false);
   const [reordering, setReordering] = useState(false);
 
   if (query.loading && !query.data) return <Spinner label="正在读取商品目录" />;
@@ -3745,16 +3746,23 @@ function ProductsPage() {
         description="全部门店共用统一商品与配方。茶单顺序默认由总部维护，门店可在「本店在售」中覆盖本店顺序；售价与上下架由总部管理。"
         meta={<span>{data.products.length} 个商品 · {data.categories.length} 个分类</span>}
         actions={
-          can('product:edit') ? (
-            <>
-              <button type="button" className="btn btn-sm btn-outline" onClick={() => setCategoryOpen(true)}>
-                <Icon name="grid" size={14} /> 分类管理
+          <>
+            {can('retail:settings') ? (
+              <button type="button" className="btn btn-sm btn-outline" onClick={() => setShippingOpen(true)}>
+                <Icon name="box" size={14} /> 零售配送设置
               </button>
-              <button type="button" className="btn btn-sm btn-primary" onClick={() => setEditing('new')}>
-                <Icon name="plus" size={14} /> 新建商品
-              </button>
-            </>
-          ) : null
+            ) : null}
+            {can('product:edit') ? (
+              <>
+                <button type="button" className="btn btn-sm btn-outline" onClick={() => setCategoryOpen(true)}>
+                  <Icon name="grid" size={14} /> 分类管理
+                </button>
+                <button type="button" className="btn btn-sm btn-primary" onClick={() => setEditing('new')}>
+                  <Icon name="plus" size={14} /> 新建商品
+                </button>
+              </>
+            ) : null}
+          </>
         }
       />
 
@@ -3851,6 +3859,11 @@ function ProductsPage() {
                         <div>
                           <span className="cell-title">{product.name}</span>
                           <span className="sub-cell">{product.nameEn}</span>
+                          {product.shipEnabled ? (
+                            <span className="sub-cell">
+                              <Badge tone="accent">可快递</Badge> 快递库存 {product.shipStock ?? 0} 件
+                            </span>
+                          ) : null}
                         </div>
                       </div>
                     </td>
@@ -3910,6 +3923,14 @@ function ProductsPage() {
           query.reload({ silent: true });
         }}
       />
+      <RetailShippingModal
+        open={shippingOpen}
+        onClose={() => setShippingOpen(false)}
+        onSaved={() => {
+          setShippingOpen(false);
+          notify('零售配送设置已保存', 'ok');
+        }}
+      />
       <p className="page-foot-note">
         售价与成本属于敏感字段，需要「查看与调整售价」权限。新建商品会在全部门店自动建立库存记录（初始 0g），门店补货后即可售卖。
         顺序只在同系列同分类内调整；门店覆盖后以门店顺序为准，未覆盖的门店继续跟随总部。清除搜索和「类型」筛选后可看到排序按钮。
@@ -3954,7 +3975,9 @@ function ProductDrawer({
     tag: '',
     tagEn: '',
     unit: '杯',
-    unitEn: 'Cup'
+    unitEn: 'Cup',
+    shipEnabled: false,
+    shipStock: '0'
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -3991,7 +4014,9 @@ function ProductDrawer({
         tag: '',
         tagEn: '',
         unit: '杯',
-        unitEn: 'Cup'
+        unitEn: 'Cup',
+        shipEnabled: false,
+        shipStock: '0'
       });
       return;
     }
@@ -4016,7 +4041,9 @@ function ProductDrawer({
       tag: editing.tag,
       tagEn: editing.tagEn || '',
       unit: editing.unit,
-      unitEn: editing.unitEn || ''
+      unitEn: editing.unitEn || '',
+      shipEnabled: editing.shipEnabled ?? false,
+      shipStock: String(editing.shipStock ?? 0)
     });
   }, [editing]);
 
@@ -4077,7 +4104,11 @@ function ProductDrawer({
         tag: form.tag,
         tagEn: form.tagEn,
         unit: form.unit,
-        unitEn: form.unitEn
+        unitEn: form.unitEn,
+        // 茶饮不允许快递；其余类型总是带上开关与品牌仓库存，避免只改一项时另一项被清空。
+        ...(form.kind === 'tea'
+          ? { shipEnabled: false }
+          : { shipEnabled: form.shipEnabled, shipStock: Math.max(0, Math.round(Number(form.shipStock) || 0)) })
       };
       if (canPrice && (isNew || product)) {
         body.priceCents = Math.round(Number(form.price) * 100);
@@ -4223,6 +4254,35 @@ function ProductDrawer({
         <Field label="单位">
           <input value={form.unit} maxLength={20} onChange={(event) => setForm({ ...form, unit: event.target.value })} />
         </Field>
+        {form.kind !== 'tea' ? (
+          <div className="span-2">
+            <div className="cust-sheet-label">快递到家</div>
+            <div className="row-gap" style={{ alignItems: 'center' }}>
+              <label className="check-line">
+                <input
+                  type="checkbox"
+                  checked={form.shipEnabled}
+                  onChange={(event) => setForm({ ...form, shipEnabled: event.target.checked })}
+                />
+                支持快递
+              </label>
+              <Field label="品牌仓快递库存（件）">
+                <input
+                  type="number"
+                  min={0}
+                  step={1}
+                  value={form.shipStock}
+                  disabled={!form.shipEnabled}
+                  style={{ width: 120 }}
+                  onChange={(event) => setForm({ ...form, shipStock: event.target.value })}
+                />
+              </Field>
+            </div>
+            <span className="tiny muted">
+              开启后顾客可在时叙小程序「带回家」选择快递到家；库存按品牌仓独立计算，与各门店零售库存互不影响。
+            </span>
+          </div>
+        ) : null}
         <div className="span-2">
           <div className="cust-sheet-label">温度 / 冰量</div>
           <div className="row-gap">
@@ -4396,6 +4456,91 @@ function CategoryModal({
           </table>
         </div>
       </div>
+    </Modal>
+  );
+}
+
+function RetailShippingModal({
+  open,
+  onClose,
+  onSaved
+}: {
+  open: boolean;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [form, setForm] = useState({ fee: '0.00', threshold: '0.00' });
+  const [loading, setLoading] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    setError(null);
+    setLoading(true);
+    api
+      .adminRetailShipping()
+      .then((result) =>
+        setForm({
+          fee: (result.policy.flatFeeCents / 100).toFixed(2),
+          threshold: (result.policy.freeThresholdCents / 100).toFixed(2)
+        })
+      )
+      .catch((err) => setError(err instanceof ApiError ? err.message : '读取零售配送设置失败'))
+      .finally(() => setLoading(false));
+  }, [open]);
+
+  const feeCents = Math.round(Number(form.fee) * 100);
+  const thresholdCents = Math.round(Number(form.threshold) * 100);
+  const invalid = !Number.isFinite(feeCents) || feeCents < 0 || !Number.isFinite(thresholdCents) || thresholdCents < 0;
+
+  const save = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.adminSaveRetailShipping({ flatFeeCents: feeCents, freeThresholdCents: thresholdCents });
+      onSaved();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '保存失败');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal
+      open={open}
+      title="零售配送设置"
+      description="作用于小程序「带回家」选择快递到家的订单。运费在商品与优惠券之后另加，不参与用券门槛。"
+      onClose={busy ? () => undefined : onClose}
+      footer={
+        <>
+          <button type="button" className="btn btn-ghost" onClick={onClose} disabled={busy}>
+            关闭
+          </button>
+          <button type="button" className="btn btn-primary" onClick={save} disabled={busy || loading || invalid}>
+            {busy ? '保存中…' : '保存设置'}
+          </button>
+        </>
+      }
+    >
+      {loading ? (
+        <Spinner label="正在读取" />
+      ) : (
+        <div className="form-grid">
+          <Field label="每单运费（元）" hint="填 0 表示包邮。">
+            <input inputMode="decimal" value={form.fee} onChange={(event) => setForm({ ...form, fee: event.target.value })} />
+          </Field>
+          <Field label="满额包邮阈值（元）" hint="商品净额（券后）达到该金额免运费；填 0 表示不启用。">
+            <input
+              inputMode="decimal"
+              value={form.threshold}
+              onChange={(event) => setForm({ ...form, threshold: event.target.value })}
+            />
+          </Field>
+        </div>
+      )}
+      <InlineError message={error} />
     </Modal>
   );
 }
