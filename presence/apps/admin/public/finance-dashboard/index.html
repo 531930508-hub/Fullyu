@@ -3,10 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Full愈 管理损益驾驶舱 · 管理口径 v3</title>
+<title>轻疗经营透视 · 门店与总部管理损益</title>
 <style>
   :root{
     --bg:#f3efe7;
+    --bg-2:#ebe4d8;
     --panel:#fffdf8;
     --panel-soft:#faf6ee;
     --ink:#1f2a24;
@@ -20,6 +21,7 @@
     --teal-soft:#dfeae4;
     --gold:#bf8d4b;
     --gold-soft:#efe1c9;
+    --sand:#d9c9a9;
     --red:#ad523d;
     --red-soft:#f2dfd8;
     --blue:#6c8490;
@@ -65,9 +67,32 @@
     border:1px solid var(--line);background:rgba(255,253,248,.8);border-radius:999px;padding:8px 13px;
     cursor:pointer;font-size:11px;color:var(--ink-2);transition:.2s ease;white-space:nowrap
   }
+  .action-btn b{font-weight:700;color:var(--teal-deep);margin-left:3px}
   .action-btn:hover{border-color:var(--line-strong);background:#fffdf8;transform:translateY(-1px);box-shadow:var(--shadow-soft)}
   .action-btn.primary{background:var(--teal);border-color:var(--teal);color:#fff}
+  .action-btn.primary b{color:#fff}
   .action-btn.primary:hover{background:var(--teal-deep)}
+  .filterbar{
+    position:sticky;top:10px;z-index:30;display:flex;align-items:center;gap:22px;flex-wrap:wrap;
+    padding:12px 16px;margin-bottom:14px;border:1px solid rgba(216,205,187,.8);border-radius:16px;
+    background:rgba(255,253,248,.86);backdrop-filter:blur(14px);box-shadow:0 10px 30px rgba(55,45,32,.06)
+  }
+  .filter-group{display:flex;align-items:center;gap:9px;min-width:0;max-width:100%}
+  .filter-label{font-size:10px;letter-spacing:.14em;color:var(--muted-2);font-weight:700;white-space:nowrap}
+  .chips{display:flex;gap:5px;flex-wrap:wrap;min-width:0;max-width:100%}
+  .chip{
+    border:1px solid transparent;background:transparent;border-radius:9px;padding:6px 10px;cursor:pointer;
+    font-size:11.5px;color:var(--muted);transition:.18s ease;white-space:nowrap
+  }
+  .chip:hover{background:var(--panel-soft);color:var(--ink)}
+  .chip.active{background:var(--teal);color:#fff;box-shadow:0 4px 12px rgba(47,107,94,.18)}
+  .chip.active.gold{background:var(--gold);box-shadow:0 4px 12px rgba(191,141,75,.2)}
+  .chip.mini{padding:4px 8px;font-size:10px;border-color:var(--line);color:var(--muted-2)}
+  .chip.mini:hover{background:var(--panel-soft);color:var(--ink)}
+  .chip.mini.active{background:var(--teal);border-color:var(--teal);color:#fff}
+  .filter-spacer{flex:1}
+  .reset-btn{border:0;background:transparent;color:var(--muted);font-size:11px;cursor:pointer;padding:6px 2px;text-decoration:underline;text-underline-offset:3px}
+  .reset-btn:hover{color:var(--ink)}
   .boundary{
     display:flex;align-items:center;gap:12px;padding:11px 15px;margin-bottom:18px;border:1px solid #e7d4b6;
     background:linear-gradient(90deg,rgba(250,241,226,.9),rgba(255,253,248,.72));border-radius:13px;color:#6e5a3d;
@@ -79,47 +104,24 @@
   }
   .boundary b{color:#57442b}
   .boundary .link{margin-left:auto;border:0;background:transparent;color:#86652f;font-size:11px;cursor:pointer;white-space:nowrap;text-decoration:underline;text-underline-offset:3px}
-  .view-bar{
-    display:grid;grid-template-columns:minmax(250px,1.05fr) auto minmax(470px,1.65fr) auto;
-    gap:18px;align-items:center;padding:14px 16px;margin-bottom:16px;border:1px solid var(--line);
-    border-radius:14px;background:linear-gradient(120deg,rgba(255,253,248,.96),rgba(249,244,234,.9));
-    box-shadow:var(--shadow-soft)
-  }
-  .view-kicker{font-size:9px;letter-spacing:.18em;color:var(--gold);font-weight:700;text-transform:uppercase;margin-bottom:5px}
-  .view-title-row{display:flex;align-items:baseline;gap:9px;flex-wrap:wrap}
-  .view-title-row b{font-size:13px;color:var(--ink);letter-spacing:.05em;font-weight:600}
-  .view-note{font-size:10px;color:var(--muted);line-height:1.55;letter-spacing:.03em}
-  .view-toggle{display:inline-flex;border:1px solid var(--line);border-radius:999px;padding:3px;background:var(--panel-soft);white-space:nowrap}
-  .view-toggle button{border:0;background:transparent;border-radius:999px;padding:7px 11px;font-size:10.5px;color:var(--muted);cursor:pointer;transition:.2s ease;line-height:1}
-  .view-toggle button b{font-family:var(--mono);font-size:10px;margin-right:2px}
-  .view-toggle button.active{background:var(--teal-deep);color:#fff;box-shadow:0 4px 12px rgba(31,77,67,.18)}
-  .view-compare{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
-  .view-compare div{min-width:0;padding-left:10px;border-left:1px solid var(--line)}
-  .view-compare span{display:block;font-size:8.8px;color:var(--muted);letter-spacing:.06em;margin-bottom:3px;white-space:nowrap}
-  .view-compare b{display:block;font-family:var(--mono);font-size:13px;line-height:1.1;letter-spacing:.02em;font-variant-numeric:tabular-nums;white-space:nowrap}
-  .view-compare small{display:block;margin-top:3px;font-size:8.3px;color:var(--muted-2);line-height:1.4}
-  .view-compare b.neg{color:var(--red)}.view-compare b.pos{color:var(--teal)}.view-compare b.warm{color:var(--gold)}
-  .help{
-    width:16px;height:16px;border-radius:50%;border:1px solid var(--line-strong);background:var(--panel-soft);
-    color:var(--muted);font-size:10px;line-height:1;display:inline-grid;place-items:center;cursor:pointer;padding:0;
-    vertical-align:1px;transition:.2s ease;flex:0 0 auto;font-family:var(--mono);font-weight:600
-  }
-  .help:hover{background:var(--teal);border-color:var(--teal);color:#fff;transform:translateY(-1px)}
-  .help.big{width:22px;height:22px;font-size:12px}
-  h2 .help{margin-left:6px;vertical-align:2px}
-  .kpi-label{display:inline-flex;align-items:center;gap:5px}
-  .kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:18px}
+  .kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:18px}
   .kpi{
     position:relative;overflow:hidden;text-align:left;border:1px solid var(--line);border-radius:16px;padding:17px 18px 15px;
-    background:linear-gradient(160deg,rgba(255,253,248,.98),rgba(250,246,238,.9));
-    box-shadow:var(--shadow-soft);min-height:124px
+    background:linear-gradient(160deg,rgba(255,253,248,.98),rgba(250,246,238,.9));cursor:pointer;
+    box-shadow:var(--shadow-soft);transition:transform .2s ease,box-shadow .2s ease,border-color .2s ease;min-height:118px
   }
+  .kpi::after{
+    content:"↗";position:absolute;right:16px;bottom:13px;color:var(--line-strong);font-size:13px;
+    opacity:0;transform:translateY(3px);transition:.2s ease
+  }
+  .kpi:hover{transform:translateY(-2px);box-shadow:var(--shadow);border-color:var(--line-strong)}
+  .kpi:hover::after{opacity:1;transform:none}
   .kpi-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:9px}
   .kpi-head > span:first-child{font-size:11px;color:var(--muted);letter-spacing:.1em}
   .kpi-badge{font-size:9.5px;color:var(--muted-2);border:1px solid var(--line);border-radius:999px;padding:3px 7px;white-space:nowrap}
-  .kpi-value{font-family:var(--mono);font-size:30px;font-weight:600;line-height:1;letter-spacing:.03em;font-variant-numeric:tabular-nums;margin-bottom:9px;white-space:nowrap}
+  .kpi-value{font-family:var(--mono);font-size:30px;font-weight:600;line-height:1;letter-spacing:.03em;font-variant-numeric:tabular-nums;margin-bottom:9px}
   .kpi-value .unit{font-family:var(--sans);font-size:12px;font-weight:400;color:var(--muted);margin-left:4px;letter-spacing:.05em}
-  .kpi-sub{font-size:10.5px;line-height:1.55;color:var(--muted);max-width:96%;letter-spacing:.04em}
+  .kpi-sub{font-size:10.5px;line-height:1.55;color:var(--muted);max-width:92%;letter-spacing:.04em}
   .kpi.neg .kpi-value{color:var(--red)}
   .kpi.pos .kpi-value{color:var(--teal)}
   .kpi.warm .kpi-value{color:var(--gold)}
@@ -131,7 +133,6 @@
   .card:nth-child(2){animation-delay:.05s}.card:nth-child(3){animation-delay:.1s}
   .card:nth-child(4){animation-delay:.15s}.card:nth-child(5){animation-delay:.2s}
   .card:nth-child(6){animation-delay:.25s}.card:nth-child(7){animation-delay:.3s}
-  .card:nth-child(8){animation-delay:.35s}
   @keyframes rise{from{transform:translateY(8px)}to{transform:none}}
   .span-8{grid-column:span 8}.span-7{grid-column:span 7}.span-6{grid-column:span 6}
   .span-5{grid-column:span 5}.span-4{grid-column:span 4}.span-12{grid-column:span 12}
@@ -139,27 +140,24 @@
   .card-head h2{font-size:14.5px;margin:0 0 5px;letter-spacing:.06em;font-weight:600;color:var(--ink)}
   .card-head p{font-size:10.8px;margin:0;color:var(--muted);line-height:1.5;letter-spacing:.04em}
   .card-tools{display:flex;align-items:center;gap:8px;flex:0 0 auto;padding-top:1px}
+  .click-hint{font-size:9.5px;color:var(--muted-2);letter-spacing:.06em;border-bottom:1px dashed var(--line-strong);padding-bottom:2px;white-space:nowrap}
   .chart{width:100%;height:316px}
-  .chart.tall{height:344px}
+  .chart.tall{height:348px}
   .chart.short{height:286px}
+  .donut-wrap{position:relative}
+  .donut-center{
+    position:absolute;left:50%;top:43%;transform:translate(-50%,-50%);width:54%;
+    display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center;pointer-events:none
+  }
+  .donut-center b{
+    font-family:var(--mono);font-size:23px;font-weight:600;line-height:1.1;letter-spacing:.02em;
+    color:var(--ink);white-space:nowrap;font-variant-numeric:tabular-nums
+  }
+  .donut-center span{font-size:9.5px;color:var(--muted);letter-spacing:.04em;white-space:nowrap}
+  .heat-legend{display:flex;align-items:center;gap:5px;font-size:9px;color:var(--muted-2);white-space:nowrap}
+  .heat-legend i{width:58px;height:6px;border-radius:999px;background:linear-gradient(90deg,#ad523d,#d8a58f,#f4e6d4,#fdfbf6,#c4d9cc,#2f6b5e)}
   .card-foot{margin-top:6px;padding-top:8px;border-top:1px dashed var(--line);font-size:9.5px;color:var(--muted-2);line-height:1.6;letter-spacing:.04em}
-  .toggle{display:inline-flex;border:1px solid var(--line);border-radius:999px;padding:2px;background:var(--panel-soft)}
-  .toggle button{border:0;background:transparent;border-radius:999px;padding:5px 9px;font-size:10px;color:var(--muted);cursor:pointer}
-  .toggle button.active{background:var(--teal);color:#fff}
-  .fee-flow{display:flex;align-items:stretch;gap:8px;margin-top:18px}
-  .fee-box{flex:1;min-width:0;border:1px solid var(--line);border-radius:13px;padding:13px 12px;background:var(--panel-soft);text-align:center}
-  .fee-box span{display:block;font-size:9.5px;color:var(--muted);letter-spacing:.08em;margin-bottom:7px}
-  .fee-box b{display:block;font-family:var(--mono);font-size:18px;font-weight:600;line-height:1.1;white-space:nowrap;font-variant-numeric:tabular-nums}
-  .fee-box small{display:block;margin-top:6px;font-size:9px;color:var(--muted-2);line-height:1.5}
-  .fee-box b.neg{color:var(--red)}
-  .fee-box b.pos{color:var(--teal)}
-  .fee-arrow{display:flex;align-items:center;color:var(--line-strong);font-size:18px;flex:0 0 auto}
-  .fee-note{margin-top:14px;padding-top:10px;border-top:1px dashed var(--line);font-size:10px;line-height:1.7;color:var(--muted)}
-  .fee-sub{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
-  .fee-sub div{border-top:1px solid var(--line);padding-top:7px;font-size:9.5px;color:var(--muted-2);line-height:1.5}
-  .fee-sub b{display:block;font-family:var(--mono);font-size:12px;color:var(--ink-2);margin-bottom:3px}
   .table-card{padding-bottom:19px}
-  .table-tools{display:flex;align-items:center;gap:8px}
   .table-wrap{overflow-x:auto;margin-top:6px;border:1px solid var(--line);border-radius:13px;background:#fffdf9}
   .table-wrap table.data-table{width:100%;border-collapse:collapse;min-width:920px}
   .data-table th{
@@ -169,17 +167,15 @@
   .data-table th:first-child,.data-table td:first-child{text-align:left}
   .data-table td{padding:10px 12px;border-bottom:1px solid #f0ebe2;font-family:var(--mono);font-size:11px;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
   .data-table td:first-child{font-family:var(--sans);font-size:11.5px;color:var(--ink-2);letter-spacing:.05em}
+  .data-table tbody tr{cursor:pointer;transition:background .15s ease}
   .data-table tbody tr:hover{background:#faf6ee}
+  .data-table tbody tr.selected{background:#f3f7f3;box-shadow:inset 3px 0 0 var(--teal)}
   .data-table tfoot td{background:#f8f4ec;font-weight:600;color:var(--ink);border-top:1px solid var(--line-strong);border-bottom:0}
   .data-table .neg{color:var(--red)}
   .data-table .pos{color:var(--teal)}
   .data-table .muted-cell{color:var(--muted-2)}
+  .row-arrow{display:inline-block;margin-left:6px;color:var(--line-strong);font-size:10px}
   .table-note{margin-top:8px;font-size:9.5px;color:var(--muted-2);line-height:1.6;letter-spacing:.04em}
-  .caveats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px}
-  .caveat{border:1px solid var(--line);border-radius:13px;padding:12px 13px;background:var(--panel-soft);min-width:0}
-  .caveat .tag{display:inline-block;font-size:8.5px;letter-spacing:.1em;color:var(--gold);border:1px solid var(--gold-soft);background:#fdf7ec;border-radius:999px;padding:2px 6px;margin-bottom:7px}
-  .caveat h3{font-size:11.5px;line-height:1.4;margin:0 0 5px;color:var(--ink-2);font-weight:600;letter-spacing:.04em}
-  .caveat p{margin:0;font-size:9.5px;line-height:1.6;color:var(--muted);letter-spacing:.03em}
   .footer{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-top:22px;padding:0 2px;color:var(--muted-2);font-size:9.5px;line-height:1.7;letter-spacing:.05em}
   .footer span:last-child{font-family:var(--mono)}
   .drawer-overlay{
@@ -193,6 +189,7 @@
     transform:translateX(102%);transition:transform .32s cubic-bezier(.2,.8,.2,1);visibility:hidden
   }
   .drawer.open{transform:none;visibility:visible}
+  .drawer.wide{width:690px}
   .drawer-head{padding:24px 24px 16px;border-bottom:1px solid var(--line);display:flex;align-items:flex-start;justify-content:space-between;gap:16px;background:linear-gradient(180deg,#fffdf9,#fbf7ef)}
   .drawer-kicker{font-size:9.5px;letter-spacing:.18em;color:var(--gold);font-weight:700;margin-bottom:7px;text-transform:uppercase}
   .drawer-head h2{font-family:var(--serif);font-size:22px;line-height:1.25;margin:0;font-weight:600;letter-spacing:.05em;color:var(--ink)}
@@ -201,47 +198,114 @@
     color:var(--muted);font-size:18px;line-height:1;display:grid;place-items:center;flex:0 0 auto;transition:.2s ease
   }
   .drawer-close:hover{background:var(--panel-soft);color:var(--ink);transform:rotate(90deg)}
+  .drawer-path{padding:10px 24px;border-bottom:1px dashed var(--line);display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:10px;color:var(--muted);background:#fdfaf4}
+  .drawer-path b{color:var(--ink-2);font-weight:600}
+  .drawer-path i{color:var(--line-strong);font-style:normal}
   .drawer-body{padding:20px 24px 28px;overflow-y:auto;flex:1;scrollbar-width:thin;scrollbar-color:var(--line-strong) transparent}
   .drawer-body::-webkit-scrollbar{width:5px}
   .drawer-body::-webkit-scrollbar-thumb{background:var(--line-strong);border-radius:99px}
-  .drawer-body h3{font-size:11px;letter-spacing:.12em;color:var(--muted);font-weight:700;margin:20px 0 9px;text-transform:uppercase}
-  .drawer-body h3:first-child{margin-top:0}
-  .drawer-body p{font-size:11px;line-height:1.8;color:var(--ink-2);margin:0 0 9px}
-  .drawer-body ul{margin:0;padding-left:16px}
-  .drawer-body li{font-size:11px;line-height:1.8;color:var(--ink-2);margin-bottom:7px}
-  .drawer-body li b{color:var(--ink)}
-  .drawer-note{border:1px solid var(--line);background:var(--panel-soft);border-radius:12px;padding:12px 13px;font-size:10px;line-height:1.7;color:var(--muted);margin-top:12px}
   .drawer-foot{padding:11px 24px;border-top:1px solid var(--line);font-size:9.5px;color:var(--muted-2);background:#fdfaf4;line-height:1.6;letter-spacing:.04em}
-  @media (max-width:1200px){
-    .app{padding:24px 26px 24px}
-    .kpis{grid-template-columns:repeat(3,minmax(0,1fr))}
-    .span-8,.span-7,.span-5,.span-4{grid-column:span 12}
-    .caveats{grid-template-columns:repeat(3,minmax(0,1fr))}
-    .view-bar{grid-template-columns:1fr auto}
-    .view-compare{grid-column:1/-1}
+  .drawer-back{display:flex;justify-content:flex-start;margin-bottom:14px}
+  .back-btn{border:0;background:transparent;color:var(--teal);font-size:11px;cursor:pointer;padding:0;text-decoration:underline;text-underline-offset:4px}
+  .stat-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-bottom:20px}
+  .stat{border:1px solid var(--line);border-radius:12px;padding:12px 13px;background:var(--panel-soft)}
+  .stat-label{font-size:9.5px;color:var(--muted);letter-spacing:.09em;margin-bottom:6px}
+  .stat-value{font-family:var(--mono);font-size:20px;font-weight:600;line-height:1.1;font-variant-numeric:tabular-nums}
+  .stat-value .unit{font-family:var(--sans);font-size:10px;font-weight:400;color:var(--muted);margin-left:3px}
+  .stat-sub{font-size:9.5px;color:var(--muted-2);margin-top:5px;font-family:var(--mono)}
+  .stat.neg .stat-value{color:var(--red)}
+  .stat.pos .stat-value{color:var(--teal)}
+  .stat.warm .stat-value{color:var(--gold)}
+  .drawer-section{margin:0 0 20px}
+  .drawer-section h3{font-size:11px;letter-spacing:.12em;color:var(--muted);font-weight:700;margin:0 0 9px;text-transform:uppercase}
+  .detail-list{display:flex;flex-direction:column;gap:2px}
+  .detail-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 12px;padding:8px 0;border-bottom:1px dashed #eee7dc}
+  .detail-row:last-child{border-bottom:0}
+  .detail-label{display:flex;align-items:center;gap:7px;font-size:11px;color:var(--ink-2);min-width:0}
+  .detail-label em{font-style:normal;font-size:9px;color:var(--muted-2);margin-left:2px}
+  .swatch{width:7px;height:7px;border-radius:2px;flex:0 0 auto}
+  .detail-amount{font-family:var(--mono);font-size:11px;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .detail-amount small{display:block;font-size:9px;color:var(--muted-2);font-family:var(--sans);margin-top:1px}
+  .detail-bar{grid-column:1/-1;height:3px;border-radius:99px;background:#f2ede4;overflow:hidden;margin-top:2px}
+  .detail-bar i{display:block;height:100%;border-radius:99px;transition:width .4s ease}
+  .detail-row.total{border-top:1px solid var(--line-strong);margin-top:3px;padding-top:10px}
+  .detail-row.total .detail-label,.detail-row.total .detail-amount{font-weight:700;color:var(--ink)}
+  .mini-table{width:100%;border-collapse:collapse;font-size:10.5px}
+  .mini-table th{font-size:9px;color:var(--muted);letter-spacing:.08em;font-weight:700;text-align:right;padding:7px 6px;border-bottom:1px solid var(--line);white-space:nowrap}
+  .mini-table th:first-child,.mini-table td:first-child{text-align:left}
+  .mini-table td{padding:7px 6px;border-bottom:1px solid #f1ece3;font-family:var(--mono);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .mini-table td:first-child{font-family:var(--sans);font-size:10.5px;color:var(--ink-2)}
+  .mini-table tbody tr:last-child td{border-bottom:0}
+  .mini-table .neg{color:var(--red)}
+  .mini-table .pos{color:var(--teal)}
+  .note-box{border:1px solid #ead9bf;background:#fbf3e6;border-radius:11px;padding:10px 12px;font-size:10px;line-height:1.7;color:#7c643f;margin-top:12px;letter-spacing:.04em}
+  .note-box b{color:#604b2d}
+  .action-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+  .text-link{
+    border:1px solid var(--line);background:#fffdf8;border-radius:8px;padding:6px 9px;font-size:10px;
+    color:var(--teal);cursor:pointer;transition:.18s ease
   }
-  @media (max-width:760px){
-    .app{padding:18px 14px 20px}
-    .topbar{flex-direction:column;gap:16px}
-    h1{font-size:27px}
+  .text-link:hover{background:var(--teal-soft);border-color:#c8d9d1}
+  .panel-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:16px}
+  .panel-summary .stat{padding:10px 11px}
+  .panel-summary .stat-value{font-size:18px}
+  .filter-row{display:flex;gap:5px;flex-wrap:wrap;margin:0 0 14px}
+  .issue-card{border:1px solid var(--line);border-radius:12px;padding:13px 14px;margin-bottom:9px;background:var(--panel-soft)}
+  .issue-top{display:flex;align-items:center;gap:6px;margin-bottom:6px;flex-wrap:wrap}
+  .prio{font-family:var(--mono);font-size:9px;font-weight:700;padding:2px 5px;border-radius:4px;letter-spacing:.04em}
+  .prio.p0{background:var(--red-soft);color:var(--red)}
+  .prio.p1{background:#f2e7d3;color:#916c36}
+  .prio.p2{background:#e9eee9;color:#5f766b}
+  .mini-tag{font-size:9px;color:var(--muted);border:1px solid var(--line);border-radius:99px;padding:2px 6px}
+  .issue-no{margin-left:auto;font-family:var(--mono);font-size:9px;color:var(--muted-2)}
+  .issue-card h4{font-size:12px;line-height:1.4;margin:0 0 4px;font-weight:600;color:var(--ink)}
+  .issue-amount{font-family:var(--mono);font-size:10.5px;color:var(--gold);margin-bottom:6px}
+  .issue-q{font-size:10.5px;line-height:1.7;color:var(--ink-2);margin:0 0 8px}
+  .issue-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;font-size:9.5px;line-height:1.6;color:var(--muted)}
+  .issue-grid span{display:block;color:var(--muted-2);font-size:9px;margin-bottom:1px}
+  .q-card{border:1px solid var(--line);border-radius:13px;padding:14px 15px;margin-bottom:10px;background:linear-gradient(160deg,#fffdf9,#faf6ee)}
+  .q-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:7px}
+  .q-no{font-family:var(--mono);font-size:9px;color:var(--gold);font-weight:700;letter-spacing:.08em}
+  .q-status{font-size:9px;color:#8b6a35;background:#f4e7d2;border-radius:99px;padding:2px 7px}
+  .q-card h4{font-size:12.5px;line-height:1.5;margin:0 0 9px;font-weight:600}
+  .q-row{margin-bottom:8px}
+  .q-row span{display:block;font-size:9px;color:var(--muted-2);letter-spacing:.08em;margin-bottom:2px}
+  .q-row p{margin:0;font-size:10.5px;line-height:1.7;color:var(--ink-2)}
+  .q-row.default p{color:var(--teal-deep)}
+  .q-row.needed p{color:#8b6a35}
+  .toast{
+    position:fixed;left:50%;bottom:24px;transform:translate(-50%,12px);background:var(--ink);color:#fff;
+    padding:9px 14px;border-radius:999px;font-size:10.5px;letter-spacing:.06em;z-index:120;opacity:0;
+    transition:.22s ease;pointer-events:none;box-shadow:0 12px 30px rgba(31,42,36,.2)
+  }
+  .toast.show{opacity:1;transform:translate(-50%,0)}
+  @media (max-width:1180px){
+    .app{padding:26px 24px}
     .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
-    .caveats{grid-template-columns:repeat(2,minmax(0,1fr))}
-    .fee-flow{flex-direction:column}
-    .fee-arrow{justify-content:center;transform:rotate(90deg)}
+    .span-8,.span-7,.span-6,.span-5,.span-4{grid-column:span 12}
+    .chart{height:310px}
+  }
+  @media (max-width:720px){
+    .app{padding:20px 14px 22px}
+    .topbar{flex-direction:column;gap:14px}
+    h1{font-size:28px}
+    .top-actions{justify-content:flex-start}
+    .filterbar{position:static;gap:12px;padding:12px}
+    .filter-spacer{display:none}
+    .kpis{grid-template-columns:1fr}
+    .kpi-value{font-size:28px}
+    .card{padding:15px}
+    .chart{height:280px}
+    .chart.tall{height:320px}
     .boundary{align-items:flex-start}
     .boundary .link{margin-left:0}
-    .view-bar{grid-template-columns:1fr}
-    .view-compare{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-    .view-toggle{justify-self:start}
+    .drawer{width:100vw;max-width:100vw}
+    .panel-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .issue-grid{grid-template-columns:1fr}
+    .footer{flex-direction:column;gap:3px}
   }
-  @media print{
-    body{background:#fff}
-    .app{max-width:none;padding:0}
-    .top-actions,.action-btn,.toggle,.help,.view-toggle,.drawer,.drawer-overlay{display:none!important}
-    .card{break-inside:avoid;box-shadow:none}
-    .dashboard{display:block}
-    .card{margin-bottom:12px}
-    .view-bar{box-shadow:none;break-inside:avoid}
+  @media (prefers-reduced-motion:reduce){
+    *{animation:none!important;transition:none!important;scroll-behavior:auto!important}
   }
 </style>
 </head>
@@ -249,215 +313,130 @@
 <div class="app">
   <header class="topbar">
     <div class="brand">
-      <div class="brand-mark"><span>愈</span></div>
+      <div class="brand-mark" aria-hidden="true"><span>F</span></div>
       <div>
-        <div class="eyebrow">Full愈 · Finance / Management View</div>
-        <h1>管理损益驾驶舱</h1>
-        <p>轻疗两家在营门店 · 总部与集团 · <span id="meta-period">2025-07 至 2026-10</span></p>
+        <div class="eyebrow">FULLYU / FINANCE INTELLIGENCE</div>
+        <h1>轻疗经营透视</h1>
+        <p>门店与总部管理损益 · 2025-07—2026-10 · 人民币元</p>
       </div>
     </div>
     <div class="top-actions">
-      <span class="status-pill"><i></i><span id="meta-status">管理口径 v3 · 未入账</span></span>
-      <span class="demo-pill" id="meta-asof">数据截至 2026-12-06</span>
-      <button class="action-btn" id="btn-notes">口径说明</button>
-      <button class="action-btn primary" id="btn-print">打印 / 导出 PDF</button>
+      <span class="status-pill"><i></i>管理口径 v3 · A/B 折旧视角 · 待确认 5,991.93</span>
+      <span class="demo-pill">管理口径快照 · 只读</span>
+      <button class="action-btn" type="button" data-panel="notes">口径说明</button>
+      <button class="action-btn" type="button" data-panel="pending">待确认事项 <b id="pendingCount">12</b></button>
+      <button class="action-btn primary" type="button" data-panel="questions">待确认问题 <b id="questionCount">8</b></button>
     </div>
   </header>
 
-  <div class="boundary">
-    <span class="boundary-icon">i</span>
-    <div><b>管理口径，不是金蝶法定账。</b> 待归类成本 5,991.93 未计入 A/B；计入后集团贡献为 −93.16 万（A）/−80.45 万（B），见待确认清单。美团代扣三项总数 167,373.14 待分，亦未计入。A 含全部折旧摊销，B 剔除装修/软件摊销。管理费为内部交易：门店计成本、总部计收入、集团抵销。</div>
-    <button class="link" id="btn-boundary">查看边界与待确认</button>
+  <div class="filterbar" role="toolbar" aria-label="看板筛选">
+    <div class="filter-group">
+      <span class="filter-label">期间</span>
+      <div class="chips" id="monthChips"></div>
+    </div>
+    <div class="filter-group">
+      <span class="filter-label">视角</span>
+      <div class="chips" id="viewChips"></div>
+    </div>
+    <div class="filter-group">
+      <span class="filter-label">口径</span>
+      <div class="chips" id="caliberChips"></div>
+    </div>
+    <div class="filter-spacer"></div>
+    <button class="reset-btn" type="button" id="resetBtn">重置筛选</button>
   </div>
 
-  <section class="view-bar" aria-label="报表口径视角">
-    <div class="view-intro">
-      <div class="view-kicker">口径视角</div>
-      <div class="view-title-row">
-        <b id="viewTitle">A · 含折旧摊销</b>
-        <span class="view-note" id="viewNote">含装修、软件、设备等长期投入的 36 个月折旧摊销，回答整体赚亏。</span>
-      </div>
-    </div>
-    <div class="view-toggle" id="viewToggle">
-      <button class="active" data-view="A"><b>A</b> 含折旧摊销</button>
-      <button data-view="B"><b>B</b> 剔除装修/软件摊销</button>
-    </div>
-    <div class="view-compare">
-      <div><span>A 集团贡献</span><b class="neg" id="cmpA">-92.57 万</b><small>全成本口径</small></div>
-      <div><span>B 集团贡献</span><b class="neg" id="cmpB">-79.85 万</b><small>日常经营口径</small></div>
-      <div><span>B 较 A 改善</span><b class="warm" id="cmpDiff">+12.72 万</b><small>装修 8.67 + 软件 4.05</small></div>
-      <div><span>两店直接贡献</span><b class="pos" id="cmpStores">+13.25 万</b><small>A/B 相同</small></div>
-    </div>
-    <button class="help big" data-help="overview" aria-label="查看两种视角口径">?</button>
-  </section>
+  <div class="boundary">
+    <span class="boundary-icon">!</span>
+    <div><b>这是管理口径快照，不是法定报表。</b> 收入按收入清洗 v1.1；成本按成本管理口径 v3.1。A 口径含全部折旧；B 口径剔除装修 86,657.80 与软件 40,497.22，仅保留设备/其他 82,520.26，B 不是现金口径。开办费 165,820.33 单列；待确认 5,991.93 与美团代扣 167,373.14 未计入主表。</div>
+    <button class="link" type="button" data-panel="notes">查看口径 →</button>
+  </div>
 
-  <section class="kpis" id="kpis"></section>
+  <section class="kpis" id="kpis" aria-label="关键指标"></section>
 
   <main class="dashboard">
-    <section class="card span-8">
+    <article class="card span-8">
       <div class="card-head">
-        <div>
-          <h2>月度收入与门店贡献 <button class="help" data-help="trend" aria-label="查看月度口径">?</button></h2>
-          <p>16 个月 · 柱为两店确认收入，线为两店合计贡献；金色虚线为开办费（右轴）</p>
-        </div>
-        <div class="card-tools"><span class="demo-pill">门店口径 · A/B 相同</span></div>
+        <div><h2 id="trendTitle">月度经营趋势</h2><p id="trendSub">收入柱 · 两店直接贡献线 · 集团经营贡献线</p></div>
+        <div class="card-tools"><span class="click-hint">点击月份下钻</span></div>
       </div>
-      <div id="trendChart" class="chart tall"></div>
-      <div class="card-foot">收入按 R-09 确认口径；本图为门店口径，折旧摊销在总部，A/B 切换不改变本图；2025-07～09 劳务未拆门店，早期单月波动大。</div>
-    </section>
+      <div id="trendChart" class="chart" role="img" aria-label="月度经营趋势图"></div>
+    </article>
 
-    <section class="card span-4">
+    <article class="card span-4">
       <div class="card-head">
-        <div>
-          <h2>集团经营贡献桥 <button class="help" data-help="groupBridge" aria-label="查看集团桥口径">?</button></h2>
-          <p>两店经营期已转正，亏损主要来自总部费用与新店开办</p>
-        </div>
-        <div class="card-tools"><span class="demo-pill" id="bridgePill">A · 全成本</span></div>
+        <div><h2 id="donutTitle">收入构成</h2><p id="donutSub">已扣退款 · 点击扇区看组成</p></div>
       </div>
-      <div id="groupBridgeChart" class="chart tall"></div>
-      <div class="card-foot" id="groupBridgeNote">两店经营期直接贡献 13.25 万 − 世纪汇开办 10.82 万 − 云阶开办 5.76 万 − 总部费用 90.42 万 + 未分摊美团 1.19 万 = −92.57 万。</div>
-    </section>
+      <div class="donut-wrap">
+        <div id="donutChart" class="chart" role="img" aria-label="收入构成环形图"></div>
+        <div id="donutCenter" class="donut-center" aria-hidden="true">
+          <b id="donutTotal"></b>
+          <span id="donutNote"></span>
+        </div>
+      </div>
+    </article>
 
-    <section class="card span-7">
+    <article class="card span-7">
       <div class="card-head">
-        <div>
-          <h2>单店贡献桥：收入 → 直接成本 → 管理费 <button class="help" data-help="storeBridge" aria-label="查看单店桥口径">?</button></h2>
-          <p>富愈与世纪汇分别看；管理费按 S-16 口径进入门店成本</p>
-        </div>
-        <div class="card-tools"><span class="demo-pill">门店口径 · A/B 相同</span></div>
+        <div><h2 id="allocTitle">门店盈利对比</h2><p id="allocSub">收入柱 · 贡献线 · 点击门店下钻</p></div>
       </div>
-      <div id="storeBridgeChart" class="chart tall"></div>
-      <div class="card-foot" id="storeBridgeNote">两店经营期直接贡献 +13.25 万；加 15% 管理费 67.75 万后，两店合计 −54.50 万。折旧摊销在总部、不摊门店，A/B 切换不改变本图。</div>
-    </section>
+      <div id="allocChart" class="chart" role="img" aria-label="门店盈利对比图"></div>
+    </article>
 
-    <section class="card span-5">
+    <article class="card span-5">
       <div class="card-head">
-        <div>
-          <h2>成本费用构成 <button class="help" data-help="cost" aria-label="查看成本口径">?</button></h2>
-          <p id="costSub">集团 520.45 万；人工、房租、美团推广是前三大</p>
-        </div>
-        <div class="card-tools"><span class="demo-pill">含税 · 管理口径</span></div>
+        <div><h2 id="costTitle">成本费用构成</h2><p id="costSub">A/B 口径 · 点击科目看归属</p></div>
       </div>
-      <div id="costChart" class="chart tall"></div>
-      <div class="card-foot" id="costNote">总部费用含仓储房租 2,082；房租物业已扣除该 2,082，避免重复。待归类成本 5,991.93 已单独计入。</div>
-    </section>
+      <div id="costChart" class="chart" role="img" aria-label="成本费用构成图"></div>
+      <div class="card-foot" id="costFoot">含平台费用；总部费用 A 904,206.14 / B 777,051.12；开办费与待确认单列。</div>
+    </article>
 
-    <section class="card span-4">
+    <article class="card span-7">
       <div class="card-head">
-        <div>
-          <h2>内部管理费桥 <button class="help" data-help="managementFee" aria-label="查看管理费口径">?</button></h2>
-          <p>门店计成本、总部计收入、集团抵销</p>
-        </div>
+        <div><h2 id="heatTitle">门店 × 月 贡献热力图</h2><p id="heatSub">颜色越深盈利越强；点击格子切换月份与门店</p></div>
+        <div class="card-tools"><div class="chips" id="heatFeeToggle"></div><span class="heat-legend"><span>亏损</span><i></i><span>盈利</span></span></div>
       </div>
-      <div class="fee-flow">
-        <div class="fee-box">
-          <span>门店计成本</span>
-          <b class="neg">−67.75 万</b>
-          <small>富愈 −41.64<br>世纪汇 −26.11</small>
-        </div>
-        <div class="fee-arrow">→</div>
-        <div class="fee-box">
-          <span>总部计收入</span>
-          <b class="pos">+67.75 万</b>
-          <small>S-16 管理费<br>含 6% 增值税</small>
-        </div>
-        <div class="fee-arrow">=</div>
-        <div class="fee-box">
-          <span>集团抵销</span>
-          <b>0.00</b>
-          <small>内部交易<br>不增集团利润</small>
-        </div>
-      </div>
-      <div class="fee-sub">
-        <div><b>416,424.84</b>富愈管理费</div>
-        <div><b>261,056.05</b>世纪福愈管理费</div>
-        <div><b>677,480.89</b>两店合计</div>
-      </div>
-      <div class="fee-note">S-16：门店含税收入 ×15% 净额，再加 6% 增值税。管理费目前缺合同、定价依据、服务证据、发票，先按内部管理口径列示；法定账需补齐四件套后再入账。</div>
-      <div class="card-foot" id="mgmtFoot">A 口径：总部净贡献 = 管理费收入 67.75 万 − 总部费用 91.02 万（含待归类 0.60 万）= −23.27 万。</div>
-    </section>
+      <div id="heatChart" class="chart" role="img" aria-label="门店月度贡献热力图"></div>
+    </article>
 
-    <section class="card span-8">
+    <article class="card span-5">
       <div class="card-head">
-        <div>
-          <h2>门店 × 月贡献热力图 <button class="help" data-help="heat" aria-label="查看热力图口径">?</button></h2>
-          <p>红为亏损、绿为盈利；可切换管理费前后；A/B 切换不改变本图</p>
-        </div>
-        <div class="card-tools">
-          <div class="toggle" id="heatToggle">
-            <button class="active" data-view="after">含管理费</button>
-            <button data-view="before">不含管理费</button>
-          </div>
-        </div>
+        <div><h2 id="waterTitle">集团利润桥</h2><p id="waterSub">从两店直接贡献走到全可见利润</p></div>
       </div>
-      <div id="heatChart" class="chart tall"></div>
-      <div class="card-foot" id="heatNote">含管理费后，富愈仅 2025-11 与 2025-12 单月为正；世纪汇 2026-04/06/09 为正，其余月份承压。</div>
-    </section>
+      <div id="waterChart" class="chart tall" role="img" aria-label="集团利润瀑布图"></div>
+    </article>
 
-    <section class="card span-12 table-card">
+    <article class="card table-card span-12">
       <div class="card-head">
-        <div>
-          <h2>月度单店损益 <button class="help" data-help="table" aria-label="查看月度损益口径">?</button></h2>
-          <p>按实际付款/发生月归集；房租、美团推广、餐费等付款不均，单月波动大，累计看总表</p>
-        </div>
-        <div class="card-tools">
-          <div class="toggle" id="tableToggle">
-            <button class="active" data-store="ALL">两店合计</button>
-            <button data-store="FU">富愈</button>
-            <button data-store="SJ">世纪汇</button>
-            <button data-store="OPEN">开办费</button>
-          </div>
-        </div>
+        <div><h2 id="tableTitle">门店月度损益表</h2><p id="tableSub">点击任意月份查看收入、管理费与总部费用组成</p></div>
+        <div class="card-tools"><span class="click-hint">单位：元</span></div>
       </div>
-      <div class="table-wrap">
-        <table class="data-table" id="monthTable">
-          <thead>
-            <tr>
-              <th>月份</th>
-              <th>确认收入</th>
-              <th>直接成本</th>
-              <th>直接贡献</th>
-              <th>管理费</th>
-              <th>管理费后贡献</th>
-              <th>后贡献率</th>
-            </tr>
-          </thead>
-          <tbody></tbody>
-          <tfoot></tfoot>
-        </table>
-      </div>
-      <div class="table-note">负数用红色显示；管理费按当月门店收入 ×15% 净额再加 6% 增值税。两店合计列为富愈 + 世纪汇，不含世纪汇/云阶开办费、总部费用、折旧摊销与未分摊美团收入；A/B 切换不改变本表。</div>
-    </section>
-
-    <section class="card span-12">
-      <div class="card-head">
-        <div>
-          <h2>口径边界与待确认 <button class="help" data-help="caveats" aria-label="查看边界说明">?</button></h2>
-          <p>这些不是“脚注”，是会改变结论的变量；对外引用前逐条确认</p>
-        </div>
-      </div>
-      <div class="caveats" id="caveats"></div>
-    </section>
+      <div class="table-wrap" id="tableWrap"></div>
+      <div class="table-note" id="tableNote">分项四舍五入，合计按未舍入原值计算，尾差 ±0.01。</div>
+    </article>
   </main>
 
   <footer class="footer">
-    <span>来源：收入清洗 v1.1 + 成本管理口径 v3.1 + 劳务服务费 v1 + 单店管理损益 v3；管理口径，不是金蝶法定账。</span>
-    <span>Full愈 · 财务工作区 · 本机预览</span>
+    <span>数据源：轻疗_单店管理损益_202507-202610_v3 + Full愈_收入清洗_202507-202610_v1.1 + Full愈_成本管理口径_202507-202610_v3.1 + 轻疗_劳务服务费_202510-202610_v1 · 生成 2026-12-07</span>
+    <span>LOCAL DEMO / NO PRODUCTION WRITE</span>
   </footer>
 </div>
 
-<div class="drawer-overlay" id="overlay"></div>
-<aside class="drawer" id="drawer">
+<div class="drawer-overlay" id="drawerOverlay"></div>
+<aside class="drawer" id="drawer" aria-label="明细抽屉" aria-hidden="true">
   <div class="drawer-head">
     <div>
-      <div class="drawer-kicker">Basis & Boundaries</div>
-      <h2 id="drawerTitle">口径说明</h2>
+      <div class="drawer-kicker" id="drawerKicker">DRILL DOWN</div>
+      <h2 id="drawerTitle">明细</h2>
     </div>
-    <button class="drawer-close" id="btn-close" aria-label="关闭">×</button>
+    <button class="drawer-close" type="button" id="drawerClose" aria-label="关闭">×</button>
   </div>
+  <div class="drawer-path" id="drawerPath"></div>
   <div class="drawer-body" id="drawerBody"></div>
-  <div class="drawer-foot">管理口径 v3 · D-55/D-56 · 数据截至 2026-12-07。财务数据仅本机使用。</div>
+  <div class="drawer-foot">管理口径测算 · 不替代法定账 · 金额单位：人民币元</div>
 </aside>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <style>
 [data-fin-en]::after{
@@ -488,13 +467,15 @@ h2[data-fin-en]::after{font-size:9.5px;letter-spacing:.06em}
   var bootText = document.getElementById('bootText');
   var LABEL_SELECTOR = [
     'h1', 'h2', 'h3',
+    '.filter-label',
     '.kpi-label',
     '.kpi-head > span:first-child',
-    '.filter-label',
     '.view-kicker',
     '.view-title-row > b',
-    '.fee-box span',
-    '.data-table th'
+    '.data-table th',
+    '.mini-table th',
+    '.detail-label > span:nth-child(2)',
+    '.stat-label'
   ].join(',');
   function fail(msg) {
     if (bootText) bootText.textContent = msg;
@@ -525,14 +506,21 @@ h2[data-fin-en]::after{font-size:9.5px;letter-spacing:.06em}
     'SJ Revenue': 'SJ',
     'Direct Contribution': 'Direct',
     'After Mgmt Fee': 'After Fee',
-    'Opening Costs': 'Opening'
+    'Opening Costs': 'Opening',
+    'Two-Store Direct Contribution': 'Two-Store Direct GP',
+    'Group Operating Contribution': 'Group Op. Contribution',
+    'Group Base Contribution': 'Group Base',
+    'HQ Net Contribution': 'HQ Net',
+    'HQ Expenses': 'HQ Expense',
+    'Full-Visibility Basis': 'Full Visibility'
   };
   function bilingualLegendFormatter(name) {
     if (typeof name !== 'string') return name;
     var i = name.indexOf(' / ');
     if (i < 0) return name;
     var en = name.slice(i + 3);
-    return name.slice(0, i) + ' / ' + (LEGEND_EN_SHORT[en] || en);
+    var short = LEGEND_EN_SHORT[en];
+    return name.slice(0, i) + ' / ' + (short ? short + '  ' : en);
   }
   function annotateCharts() {
     if (!window.echarts) return;
@@ -552,7 +540,7 @@ h2[data-fin-en]::after{font-size:9.5px;letter-spacing:.06em}
               formatter: legend.formatter && legend.formatter !== '{b}' ? legend.formatter : bilingualLegendFormatter,
               left: 'center',
               right: 'auto',
-              itemGap: 10,
+              itemGap: 14,
               itemWidth: 9,
               itemHeight: 9,
               textStyle: Object.assign({}, legend.textStyle, { fontSize: 9 })
