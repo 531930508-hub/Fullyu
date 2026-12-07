@@ -117,6 +117,20 @@ export function buildScenarioVoucher(input: ScenarioPreviewInput): ScenarioPrevi
       message: `凭证模板 ${template.code} 当前为「${template.status}」，只能生成建议`,
     })
   }
+  if (template.requireSourceId && !input.sourceId) {
+    gates.push({
+      code: 'MISSING_SOURCE_ID',
+      severity: 'BLOCK',
+      message: `模板 ${template.code} 要求传业务批次号 sourceId（用于防重复）`,
+    })
+  }
+  if (template.entityCodes?.length && input.entityCode && !template.entityCodes.includes(input.entityCode)) {
+    gates.push({
+      code: 'ENTITY_NOT_ALLOWED',
+      severity: 'BLOCK',
+      message: `模板 ${template.code} 只适用于主体 ${template.entityCodes.join(' / ')}，当前主体 ${input.entityCode}`,
+    })
+  }
 
   const entries: ScenarioPreviewEntry[] = []
   for (const line of template.lines) {
