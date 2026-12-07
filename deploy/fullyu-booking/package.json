@@ -1,0 +1,10 @@
+{
+  "name": "fullyu-booking",
+  "version": "1.0.0",
+  "private": true,
+  "description": "FullYu English booking requests: SMS alerts and Feishu ledger",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  }
+}

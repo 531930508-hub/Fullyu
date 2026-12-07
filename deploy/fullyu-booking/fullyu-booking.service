@@ -1,0 +1,25 @@
+[Unit]
+Description=FullYu English booking notifications (SMS + Feishu ledger)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=fullyu-booking
+Group=fullyu-booking
+WorkingDirectory=/opt/fullyu-booking
+EnvironmentFile=/etc/fullyu-booking.env
+Environment=PORT=3300
+Environment=HOST=127.0.0.1
+Environment=BOOKING_DATA_DIR=/var/lib/fullyu-booking
+ExecStart=/usr/bin/node server.js
+Restart=always
+RestartSec=3
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/fullyu-booking
+
+[Install]
+WantedBy=multi-user.target
