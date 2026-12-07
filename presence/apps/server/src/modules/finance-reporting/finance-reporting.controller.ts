@@ -11,6 +11,7 @@ import { LaborReportService } from './services/labor-report.service'
 import { IntercompanyReportService } from './services/intercompany-report.service'
 import { DataQualityReportService } from './services/data-quality-report.service'
 import { ReportExportService, ReportType } from './services/report-export.service'
+import { MgmtPackService } from './services/mgmt-pack.service'
 import { MANAGEMENT_DASHBOARD_SNAPSHOT } from './snapshots/management-dashboard.snapshot'
 import { MANAGEMENT_DASHBOARD_APP_SOURCE } from './dashboard/management-dashboard.app.source'
 import type { ReportPayload } from './types/report.types'
@@ -55,6 +56,7 @@ export class FinanceReportingController {
     private readonly intercompany: IntercompanyReportService,
     private readonly dataQuality: DataQualityReportService,
     private readonly exporter: ReportExportService,
+    private readonly mgmtPack: MgmtPackService,
   ) {}
 
   @Get('overview')
@@ -93,6 +95,16 @@ export class FinanceReportingController {
     res.setHeader('Content-Type', 'application/javascript; charset=utf-8')
     res.setHeader('Cache-Control', 'no-store')
     res.send(MANAGEMENT_DASHBOARD_APP_SOURCE)
+  }
+
+  @Get('mgmt-pack/status')
+  @AdminAuth('finance:report:view')
+  @ApiOperation({ summary: '管理口径数据集导入状态与勾稽' })
+  async mgmtPackStatus(@Req() req: ReportingRequest) {
+    if (!this.canProfit(req)) {
+      throw new ForbiddenException('管理口径数据集需要利润与成本明细权限')
+    }
+    return this.mgmtPack.status()
   }
 
   @Get('pnl')

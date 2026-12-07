@@ -646,6 +646,7 @@ export const DATASET_NAMES: Record<string, string> = {
   R09_VOUCHER: 'R-09 平台凭证',
   QINGLIAO_OPERATING: '轻疗经营数据',
   QINGLIAO_LABOR: '轻疗劳务数据',
+  MGMT_PACK: '管理口径数据集',
 }
 export const DATASET_HINTS: Record<string, string> = {
   BANK: '招商银行收支记录导出原件或清洗后的流水汇总表；工作表名称不限，自动识别表头',
@@ -661,6 +662,7 @@ export const DATASET_HINTS: Record<string, string> = {
   R09_VOUCHER: '美团平台 R-09 正式凭证，sheet「凭证-门店」「凭证-总部」，按批次入总账',
   QINGLIAO_OPERATING: '读取「渠道明细」，实收单独列示，不自动确认收入',
   QINGLIAO_LABOR: '按疗愈师工时×系数归集门店，法定账仍在总部',
+  MGMT_PACK: '成本 v3.1 L3、折旧、房租、管理费、月度损益六表整包；重复导入按整包替换',
 }
 
 export const financeGroupApi = {

@@ -8,6 +8,7 @@ import { parseCoaWorkbook } from '../parsers/coa.parser'
 import { parseExceptionWorkbook } from '../parsers/exception.parser'
 import { parseInternalTransferWorkbook } from '../parsers/internal-transfer.parser'
 import { parseInvoiceWorkbook } from '../parsers/invoice.parser'
+import { MgmtPackRow, parseMgmtPackWorkbook } from '../parsers/mgmt-pack.parser'
 import { MonthlyDetailMeta, parseMonthlyDetailWorkbook } from '../parsers/monthly-detail.parser'
 import { parseQingliaoLaborWorkbook } from '../parsers/qingliao-labor.parser'
 import { parseQingliaoOperatingWorkbook } from '../parsers/qingliao-operating.parser'
@@ -127,6 +128,7 @@ export class ImportService {
             fileSize: buffer.length,
             parserErrors: result.errors.length,
             warnings: rows.flatMap((r) => r.warnings).slice(0, 200),
+            ...(result.meta ? { datasetMeta: result.meta } : {}),
             ...(monthlyMeta
               ? {
                   supplierId: monthlyMeta.supplierId,
@@ -209,6 +211,8 @@ export class ImportService {
         return parseQingliaoOperatingWorkbook(wb, fileName, fileHash)
       case 'QINGLIAO_LABOR':
         return parseQingliaoLaborWorkbook(wb, fileName, fileHash)
+      case 'MGMT_PACK':
+        return parseMgmtPackWorkbook(wb, fileName, fileHash)
       default:
         throw new BadRequestException(`不支持的数据集：${dataset}`)
     }
@@ -216,6 +220,11 @@ export class ImportService {
 
   private amountOf(row: ParsedRow<any>): number {
     const data = row.data
+    if (data.kind === 'COST') return Math.abs(data.amountA)
+    if (data.kind === 'DEPRECIATION') return Math.abs(data.currentAmountA)
+    if (data.kind === 'DEPRECIATION_MONTH' || data.kind === 'RENT' || data.kind === 'HQ_FEE' || data.kind === 'MONTHLY') {
+      return 0
+    }
     if (typeof data.total === 'number') return Math.abs(data.total)
     if (typeof data.amountTotal === 'number') return Math.abs(data.amountTotal)
     if (typeof data.amountAbs === 'number') return Math.abs(data.amountAbs)
@@ -256,6 +265,8 @@ export class ImportService {
         return this.writeChunks(rows, (row) => this.upsertQingliaoOperating(row.data, batchId))
       case 'QINGLIAO_LABOR':
         return this.writeChunks(rows, (row) => this.upsertQingliaoLabor(row.data, batchId))
+      case 'MGMT_PACK':
+        return this.writeMgmtPack(rows as ParsedRow<MgmtPackRow>[], batchId)
       default:
         throw new BadRequestException(`不支持的数据集：${dataset}`)
     }
@@ -625,6 +636,180 @@ export class ImportService {
       update: payload,
       create: { ...payload, code: data.code } as Prisma.FgExceptionUncheckedCreateInput,
     })
+  }
+
+  private async writeMgmtPack(rows: ParsedRow<MgmtPackRow>[], batchId: string) {
+    const cost = rows.filter((r) => r.data.kind === 'COST').map((r) => r.data as Extract<MgmtPackRow, { kind: 'COST' }>)
+    const depreciation = rows
+      .filter((r) => r.data.kind === 'DEPRECIATION')
+      .map((r) => r.data as Extract<MgmtPackRow, { kind: 'DEPRECIATION' }>)
+    const depreciationMonths = rows
+      .filter((r) => r.data.kind === 'DEPRECIATION_MONTH')
+      .map((r) => r.data as Extract<MgmtPackRow, { kind: 'DEPRECIATION_MONTH' }>)
+    const rent = rows.filter((r) => r.data.kind === 'RENT').map((r) => r.data as Extract<MgmtPackRow, { kind: 'RENT' }>)
+    const hqFee = rows.filter((r) => r.data.kind === 'HQ_FEE').map((r) => r.data as Extract<MgmtPackRow, { kind: 'HQ_FEE' }>)
+    const monthly = rows
+      .filter((r) => r.data.kind === 'MONTHLY')
+      .map((r) => r.data as Extract<MgmtPackRow, { kind: 'MONTHLY' }>)
+
+    const missing = [
+      cost.length ? '' : '成本明细',
+      depreciation.length ? '' : '折旧资产',
+      depreciationMonths.length ? '' : '折旧月度',
+      rent.length ? '' : '房租分摊',
+      hqFee.length ? '' : '管理费',
+      monthly.length ? '' : '月度损益',
+    ].filter(Boolean)
+    if (missing.length) {
+      throw new BadRequestException(`管理口径数据集不完整，未写入：缺少 ${missing.join('、')}`)
+    }
+
+    const dec = (value: number) => new Prisma.Decimal(Number(value).toFixed(2))
+
+    await this.prisma.$transaction(
+      async (tx) => {
+        await tx.fgMgmtCostLine.deleteMany({})
+        await tx.fgMgmtDepreciation.deleteMany({})
+        await tx.fgMgmtDepreciationMonth.deleteMany({})
+        await tx.fgMgmtRentAllocation.deleteMany({})
+        await tx.fgMgmtHqFee.deleteMany({})
+        await tx.fgMgmtMonthlyPnl.deleteMany({})
+
+        await tx.fgMgmtCostLine.createMany({
+          data: cost.map((data) => ({
+            dedupeKey: data.dedupeKey,
+            period: data.period,
+            lineDate: data.lineDate,
+            entityCode: data.entityCode,
+            storeName: data.storeName,
+            l1Key: data.l1Key,
+            l1Name: data.l1Name,
+            l2Key: data.l2Key,
+            l2Name: data.l2Name,
+            party: data.party,
+            summary: data.summary,
+            amountA: dec(data.amountA),
+            amountB: dec(data.amountB),
+            source: data.source,
+            invoiceStatus: data.invoiceStatus,
+            invoiceNo: data.invoiceNo,
+            note: data.note,
+            sourceRef: data.sourceRef,
+            sourceFile: data.sourceFile,
+            sourceSheet: data.sourceSheet,
+            sourceRow: data.sourceRow,
+            importBatchId: batchId,
+          })),
+        })
+
+        await tx.fgMgmtDepreciation.createMany({
+          data: depreciation.map((data) => ({
+            dedupeKey: data.dedupeKey,
+            period: data.period,
+            entityCode: data.entityCode,
+            storeName: data.storeName,
+            assetName: data.assetName,
+            category: data.category,
+            l2Key: data.l2Key,
+            firstPaymentDate: data.firstPaymentDate,
+            lastPaymentDate: data.lastPaymentDate,
+            originalValue: dec(data.originalValue),
+            monthlyAmount: dec(data.monthlyAmount),
+            currentAmountA: dec(data.currentAmountA),
+            currentAmountB: dec(data.currentAmountB),
+            accumulatedAmount: dec(data.accumulatedAmount),
+            netValue: dec(data.netValue),
+            note: data.note,
+            sourceFile: data.sourceFile,
+            sourceSheet: data.sourceSheet,
+            sourceRow: data.sourceRow,
+            importBatchId: batchId,
+          })),
+        })
+
+        await tx.fgMgmtDepreciationMonth.createMany({
+          data: depreciationMonths.map((data) => ({
+            dedupeKey: data.dedupeKey,
+            period: data.period,
+            amountA: dec(data.amountA),
+            amountB: data.amountB == null ? null : dec(data.amountB),
+            note: data.note,
+            sourceFile: data.sourceFile,
+            sourceSheet: data.sourceSheet,
+            sourceRow: data.sourceRow,
+            importBatchId: batchId,
+          })),
+        })
+
+        await tx.fgMgmtRentAllocation.createMany({
+          data: rent.map((data) => ({
+            dedupeKey: data.dedupeKey,
+            period: data.period,
+            entityCode: data.entityCode,
+            storeName: data.storeName,
+            revenueInclTax: dec(data.revenueInclTax),
+            guaranteedRent: dec(data.guaranteedRent),
+            percentageRent: dec(data.percentageRent),
+            contractRent: dec(data.contractRent),
+            propertyFee: dec(data.propertyFee),
+            contractTotal: dec(data.contractTotal),
+            paidRentProperty: dec(data.paidRentProperty),
+            difference: dec(data.difference),
+            statedUtilities: dec(data.statedUtilities),
+            note: data.note,
+            sourceFile: data.sourceFile,
+            sourceSheet: data.sourceSheet,
+            sourceRow: data.sourceRow,
+            importBatchId: batchId,
+          })),
+        })
+
+        await tx.fgMgmtHqFee.createMany({
+          data: hqFee.map((data) => ({
+            dedupeKey: data.dedupeKey,
+            period: data.period,
+            entityCode: data.entityCode,
+            storeName: data.storeName,
+            revenueInclTax: dec(data.revenueInclTax),
+            feeNet: dec(data.feeNet),
+            vatAmount: dec(data.vatAmount),
+            invoiceInclTax: dec(data.invoiceInclTax),
+            sourceFile: data.sourceFile,
+            sourceSheet: data.sourceSheet,
+            sourceRow: data.sourceRow,
+            importBatchId: batchId,
+          })),
+        })
+
+        await tx.fgMgmtMonthlyPnl.createMany({
+          data: monthly.map((data) => ({
+            dedupeKey: data.dedupeKey,
+            period: data.period,
+            entityCode: data.entityCode,
+            storeName: data.storeName,
+            revenue: dec(data.revenue),
+            laborCost: dec(data.laborCost),
+            rentProperty: dec(data.rentProperty),
+            dormitory: dec(data.dormitory),
+            meals: dec(data.meals),
+            laundry: dec(data.laundry),
+            consumables: dec(data.consumables),
+            meituanPromotion: dec(data.meituanPromotion),
+            meituanTechFee: dec(data.meituanTechFee),
+            teamBuilding: dec(data.teamBuilding),
+            directCostSubtotal: dec(data.directCostSubtotal),
+            storeContributionExFee: dec(data.storeContributionExFee),
+            managementFee: dec(data.managementFee),
+            storeContributionIncFee: dec(data.storeContributionIncFee),
+            sourceFile: data.sourceFile,
+            sourceSheet: data.sourceSheet,
+            sourceRow: data.sourceRow,
+            importBatchId: batchId,
+          })),
+        })
+      },
+      { timeout: 120_000, maxWait: 10_000 },
+    )
   }
 
   private async refreshReimbursementFlags() {

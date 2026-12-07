@@ -11,6 +11,7 @@ import { DataQualityReportService } from './services/data-quality-report.service
 import { ReportSnapshotService } from './services/report-snapshot.service'
 import { ReportExportService } from './services/report-export.service'
 import { FinanceReportingService } from './services/finance-reporting.service'
+import { MgmtPackService } from './services/mgmt-pack.service'
 
 @Module({
   controllers: [FinanceReportingController],
@@ -26,7 +27,8 @@ import { FinanceReportingService } from './services/finance-reporting.service'
     ReportSnapshotService,
     ReportExportService,
     FinanceReportingService,
+    MgmtPackService,
   ],
-  exports: [ReportPeriodService, ReportSourceService],
+  exports: [ReportPeriodService, ReportSourceService, MgmtPackService],
 })
 export class FinanceReportingModule {}
