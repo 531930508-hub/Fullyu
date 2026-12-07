@@ -27,6 +27,9 @@ function fixFileProtocol() {
 
 export default defineConfig({
   base: './',
+  define: {
+    __BUILD_STAMP__: JSON.stringify(new Date().toISOString()),
+  },
   plugins: [
     vue(),
     legacy({

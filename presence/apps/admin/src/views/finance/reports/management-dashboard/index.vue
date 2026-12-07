@@ -4,7 +4,7 @@
       :key="frameKey"
       ref="frame"
       class="dashboard-frame"
-      src="/finance-dashboard/index.html"
+      :src="shellSrc"
       title="管理损益看板"
       @load="onFrameLoad"
     />
@@ -28,6 +28,9 @@ import {
   type ManagementDashboardSnapshot,
 } from '@/api/finance-reporting'
 import { FINANCE_REPORT_EN } from '../i18n/financeReportEn'
+
+// 壳页面是 public 静态文件，URL 不带哈希；用构建时间戳强制每次发版换 URL，避免旧壳缓存
+const shellSrc = `/finance-dashboard/index.html?v=${encodeURIComponent(__BUILD_STAMP__)}`
 
 const frame = ref<HTMLIFrameElement | null>(null)
 const frameKey = ref(0)

@@ -360,3 +360,13 @@ jar 从 `git archive origin/main` 干净导出、JDK17（release=8）打包，sh
 **2026-12-07 发布记录：在场「管理损益驾驶舱」管理口径 v3 发测试与生产 `f538c37`（D-55 租金合同口径 / D-56 开办费与开业前共同费用；美团代扣三项总数 167,373.14 仅备注不入表）。**
 
 范围：仅 `presence` 财务中台管理损益看板（服务端快照 + 管理端内嵌 `finance-dashboard`），无 schema/科目/DB 改动；快照数不变（REV 4,272,805.36 / COST A 5,198,455.64 / 集团 A -925,650.28、B -798,495.26），新增美团代扣说明与 v3 口径。代码：`48da238`（v3 看板）+ `f538c37`（美团代扣总数备注），基于 `34ca58a` 快进合并。测试：`deploy-test-env.sh presence` 发布 `20261207-103933`，备份 `/root/backups/test-presence-20261207-103933.tar.gz`；公网健康 200，内嵌页含「管理损益驾驶舱 · 管理口径 v3」，看板接口无 token 401。生产：GitHub Actions run 66（`47737521518`）build-check 与 deploy 均 success，10:47:18 CST PM2 `fullyu-api` 重启；生产 dist 同步 10:44–10:45，管理端 `index.html` md5 `2f288c0b…` 与本地构建一致、`finance-dashboard/index.html` md5 `20191c34…` 一致；公网健康 200、`/admin/` 200、看板接口无 token 401。回滚：代码回 `34ca58a`，生产 dist 解 `/tmp/server-dist.bak-20261207-104638.tar.gz` 后 `pm2 restart fullyu-api`；本次 tag `prod-presence-20261207-1048-pnl-v3`。未验证：生产账号登录后的页面级渲染（接口与静态产物已核验）；美团代扣明细到账后按 Q-N17 分类并入 v3.1。
+
+---
+
+**2026-12-07 决定：管理损益看板 iframe 壳地址加构建版本参数 `?v=__BUILD_STAMP__`，修复发版后旧壳缓存导致筛选与图表空白；不要再靠“让用户强刷”收尾。**
+
+根因：浏览器缓存了 v2.2 旧壳 `finance-dashboard/index.html`（URL 无哈希、缓存未失效），v3 后端注入的新脚本在旧壳 DOM 上抛 `TypeError: Cannot set properties of null (setting 'textContent')`，期间/视角筛选与全部图表不渲染；同时段两个看板接口 200/304 正常。生产日志证据：用户 10:28:27 对壳体只拿到 304，11:03 再开看板时该 URL 无请求（直接内存缓存）。本地复现：旧壳 + 新脚本 0 图表并报上述 TypeError；新壳 + 新脚本 5 图表正常。
+
+改法：`presence/apps/admin/vite.config.ts` 增加 `define.__BUILD_STAMP__`（构建时刻 ISO 时间戳），宿主页 iframe `src = /finance-dashboard/index.html?v=<encodeURIComponent(__BUILD_STAMP__)>`，每次构建换 URL，旧壳缓存自然失效；服务端脚本接口保持 `Cache-Control: no-store` 不动。
+
+测试：管理端 dist 发布 test-presence `20261207-115149`，备份 `/root/backups/test-presence-web-20261207-115149.tar.gz`；无头浏览器实测路由 `#/finance/reports/management-dashboard`：iframe src 带 `?v=2026-12-07T03:49:22.198Z`、5 个图表、无 JS 异常、v3 标题与筛选可见。生产：待发布（推 main 触发 ci-deploy 会自动部署，需单独授权）。
