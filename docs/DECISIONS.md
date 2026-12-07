@@ -370,3 +370,9 @@ jar 从 `git archive origin/main` 干净导出、JDK17（release=8）打包，sh
 改法：`presence/apps/admin/vite.config.ts` 增加 `define.__BUILD_STAMP__`（构建时刻 ISO 时间戳），宿主页 iframe `src = /finance-dashboard/index.html?v=<encodeURIComponent(__BUILD_STAMP__)>`，每次构建换 URL，旧壳缓存自然失效；服务端脚本接口保持 `Cache-Control: no-store` 不动。
 
 测试：管理端 dist 发布 test-presence `20261207-115149`，备份 `/root/backups/test-presence-web-20261207-115149.tar.gz`；无头浏览器实测路由 `#/finance/reports/management-dashboard`：iframe src 带 `?v=2026-12-07T03:49:22.198Z`、5 个图表、无 JS 异常、v3 标题与筛选可见。生产：待发布（推 main 触发 ci-deploy 会自动部署，需单独授权）。
+
+---
+
+**2026-12-07 决定：时叙「带回家」升级为线上零售（到店提货 + 快递到家），不新增小程序；发货管理补在时叙后台既有零售页，作为「时叙 React 后台冻结」规则的一次明确例外（退出条件：零售后台继续变重时整体评估迁 CRM 平台）。**
+
+原因：小红书等渠道问家具/茶包/精油等零售商品时没有线上商品页可付款；时叙本来就是体验式零售入口（「带回家」模块已有商品/购物车/优惠券/汇付支付/退款引擎，零售订单已落 `storeId='brand'`），扩这一层比新开一个小程序便宜且不增加小程序数量。一期以小件快递为主，椅子等大件走小红书店铺人工（不进 v1）。设计稿 `docs/superpowers/specs/2026-12-07-shixu-takehome-online-retail-design.md`，计划 `docs/superpowers/plans/2026-12-07-shixu-takehome-online-retail.md`。不要再讨论“新建商城小程序/独立网页”方案。
