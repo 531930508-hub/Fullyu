@@ -495,7 +495,11 @@ export class AdminService {
   }
 
   async listStoresAdmin() {
-    const rows = await this.prisma.store.findMany({ orderBy: [{ city: 'asc' }, { id: 'asc' }] });
+    // brand 是零售快递的虚拟发货仓，不是门店，门店配置页不展示。
+    const rows = await this.prisma.store.findMany({
+      where: { id: { not: 'brand' } },
+      orderBy: [{ city: 'asc' }, { id: 'asc' }]
+    });
     return rows.map(mapStore);
   }
 

@@ -490,7 +490,11 @@ export class SettlementsService {
   }
 
   private async scopeStores(staff: StaffContext, storeId: string | null) {
-    const all = await this.prisma.store.findMany({ orderBy: [{ city: 'asc' }, { id: 'asc' }] });
+    // brand 是零售快递虚拟仓，没有排班与考勤，不进结算门店列表。
+    const all = await this.prisma.store.findMany({
+      where: { id: { not: 'brand' } },
+      orderBy: [{ city: 'asc' }, { id: 'asc' }]
+    });
     if (storeId) {
       const hit = all.find((store) => store.id === storeId);
       if (!hit) throw notFound('门店不存在');

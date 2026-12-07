@@ -12,7 +12,11 @@ export class ExpensesService {
   constructor(private readonly prisma: PrismaService) {}
 
   private async storeAliases(): Promise<StoreAlias[]> {
-    const rows = await this.prisma.store.findMany({ orderBy: [{ city: 'asc' }, { id: 'asc' }] });
+    // 批量导入模板只覆盖实体门店；brand 虚拟仓的费用走单独录入。
+    const rows = await this.prisma.store.findMany({
+      where: { id: { not: 'brand' } },
+      orderBy: [{ city: 'asc' }, { id: 'asc' }]
+    });
     return rows.map((row) => ({
       id: row.id,
       name: row.name,
