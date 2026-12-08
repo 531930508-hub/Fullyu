@@ -281,11 +281,6 @@
                 </view>
                 <text class="small">{{ tt('茶与器物 · 到店自提或快递到家', 'Tea and objects · Pickup or shipping') }}</text>
               </view>
-              <ProductArt v-if="retailFeature" :product="retailFeature" />
-              <ProductArt
-                v-else
-                :product="{ id: 'retail', name: '时叙选物', series: 'retail', kind: 'retail', categoryId: 'boxes' }"
-              />
             </view>
 
             <view class="mini-pad">
@@ -1442,7 +1437,7 @@
 
 <script setup>
 import { computed, getCurrentInstance, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
-import { onShow } from '@dcloudio/uni-app';
+import { onLoad, onShow } from '@dcloudio/uni-app';
 import { api } from '@/api';
 import {
   state,
@@ -1490,6 +1485,7 @@ import { bucketOrders, orderBucket, orderBucketCounts } from '@/lib/orderBuckets
 import { lastSpecFor, needsSpecChoice, productQtyInCart } from '@/lib/cartLines';
 import { isPickupOrder, isReadyPickup, pickupOrders, pickupTarget, readyFirst } from '@/lib/pickupOrders';
 import { canShipCart, receiverProblem, retailAvailable, retailShipFeeCents } from '@/lib/retailShipping';
+import { deepProductId } from '@/lib/deeplink';
 import { distanceKm, formatDistance, wgs84ToGcj02 } from '@/lib/geo';
 import { POSTER_HEIGHT, POSTER_WIDTH, drawSharePoster, logoSrcCandidates } from '@/lib/sharePoster';
 import {
@@ -1580,6 +1576,8 @@ const sheetSoldOut = computed(() => {
 });
 
 const screen = ref('home');
+// 小程序码/URL Link 带参直达的商品，目录加载完成后再打开。
+const pendingDeepProduct = ref('');
 const scrollTop = ref(0);
 const menuSeries = ref('all');
 const menuTemp = ref('全部');
@@ -1854,7 +1852,6 @@ const categoryOf = (id) => {
 const retailList = computed(() =>
   state.retail.filter((item) => retailCategory.value === 'all' || categoryOf(item.id) === retailCategory.value)
 );
-const retailFeature = computed(() => state.products.find((product) => product.kind === 'retail' && product.status === 'published'));
 
 const bagKind = computed(() => (screen.value === 'retail' ? 'retail' : 'fresh'));
 const bagQty = computed(() => (bagKind.value === 'retail' ? retailCount() : freshCount()));
@@ -2854,6 +2851,35 @@ function openRetailDetail(item, categoryId) {
   detail.value = matched
     ? { ...matched, kind: 'retail' }
     : { id: item.id, name: item.name, nameEn: item.name, series: 'retail', kind: 'retail', categoryId };
+}
+
+/**
+ * 扫码直达商品：零售切到「带回家」对应分类并打开详情，茶饮直接弹详情。
+ * 商品被下架或目录里找不到时明确提示，不静默落在首页。
+ */
+function openDeepProduct(productId) {
+  if (!productId || !state.products.length) return;
+  const product = state.products.find((item) => item.id === productId);
+  if (product) {
+    if (product.kind === 'retail') {
+      const category = product.categoryId;
+      retailCategory.value = retailCats.value.some((item) => item.id === category) ? category : 'all';
+      go('retail');
+      openRetailDetail(product, category);
+    } else {
+      detail.value = product;
+    }
+    return;
+  }
+  const retail = state.retail.find((item) => item.id === productId);
+  if (retail) {
+    const category = categoryOf(retail.id);
+    retailCategory.value = retailCats.value.some((item) => item.id === category) ? category : 'all';
+    go('retail');
+    openRetailDetail(retail, category);
+    return;
+  }
+  notify(tt('这件商品暂时不在售', 'This item is not available right now'), 'info');
 }
 
 /**
@@ -4318,6 +4344,12 @@ onMounted(async () => {
   uni.$on('teahour:scene', onScene);
   // 不注册 onNeedPrivacyAuthorization：保留微信官方隐私弹窗，首次授权一次后不再重复。
   await init();
+  // 扫码直达等目录就绪后再打开，避免详情弹层拿不到价格与库存。
+  if (pendingDeepProduct.value) {
+    const target = pendingDeepProduct.value;
+    pendingDeepProduct.value = '';
+    openDeepProduct(target);
+  }
   // uni-app H5 的 scroll-view 内层是可滚动 div，补上键盘焦点以支持键盘用户（小程序端无 document）。
   if (typeof document !== 'undefined') {
     const scroller = document.querySelector('.phone-content .uni-scroll-view .uni-scroll-view');
@@ -4333,6 +4365,11 @@ onMounted(async () => {
     const current = state.stores.find((item) => item.id === state.store.id);
     storeCity.value = current ? (locale.value === 'en' ? current.cityEn : current.city) : cities.value[0] || '';
   }
+});
+
+// 小程序码/URL Link 冷启动带参（?p=<商品id> 或 scene）时记住目标，目录就绪后再打开。
+onLoad((options) => {
+  pendingDeepProduct.value = deepProductId(options);
 });
 
 // 回前台（UI-08）：目录与订单静默刷新，让改价、售罄、出餐、退款跨端可见；
