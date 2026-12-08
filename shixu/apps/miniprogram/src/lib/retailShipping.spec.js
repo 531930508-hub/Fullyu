@@ -4,6 +4,7 @@ import {
   normalizeReceiver,
   normalizeRetailShipping,
   receiverProblem,
+  retailAvailable,
   retailShipFeeCents
 } from './retailShipping';
 
@@ -81,6 +82,22 @@ describe('normalizeReceiver', () => {
       phone: '13800001111',
       address: '上海市徐汇区龙兰路 88 号'
     });
+  });
+});
+
+describe('retailAvailable', () => {
+  test('门店有提货库存即可购买（不支持快递也行）', () => {
+    expect(retailAvailable({ totalStock: 2, shipEnabled: false, shipStock: 0 })).toBe(true);
+  });
+
+  test('门店没货但品牌仓可快递时仍可购买', () => {
+    expect(retailAvailable({ totalStock: 0, shipEnabled: true, shipStock: 1 })).toBe(true);
+  });
+
+  test('两条渠道都没货才算售罄', () => {
+    expect(retailAvailable({ totalStock: 0, shipEnabled: true, shipStock: 0 })).toBe(false);
+    expect(retailAvailable({ totalStock: 0, shipEnabled: false, shipStock: 8 })).toBe(false);
+    expect(retailAvailable(null)).toBe(false);
   });
 });
 

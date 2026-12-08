@@ -274,17 +274,17 @@
           <template v-else-if="screen === 'retail'">
             <view class="retail-intro">
               <view class="grow">
-                <text class="eyebrow">A RITUAL TO TAKE HOME</text>
+                <text class="eyebrow">TAKE A LITTLE HOME</text>
                 <view class="heading-title">
-                  <text class="title-line">{{ tt('喜欢的茶，', 'Take a little') }}</text>
+                  <text class="title-line">{{ tt('喜欢的，', 'Take a little') }}</text>
                   <text class="title-line">{{ tt('留在日常。', 'ritual home.') }}</text>
                 </view>
-                <text class="small">{{ tt('茶包 · 手冲 · 盒装茶', 'Tea bags · Pour-over · Tea boxes') }}</text>
+                <text class="small">{{ tt('茶与器物 · 到店自提或快递到家', 'Tea and objects · Pickup or shipping') }}</text>
               </view>
               <ProductArt v-if="retailFeature" :product="retailFeature" />
               <ProductArt
                 v-else
-                :product="{ id: 'retail', name: '时叙茶盒', series: 'retail', kind: 'retail', categoryId: 'boxes' }"
+                :product="{ id: 'retail', name: '时叙选物', series: 'retail', kind: 'retail', categoryId: 'boxes' }"
               />
             </view>
 
@@ -292,7 +292,7 @@
               <view class="pickup-promise">
                 <AppIcon name="store" :size="21" />
                 <view>
-                  <text class="pickup-promise-title">{{ tt('下单后，任意门店领取', 'Order here. Collect at any store.') }}</text>
+                  <text class="pickup-promise-title">{{ tt('到店自提，或快递到家', 'Pick up in store, or ship it home') }}</text>
                 </view>
               </view>
             </view>
@@ -323,10 +323,13 @@
                       <view>
                         <text class="price">{{ money(item.priceCents) }}</text>
                         <view class="tiny muted">
-                          {{ tt(`支持 ${item.stores} 家门店领取`, `Pickup at ${item.stores} stores`) }}
+                          {{ Number(item.totalStock) > 0
+                            ? tt(`支持 ${item.stores} 家门店自提`, `Pickup at ${item.stores} stores`)
+                            : tt('品牌仓发货', 'Ships from our warehouse') }}
                         </view>
                       </view>
                       <button hover-class="none"
+                        v-if="retailAvailable(item)"
                         :id="`retail-add-${item.id}`"
                         class="add-btn"
                         :class="{ 'has-count': retailQty(item.id) > 0, 'just-added': recentAddId === item.id }"
@@ -336,13 +339,14 @@
                         <AppIcon name="plus" :size="18" color="#fffefa" />
                         <text v-if="retailQty(item.id)" class="add-count">{{ retailQty(item.id) }}</text>
                       </button>
+                      <text v-else class="pill">{{ tt('售罄', 'Sold out') }}</text>
                     </view>
                   </view>
                 </view>
               </view>
               <view v-else class="empty">
                 <AppIcon name="package" :size="35" />
-                <text class="empty-title">{{ tt('新品正在路上', 'More tea is on its way') }}</text>
+                <text class="empty-title">{{ tt('新品正在路上', 'More arriving soon') }}</text>
                 <text class="small">{{ tt('这个分类还没有上架商品。', 'No published items in this category yet.') }}</text>
               </view>
             </view>
@@ -358,15 +362,15 @@
             <view v-if="checkoutEmpty" class="empty">
               <AppIcon name="bag" :size="35" />
               <text class="empty-title">{{ tt('购物袋还是空的', 'Your bag is empty') }}</text>
-              <text class="small">{{ tt('先去选喜欢的茶吧。', 'Find something you love.') }}</text>
-              <button hover-class="none" class="btn primary" @click="backFromCheckout">{{ tt('继续选购', 'Browse tea') }}</button>
+              <text class="small">{{ tt('先去选喜欢的商品吧。', 'Find something you love.') }}</text>
+              <button hover-class="none" class="btn primary" @click="backFromCheckout">{{ tt('继续选购', 'Browse items') }}</button>
             </view>
 
             <template v-else>
               <view v-if="checkoutRetail && !shipMode" class="mini-card pickup-promise">
                 <AppIcon name="package" :size="24" />
                 <view>
-                  <text class="pickup-promise-title">{{ tt('任意门店领取', 'Pickup at any store') }}</text>
+                  <text class="pickup-promise-title">{{ tt('到店自提', 'Store pickup') }}</text>
                   <text class="pickup-promise-sub">
                     {{ tt('到店出示 4 位提货码领取。', 'Show your 4-digit pickup code in store.') }}
                   </text>
@@ -413,10 +417,11 @@
               <view v-if="checkoutRetail && shipEligible" class="mini-card">
                 <text class="card-title">{{ tt('收货方式', 'Fulfillment') }}</text>
                 <view class="mode-toggle checkout-mode section-space">
-                  <button hover-class="none" :class="{ active: !shipMode }" @click="setFulfillment('pickup')">{{ tt('到店自提', 'Store pickup') }}</button>
+                  <button hover-class="none" :disabled="!pickupEligible" :class="{ active: !shipMode }" @click="setFulfillment('pickup')">{{ tt('到店自提', 'Store pickup') }}</button>
                   <button hover-class="none" :class="{ active: shipMode }" @click="setFulfillment('ship')">{{ tt('快递到家', 'Ship to me') }}</button>
                 </view>
-                <text v-if="!shipMode" class="tiny muted">{{ tt('下单后到任意门店出示提货码领取。', 'Collect at any store with your pickup code.') }}</text>
+                <text v-if="!pickupEligible" class="tiny muted">{{ tt('本单商品门店暂无现货，由品牌仓快递发出。', 'No store stock for this order; it ships from our warehouse.') }}</text>
+                <text v-else-if="!shipMode" class="tiny muted">{{ tt('下单后到店出示提货码即可领取。', 'Show your pickup code at the store.') }}</text>
                 <text v-else class="tiny muted">{{ tt('品牌仓发货，运费单独计算。', 'Shipped from our warehouse; postage is charged separately.') }}</text>
               </view>
 
@@ -446,7 +451,7 @@
                     <ProductArt :product="retailArt(line)" />
                     <view class="grow">
                       <text class="checkout-name">{{ line.item.name }}</text>
-                      <text class="tiny muted">{{ tt('零售装', 'Retail pack') }} · {{ shipMode ? tt('快递到家', 'Ship to me') : tt('任意门店领取', 'Any-store pickup') }}</text>
+                      <text class="tiny muted">{{ tt('零售装', 'Retail pack') }} · {{ shipMode ? tt('快递到家', 'Ship to me') : tt('到店自提', 'Store pickup') }}</text>
                       <text class="small checkout-amount">{{ money(line.item.priceCents * line.qty) }}</text>
                     </view>
                     <view class="qty">
@@ -548,7 +553,7 @@
             </button>
             <view v-if="!receiptOrder" class="empty">
               <text class="empty-title">{{ tt('还没有这笔订单', 'Order not found') }}</text>
-              <text class="small">{{ tt('可先选茶体验下单。', 'Choose a tea to begin.') }}</text>
+              <text class="small">{{ tt('可先选购体验下单。', 'Choose something to begin.') }}</text>
             </view>
             <view
               v-else
@@ -724,7 +729,7 @@
                 <AppIcon name="receipt" :size="35" />
                 <text class="empty-title">{{ ordersEmptyTitle }}</text>
                 <text class="small">{{ ordersEmptyHint }}</text>
-                <button v-if="!orders.length" hover-class="none" class="btn" @click="openMenu('all')">{{ tt('去茶单看看', 'Browse tea') }}</button>
+                <button v-if="!orders.length" hover-class="none" class="btn" @click="openMenu('all')">{{ tt('去逛逛', 'Browse') }}</button>
                 <button v-else-if="ordersTab === 'active' && orderCounts.completed" hover-class="none" class="btn" @click="ordersTab = 'completed'">{{ tt('查看已完成', 'See completed') }}</button>
                 <button v-else-if="ordersTab !== 'active' && orderCounts.active" hover-class="none" class="btn" @click="ordersTab = 'active'">{{ tt('回到进行中', 'Back to active') }}</button>
               </view>
@@ -1279,7 +1284,7 @@
         <button hover-class="none" v-if="selectedCouponId" class="btn full section-space" @click="clearCoupon">{{ tt('不使用优惠券', 'Do not use a coupon') }}</button>
       </template>
       <template v-else-if="assetCoupons.length">
-        <button hover-class="none" class="btn primary full section-space" @click="useCoupons">{{ tt('去选茶', 'Browse tea') }}</button>
+        <button hover-class="none" class="btn primary full section-space" @click="useCoupons">{{ tt('去选购', 'Browse items') }}</button>
       </template>
     </BottomSheet>
 
@@ -1320,8 +1325,10 @@
             <AppIcon name="plus" :size="12" />
           </button>
         </view>
-        <button hover-class="none" id="detail-add" class="btn primary" :disabled="detail.available === false" @click="addFromSheet">
-          {{ detail.available === false ? tt('本店售罄', 'Sold out') : `${tt('加入购物袋', 'Add to bag')} · ${money(detail.priceCents * detailQty)}` }}
+        <button hover-class="none" id="detail-add" class="btn primary" :disabled="sheetSoldOut" @click="addFromSheet">
+          {{ sheetSoldOut
+            ? (detail.kind === 'retail' ? tt('已售罄', 'Sold out') : tt('本店售罄', 'Sold out'))
+            : `${tt('加入购物袋', 'Add to bag')} · ${money(detail.priceCents * detailQty)}` }}
         </button>
       </view>
     </BottomSheet>
@@ -1482,7 +1489,7 @@ import { isSameVisitDay } from '@/lib/visitDay';
 import { bucketOrders, orderBucket, orderBucketCounts } from '@/lib/orderBuckets';
 import { lastSpecFor, needsSpecChoice, productQtyInCart } from '@/lib/cartLines';
 import { isPickupOrder, isReadyPickup, pickupOrders, pickupTarget, readyFirst } from '@/lib/pickupOrders';
-import { canShipCart, receiverProblem, retailShipFeeCents } from '@/lib/retailShipping';
+import { canShipCart, receiverProblem, retailAvailable, retailShipFeeCents } from '@/lib/retailShipping';
 import { distanceKm, formatDistance, wgs84ToGcj02 } from '@/lib/geo';
 import { POSTER_HEIGHT, POSTER_WIDTH, drawSharePoster, logoSrcCandidates } from '@/lib/sharePoster';
 import {
@@ -1558,6 +1565,18 @@ const detailDesc = computed(() => {
   const product = detail.value;
   if (!product) return '';
   return String((locale.value === 'en' ? product.descEn : product.desc) || '').trim();
+});
+
+/**
+ * 详情弹层的可购判定：零售走「门店自提或品牌仓快递」两条渠道，
+ * 只有两边都没货才算售罄；茶饮仍按当前门店库存。
+ */
+const sheetSoldOut = computed(() => {
+  const product = detail.value;
+  if (!product) return false;
+  if (product.kind !== 'retail') return product.available === false;
+  const item = state.retail.find((entry) => entry.id === product.id);
+  return !retailAvailable(item);
 });
 
 const screen = ref('home');
@@ -1862,7 +1881,7 @@ function bagName(line) {
   return bagRetail.value ? line.item.name : pn(line.product);
 }
 function bagMeta(line) {
-  if (bagRetail.value) return tt('零售装 · 任意门店领取', 'Retail pack · Any-store pickup');
+  if (bagRetail.value) return tt('零售装 · 到店自提', 'Retail pack · Store pickup');
   return [line.temp, line.temp === '热' ? '' : line.ice].filter(Boolean).map(sp).join(' · ');
 }
 function bagLineTotal(line) {
@@ -1937,6 +1956,10 @@ const checkoutCouponDiscount = computed(() =>
 
 /** 快递到家：仅当购物袋全部商品支持快递、且品牌仓库存够本单数量时可选。 */
 const shipEligible = computed(() => canShipCart(state.retailCart));
+/** 到店自提：门店侧还有提货库存。躺椅这类门店零库存的商品只能快递，不能下自提单。 */
+const pickupEligible = computed(() =>
+  state.retailCart.every((line) => Number(line.item.totalStock) >= Number(line.qty))
+);
 const shipMode = computed(
   () => checkoutRetail.value && checkoutFulfillment.value === 'ship' && shipEligible.value
 );
@@ -1961,6 +1984,11 @@ watch(shipEligible, (value) => {
     checkoutFulfillment.value = 'pickup';
     receiverError.value = '';
   }
+});
+
+// 门店没有提货库存但品牌仓可发时，自动切到快递，避免下成无法到店核销的自提单。
+watch([pickupEligible, shipEligible], ([pickupOk, shipOk]) => {
+  if (!pickupOk && shipOk) checkoutFulfillment.value = 'ship';
 });
 const checkoutCouponWarning = computed(() => {
   const coupon = selectedCoupon.value;
@@ -2040,14 +2068,14 @@ const receiptTitle = computed(() => {
   }
   if (order.paymentStatus !== 'paid') return tt('待支付，完成付款后开始制作。', 'Awaiting payment. We start once it goes through.');
   if (receiptShip.value) {
-    if (order.status === 'delivered') return tt('已收货，愿茶香常伴。', 'Delivered. Enjoy your tea.');
+    if (order.status === 'delivered') return tt('已收货，感谢选购。', 'Delivered. Thanks for your order.');
     if (order.status === 'shipped') return tt('包裹已寄出，请留意物流。', 'Your parcel is on its way.');
     return tt('已下单，正在为你打包。', 'Order received. We are packing it.');
   }
   if (receiptRetail.value) {
     return order.status === 'delivered'
-      ? tt('已交付，愿茶香常伴。', 'Collected. Enjoy your tea.')
-      : tt('喜欢的茶，等你带回家。', 'Your tea is waiting for you.');
+      ? tt('已交付，感谢选购。', 'Collected. Thanks for your order.')
+      : tt('喜欢的，等你带回家。', 'Your order is waiting for you.');
   }
   return order.status === 'ready' || order.status === 'delivered'
     ? tt('你的茶已出餐，请到取餐口取茶。', 'Your tea is ready. Please collect it at the counter.')
@@ -2066,7 +2094,7 @@ const receiptSub = computed(() => {
       const pickup = state.stores.find((item) => item.id === order.pickupStoreId) || state.stores[0];
       return sn(pickup);
     }
-    return tt('任意门店领取', 'Pickup at any store');
+    return tt('到店自提', 'Store pickup');
   }
   const store = state.stores.find((item) => item.id === order.storeId) || state.stores[0];
   return `${sn(store)} · ${orderLabel(locale.value, order)}`;
@@ -2983,6 +3011,10 @@ async function quickAddTea(product) {
 /** 零售没有温度/冰量，加号直接加入；点商品名仍可查看详情。 */
 async function quickAddRetail(item, categoryId) {
   if (!item) return;
+  if (!retailAvailable(item)) {
+    notify(tt('这件商品暂时售罄', 'This item is sold out'), 'warn');
+    return;
+  }
   const sourceRect = await rectOf(`#retail-add-${item.id}`);
   addRetail(item, 1, categoryId);
   await celebrateAdd({
@@ -3012,6 +3044,11 @@ async function addFromSheet() {
   if (product.kind === 'retail') {
     const item = state.retail.find((entry) => entry.id === product.id);
     if (!item) return;
+    if (!retailAvailable(item)) {
+      notify(tt('这件商品暂时售罄', 'This item is sold out'), 'warn');
+      detail.value = null;
+      return;
+    }
     addRetail(item, options.qty, product.categoryId);
   } else if (product.available === false) {
     notify(tt('本店暂时售罄', 'Sold out at this store'), 'warn');
@@ -3034,7 +3071,9 @@ function startCheckout(kind) {
     return;
   }
   checkoutKind.value = kind;
-  checkoutFulfillment.value = 'pickup';
+  // 零售默认到店自提；门店没有提货库存但品牌仓可发时直接选快递，避免下成无法核销的自提单。
+  checkoutFulfillment.value =
+    kind === 'retail' && !pickupEligible.value && canShipCart(state.retailCart) ? 'ship' : 'pickup';
   receiverError.value = '';
   // 首次进入预填本人手机号，减少重复输入；姓名与地址仍由顾客确认。
   if (!receiver.phone && state.customer && state.customer.phone) receiver.phone = state.customer.phone;
@@ -3125,7 +3164,7 @@ function fillBagFromOrder(order, kind, items) {
     clearCart('retail');
     for (const item of items) {
       const retail = state.retail.find((row) => row.id === item.productId);
-      if (!retail || retail.available === false) {
+      if (!retail || !retailAvailable(retail)) {
         skipped += 1;
         continue;
       }
@@ -3150,7 +3189,7 @@ function fillBagFromOrder(order, kind, items) {
     }
   }
   if (!added) {
-    notify(tt('这一单的商品在本店暂时售罄', 'Items from this order are sold out at this store'), 'warn');
+    notify(tt('这一单的商品暂时售罄或下架', 'Items from this order are sold out or unavailable'), 'warn');
     return;
   }
   if (skipped) {
@@ -3261,6 +3300,8 @@ function receiverProblemText(problem) {
 }
 
 function setFulfillment(mode) {
+  // 门店没有提货库存时不能选自提，只能快递。
+  if (mode !== 'ship' && checkoutRetail.value && !pickupEligible.value) return;
   checkoutFulfillment.value = mode === 'ship' ? 'ship' : 'pickup';
   if (checkoutFulfillment.value === 'pickup') receiverError.value = '';
 }
@@ -3280,27 +3321,51 @@ function onReceiverAddress(event) {
   receiverError.value = '';
 }
 
-/** 微信收货地址一键填入；顾客仍可在表单里修改。H5 或未授权时提示手动填写。 */
+/**
+ * 微信收货地址一键填入；顾客仍可在表单里修改。H5 或未授权时提示手动填写。
+ * 隐私弹窗走微信官方弹窗（见文件尾的说明），这里先 requirePrivacyAuthorize，
+ * 用户同意后再调用 chooseAddress，避免地址簿被隐私拦截后「点了没反应」。
+ */
 function fillReceiverFromWechat() {
   if (!IS_WEIXIN_MP || typeof uni.chooseAddress !== 'function') {
     notify(tt('当前环境不支持微信地址，请手动填写', 'WeChat address is unavailable here. Please fill it in manually.'), 'warn');
     return;
   }
-  uni.chooseAddress({
-    success: (res) => {
-      if (!res) return;
-      if (res.userName) receiver.name = res.userName;
-      if (res.telNumber) receiver.phone = res.telNumber;
-      const address = [res.provinceName, res.cityName, res.countyName, res.detailInfo]
-        .filter(Boolean)
-        .join('');
-      if (address) receiver.address = address;
-      receiverError.value = '';
-    },
-    fail: () => {
-      notify(tt('未选择微信地址，可手动填写', 'No WeChat address selected. You can fill it in manually.'), 'warn');
-    }
-  });
+  const readAddress = () => {
+    uni.chooseAddress({
+      success: (res) => {
+        if (!res) return;
+        if (res.userName) receiver.name = res.userName;
+        if (res.telNumber) receiver.phone = res.telNumber;
+        const address = [res.provinceName, res.cityName, res.countyName, res.detailInfo]
+          .filter(Boolean)
+          .join('');
+        if (address) receiver.address = address;
+        receiverError.value = '';
+        notify(tt('已填入微信收货地址', 'WeChat address imported'));
+      },
+      fail: (error) => {
+        const message = String((error && error.errMsg) || '');
+        // 主动返回地址簿不算失败，不必再弹提示。
+        if (/cancel/i.test(message)) return;
+        // 隐私指引未声明「收货地址」时微信返回 errno 112，日志留给开发者排查。
+        console.warn('[wechat-address]', message);
+        notify(tt('微信地址读取失败，请手动填写', 'Could not read the WeChat address. Please fill it in manually.'), 'warn');
+      }
+    });
+  };
+  if (typeof uni.requirePrivacyAuthorize === 'function') {
+    uni.requirePrivacyAuthorize({
+      success: readAddress,
+      fail: () =>
+        notify(
+          tt('同意隐私保护指引后才能读取微信地址，也可手动填写', 'Agree to the privacy guide to use your WeChat address, or fill it in manually.'),
+          'warn'
+        )
+    });
+    return;
+  }
+  readAddress();
 }
 
 /** 快递包裹确认收货：仅已发货订单可点；重复点击以服务端返回的最新状态为准。 */
@@ -3311,7 +3376,7 @@ async function confirmReceiptOrder() {
   try {
     const result = await api.confirmReceipt(order.id);
     if (result && result.order) receiptOrder.value = result.order;
-    notify(tt('已确认收货，愿茶香常伴', 'Receipt confirmed. Enjoy your tea.'));
+    notify(tt('已确认收货，感谢选购', 'Receipt confirmed. Thanks for your order.'));
     loadOrders({ silent: true });
   } catch (error) {
     notify((error && error.message) || tt('确认失败，请稍后重试', 'Could not confirm. Please try again.'), 'danger');
@@ -3362,6 +3427,13 @@ async function cancelUnpaidAfterPayment(orderId) {
   return null;
 }
 
+/** 支付成功提示按订单类型分开说：零售不是现做，不能沿用茶饮的「正在为你现做」。 */
+function paidNotice() {
+  return checkoutKind.value === 'retail'
+    ? tt('支付成功，订单已生成', 'Paid. Your order is confirmed.')
+    : tt('支付成功，茶正在为你现做', 'Paid. Your tea is being prepared.');
+}
+
 async function payNow() {
   paying.value = true;
   payError.value = '';
@@ -3380,7 +3452,7 @@ async function payNow() {
     // 0 元单（券全额抵扣）服务端建单即落账：没有可支付金额，不拉收银台。
     const settled = result.order.paymentStatus === 'paid';
     if (settled) {
-      notify(tt('支付成功，茶正在为你现做', 'Paid. Your tea is being prepared.'));
+      notify(paidNotice());
     }
     // 微信小程序内走 JSAPI 支付适配层（后端 prepay 下发参数）；H5 预览不提供支付。
     if (IS_WEIXIN_MP && !settled) {
@@ -3391,7 +3463,7 @@ async function payNow() {
           const confirmed = await confirmOrderPaid(result.order.id);
           loadOrders();
           if (confirmed) {
-            notify(tt('支付成功，茶正在为你现做', 'Paid. Your tea is being prepared.'));
+            notify(paidNotice());
           } else {
             notify(tt('支付结果确认中，请稍后在回执或订单里查看', 'Confirming payment. Check the receipt shortly.'), 'warn');
           }
@@ -3405,7 +3477,7 @@ async function payNow() {
               const confirmed = await confirmOrderPaid(result.order.id);
               if (confirmed) {
                 loadOrders();
-                notify(tt('支付成功，茶正在为你现做', 'Paid. Your tea is being prepared.'));
+                notify(paidNotice());
               } else {
                 notify(tt('支付结果确认中，请稍后在回执或订单里查看', 'Confirming payment. Check the receipt shortly.'), 'warn');
               }
@@ -3881,7 +3953,7 @@ function storeNameFor(order) {
   if (isRetailOrder(order)) {
     return order.fulfillment === 'ship'
       ? tt('快递到家', 'Ships to your door')
-      : tt('任意门店领取', 'Collect at any store');
+      : tt('到店自提', 'Store pickup');
   }
   const store = state.stores.find((item) => item.id === order.storeId);
   return store ? sn(store) : order.storeName;

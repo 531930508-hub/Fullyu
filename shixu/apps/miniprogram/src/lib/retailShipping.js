@@ -48,6 +48,17 @@ export function receiverProblem(receiver) {
   return '';
 }
 
+/**
+ * 零售商品是否可购买：任一门店有提货库存，或品牌仓有快递库存即可。
+ * 零售支持快递后，「本店售罄」不再等于商品售罄，已售罄只在两条渠道都没货时成立。
+ */
+export function retailAvailable(item) {
+  if (!item) return false;
+  const pickup = Number(item.totalStock) > 0;
+  const ship = Boolean(item.shipEnabled) && Number(item.shipStock) > 0;
+  return pickup || ship;
+}
+
 /** 购物袋是否可以走快递：全部商品支持快递，且品牌仓库存够本单数量。 */
 export function canShipCart(lines) {
   const list = Array.isArray(lines) ? lines : [];
