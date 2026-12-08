@@ -6,7 +6,19 @@ import {
   courseProposalStatusText,
   resolveCourseLifecycle,
   type CourseProposalStatus,
+  type TrainerAvailabilityEntry,
 } from '@fullyu/shared'
+import {
+  AvailabilityInputError,
+  addDaysToDate,
+  buildHourlySlots,
+  localDayRange,
+  localDateString,
+  localMinutes,
+  markSlotAvailability,
+  normalizeAvailabilityEntries,
+  resolveDayWindow,
+} from './availability'
 import { PrismaService } from '../../common/prisma.service'
 import { BusinessException } from '../../common/exceptions/business.exception'
 import { PasswordPolicyService } from '../../common/password-policy.service'
@@ -24,6 +36,8 @@ export interface TrainerApplicationInput {
   experienceYears?: number
   certificates?: string[]
   portfolio?: Array<{ title?: string; image?: string; desc?: string }>
+  availability?: TrainerAvailabilityEntry[]
+  /** @deprecated 旧版申请页的星期多选，仅兼容已发布客户端 */
   availableDays?: string[]
   motivation?: string
 }
@@ -94,6 +108,8 @@ export class TrainerPortalService {
       }
     }
 
+    const availability = await this.validateAvailability(input.availability)
+
     const form = {
       realName,
       phone,
@@ -104,6 +120,7 @@ export class TrainerPortalService {
       experienceYears: Number(input.experienceYears || 0),
       certificates: input.certificates || [],
       portfolio: input.portfolio || [],
+      availability,
       availableDays: input.availableDays || [],
       motivation: input.motivation || '',
     }
@@ -116,7 +133,7 @@ export class TrainerPortalService {
           select: { id: true },
         }))
       return tx.trainerProposal.create({
-        data: { userId: user.id, form },
+        data: { userId: user.id, form: form as any },
         select: { id: true, status: true, createdAt: true },
       })
     })
@@ -203,6 +220,7 @@ export class TrainerPortalService {
         bio: true,
         specialties: true,
         portfolio: true,
+        availability: true,
         certBadge: true,
         seedifyCert: true,
         hourlyRate: true,
@@ -261,6 +279,7 @@ export class TrainerPortalService {
       bio: t.bio,
       specialties: t.specialties,
       portfolio: this.signPortfolio(t.portfolio),
+      availability: Array.isArray(t.availability) ? (t.availability as unknown as TrainerAvailabilityEntry[]) : [],
       certBadge: t.certBadge,
       seedifyCert: t.seedifyCert,
       hourlyRate: yuan(t.hourlyRate),
@@ -298,6 +317,9 @@ export class TrainerPortalService {
           image: String(this.storage.normalizeStoredRef(String(p.image || ''))),
           desc: String(p.desc || '').slice(0, 200),
         }))
+    }
+    if (body.availability !== undefined) {
+      data.availability = await this.validateAvailability(body.availability)
     }
     if (!Object.keys(data).length) throw new BusinessException('没有可更新的内容', 4002)
     await this.prisma.trainerProfile.update({ where: { id: ctx.trainerId }, data })
@@ -662,6 +684,41 @@ export class TrainerPortalService {
     return { id: updated.id, status: updated.status }
   }
 
+  /**
+   * 某场地某天的 1 小时时段（公开：申请页在登录前就要看可用时段）。
+   * 只返回本场地营业时间内的格子，并标记预约占用与当天已过。
+   */
+  async venueSlots(venueId: string, date?: string) {
+    const id = String(venueId || '').trim()
+    const day = String(date || '').trim()
+    if (!id) throw new BusinessException('缺少场地', 4002)
+    const today = localDateString()
+    const window = resolveDayWindow(null, day)
+    if (!window) throw new BusinessException('日期格式不正确', 4002)
+    if (day < today) throw new BusinessException('不能选择过去的日期', 4002)
+    if (day > addDaysToDate(today, 90)) {
+      throw new BusinessException('最多只能查看 90 天内的日期', 4002)
+    }
+    const venue = await this.prisma.venue.findUnique({
+      where: { id },
+      select: { id: true, name: true, businessHours: true, isAvailable: true },
+    })
+    if (!venue || !venue.isAvailable) throw new BusinessException('场地不存在或已停用', 4040)
+    const range = localDayRange(day)
+    const reservations = await this.prisma.venueReservation.findMany({
+      where: { venueId: id, date: { gte: range.start, lt: range.end } },
+      select: { startTime: true, endTime: true },
+    })
+    const slots = buildHourlySlots(resolveDayWindow(venue.businessHours, day)!)
+    const nowMinutes = day === today ? localMinutes() : null
+    return {
+      venueId: venue.id,
+      venueName: venue.name,
+      date: day,
+      slots: markSlotAvailability(slots, reservations, nowMinutes),
+    }
+  }
+
   /** 门户表单下拉项：分类/主题/人群来自共享常量，场地只给名称供导师提「意向」 */
   async options() {
     const venues = await this.prisma.venue.findMany({
@@ -673,6 +730,73 @@ export class TrainerPortalService {
   }
 
   // ===================== 内部工具 =====================
+
+  /**
+   * 可授课时间入库前校验：结构 → 场地 → 营业时间 → 预约占用 / 当天已过。
+   * 选填：不传或空数组直接通过。venueName 一律用场地档案回填。
+   */
+  private async validateAvailability(raw: unknown): Promise<TrainerAvailabilityEntry[]> {
+    const today = localDateString()
+    let entries: Array<{ venueId: string; date: string; slots: string[] }>
+    try {
+      entries = normalizeAvailabilityEntries(raw, { today })
+    } catch (e) {
+      if (e instanceof AvailabilityInputError) throw new BusinessException(e.message, 4002)
+      throw e
+    }
+    if (!entries.length) return []
+
+    const venues = await this.prisma.venue.findMany({
+      where: { id: { in: entries.map((e) => e.venueId) }, isAvailable: true },
+      select: { id: true, name: true, businessHours: true },
+    })
+    const venueMap = new Map(venues.map((v) => [v.id, v]))
+    for (const entry of entries) {
+      if (!venueMap.has(entry.venueId)) {
+        throw new BusinessException('所选场地不存在或已停用，请刷新后重新选择', 4002)
+      }
+    }
+
+    const ranges = Array.from(new Set(entries.map((e) => e.date))).map((d) => localDayRange(d))
+    const reservations = await this.prisma.venueReservation.findMany({
+      where: {
+        venueId: { in: Array.from(venueMap.keys()) },
+        OR: ranges.map((r) => ({ date: { gte: r.start, lt: r.end } })),
+      },
+      select: { venueId: true, date: true, startTime: true, endTime: true },
+    })
+    const byDay = new Map<string, Array<{ startTime: string; endTime: string }>>()
+    for (const r of reservations) {
+      const key = `${r.venueId}|${localDateString(r.date)}`
+      const list = byDay.get(key) || []
+      list.push({ startTime: r.startTime, endTime: r.endTime })
+      byDay.set(key, list)
+    }
+
+    const result: TrainerAvailabilityEntry[] = []
+    for (const entry of entries) {
+      const venue = venueMap.get(entry.venueId)!
+      const window = resolveDayWindow(venue.businessHours, entry.date)
+      if (!window) throw new BusinessException('场地当日不开放，请选择其他日期', 4002)
+      const nowMinutes = entry.date === today ? localMinutes() : null
+      const available = markSlotAvailability(
+        buildHourlySlots(window),
+        byDay.get(`${entry.venueId}|${entry.date}`) || [],
+        nowMinutes,
+      )
+      const availableByStart = new Map(available.map((s) => [s.start, s.available]))
+      for (const slot of entry.slots) {
+        if (!availableByStart.has(slot)) {
+          throw new BusinessException(`「${venue.name} ${entry.date} ${slot}」不在营业时间内，请重新选择`, 4002)
+        }
+        if (!availableByStart.get(slot)) {
+          throw new BusinessException(`「${venue.name} ${entry.date} ${slot}」已被占用或已过时间，请刷新后重新选择`, 4002)
+        }
+      }
+      result.push({ venueId: venue.id, venueName: venue.name, date: entry.date, slots: entry.slots })
+    }
+    return result
+  }
 
   /** 单张图：库里存 key，出站换成当次签名地址；空值原样返回 */
   private signImage(ref: string | null | undefined, process?: string) {

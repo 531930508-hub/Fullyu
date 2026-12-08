@@ -64,7 +64,7 @@ function parseDateOnly(date: string): Date | null {
   return d
 }
 
-function addDays(date: string, days: number): string {
+export function addDaysToDate(date: string, days: number): string {
   const d = parseDateOnly(date)
   if (!d) return date
   d.setUTCDate(d.getUTCDate() + days)
@@ -155,6 +155,15 @@ export function markSlotAvailability(
 }
 
 /** 今天的本地日期（服务部署在 Asia/Shanghai，按本地口径） */
+/** 本地日区间 [当天 00:00, 次日 00:00)：预约表存在本地零点与 UTC 零点两种写入口径，按区间查才不漏 */
+export function localDayRange(date: string): { start: Date; end: Date } {
+  const d = parseDateOnly(date)
+  if (!d) return { start: new Date(NaN), end: new Date(NaN) }
+  const start = new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())
+  const end = new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1)
+  return { start, end }
+}
+
 export function localDateString(now = new Date()): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
 }
@@ -186,7 +195,7 @@ export function normalizeAvailabilityEntries(
   if (raw.length > maxEntries) {
     throw new AvailabilityInputError(`最多登记 ${maxEntries} 个意向日期`)
   }
-  const latest = addDays(opts.today, daysAhead)
+  const latest = addDaysToDate(opts.today, daysAhead)
   const seen = new Set<string>()
   const entries: AvailabilityShapeEntry[] = []
   for (const item of raw) {

@@ -1,5 +1,6 @@
 import {
   buildHourlySlots,
+  localDayRange,
   markSlotAvailability,
   normalizeAvailabilityEntries,
   parseBusinessHours,
@@ -159,6 +160,19 @@ describe('导师可授课时间', () => {
       expect(() =>
         normalizeAvailabilityEntries([{ venueId: '', date: '2026-12-09', slots: ['09:00'] }], opts),
       ).toThrow(/场地/)
+    })
+  })
+
+  describe('预约日期查询口径', () => {
+    it('本地日区间同时覆盖本地零点与 UTC 零点两种存储', () => {
+      const { start, end } = localDayRange('2026-12-28')
+      expect(start.getHours()).toBe(0)
+      expect(start.getMinutes()).toBe(0)
+      expect(end.getTime() - start.getTime()).toBe(24 * 3600 * 1000)
+      expect(new Date(2026, 11, 28, 0, 0, 0).getTime()).toBe(start.getTime())
+      const utcMidnight = new Date('2026-12-28T00:00:00Z').getTime()
+      expect(utcMidnight).toBeGreaterThanOrEqual(start.getTime())
+      expect(utcMidnight).toBeLessThan(end.getTime())
     })
   })
 
