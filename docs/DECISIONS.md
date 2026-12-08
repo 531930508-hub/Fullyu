@@ -438,3 +438,9 @@ tag：`prod-presence-20261208-1106-finance-architecture`（ce1cf07）。回滚�
 生产部署：`7bd0d42..401f3df` 推 `main`；`小程序环境门禁` run `48001067195` success；`CI/CD` run `48001067059` build-check 06:17:58–06:20:00Z、deploy 06:20:03–06:21:18Z 均 success（14:20–14:21 CST），PM2 `fullyu-api` online（restarts 4）。部署备份 `/tmp/server-dist.bak-20261208-142030.tar.gz`、`/tmp/fullyu-dist-admin.bak-20261208-142028.tar.gz`、h5 同时间戳。探针前后：`teacher-fees` 404→401，`reviews/dimensions` 404→200（返回四维种子），`trainer-portal/fees` 404→401，health 200（database/redis ok），`/` 与 `/admin/` 200；admin index 公网=ECS md5 `929ea9…`，H5 公网=ECS md5 `928994…`。tag `prod-presence-20261208-1421-teacher-fees`。
 
 回滚：代码回 `7bd0d42`；server/admin/h5 解上述 `/tmp/*.bak` 后 `pm2 restart fullyu-api`；DB additive 表/列通常保留（备份仅在数据损坏时按批准恢复，触发器可单独 DROP）。未验证/遗留：小程序上传-提审-发布需人工（发布包门禁已过，本次未上传）；生产登录后的页面级渲染未验；`qa/worktrees/presence-teacher-20261207` 工作树与功能分支待确认后清理。
+
+---
+
+**2026-12-08 记录：在场小程序开发版 `2026.12.8.1` 已上传（miniprogram-ci，AppID `wxa7572dea26f5f4e4`，1,005,939 B）；未设体验版、未提审、未发布。**
+
+内容：老师合作费用结算、推荐分成、四维评价与老师费用门户。源码为 `main` `401f3df`（与本轮生产同批，tag `prod-presence-20261208-1421-teacher-fees`），构建走 `build:mp-weixin` 并经 `mp-release-gate`（`request.js` 含生产+测试双域名、环境仅由 `envVersion` 判定）；上传前复核 `app.json` 无 `pages/member` 注册，zip 644,597 B、代码文件 167 个、产物目录 220 文件 / 1.4 MB。快照 `~/Desktop/_releases/presence/20261208-143647-v2026.12.8.1`（manifest 含 treeSha256）。回滚：公众平台「版本管理」回指上一开发版 `2026.12.1.1`。遗留人工项：设为体验版 → 真机验收 → 提交审核 → 发布，均需公众平台手动完成（CLI 无此权限）。
