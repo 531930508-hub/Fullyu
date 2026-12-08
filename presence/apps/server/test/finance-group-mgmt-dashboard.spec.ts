@@ -3,6 +3,7 @@ import * as path from 'path'
 import { parseMgmtPackWorkbook } from '../src/modules/finance-group/parsers/mgmt-pack.parser'
 import { loadWorkbookFromFile } from '../src/modules/finance-group/parsers/workbook'
 import { buildMgmtDashboard } from '../src/modules/finance-reporting/dashboard/build-mgmt-dashboard'
+import { MANAGEMENT_DASHBOARD_UI_SUPPORT } from '../src/modules/finance-reporting/dashboard/management-dashboard.ui-support'
 import { LEGACY_MANAGEMENT_DASHBOARD_SNAPSHOT } from './fixtures/management-dashboard.legacy'
 
 const DATA_DIR = process.env.FINANCE_DATA_DIR || '/Users/th/Desktop/Fullyu-Finance'
@@ -66,6 +67,27 @@ describe('management dashboard from database rows', () => {
     delete (actual.meta as Record<string, unknown>).asOf
     delete (expected.meta as Record<string, unknown>).asOf
     assertClose(actual, expected)
+  })
+
+  it('keeps dashboard UI sections consistent with the database snapshot', async () => {
+    const { snapshot } = await loadBuild()
+    const summary = (snapshot as Record<string, any>).summary
+    const views = (snapshot as Record<string, any>).views
+    const ui = JSON.parse(JSON.stringify(MANAGEMENT_DASHBOARD_UI_SUPPORT)) as Record<string, any>
+
+    expect(ui.totals.revenue).toBeCloseTo(summary.revenue.group, 2)
+    expect(ui.totals.storeRevenue).toBeCloseTo(summary.revenue.stores, 2)
+    expect(ui.totals.storeContribution).toBeCloseTo(summary.contributionBefore.stores, 2)
+    expect(ui.totals.pending).toBeCloseTo(summary.pendingCost, 2)
+    expect(ui.totalsA.groupCash).toBeCloseTo(views.A.groupContribution, 2)
+    expect(ui.totalsB.groupCash).toBeCloseTo(views.B.groupContribution, 2)
+
+    const storeMonths = Object.values(ui.storeMonth as Record<string, Record<string, any>>).flatMap((months) =>
+      Object.values(months),
+    )
+    const sum = (pick: (row: Record<string, any>) => number) => storeMonths.reduce((acc, row) => acc + pick(row), 0)
+    expect(sum((row) => row.revenue.total)).toBeCloseTo(summary.revenue.stores, 2)
+    expect(sum((row) => row.costTotal)).toBeCloseTo(summary.directCost.stores, 2)
   })
 
   it('keeps the seven L1 cost tree, A/B caliber and three tiers configurable', async () => {

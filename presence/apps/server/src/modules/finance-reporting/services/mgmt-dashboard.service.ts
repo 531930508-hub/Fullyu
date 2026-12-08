@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common'
 import { PrismaService } from '../../../common/prisma.service'
 import { buildMgmtDashboard } from '../dashboard/build-mgmt-dashboard'
+import { MANAGEMENT_DASHBOARD_UI_SUPPORT } from '../dashboard/management-dashboard.ui-support'
 
 @Injectable()
 export class MgmtDashboardService {
@@ -8,7 +9,7 @@ export class MgmtDashboardService {
 
   async snapshot() {
     const { snapshot } = await this.build()
-    return snapshot
+    return { ...snapshot, ...MANAGEMENT_DASHBOARD_UI_SUPPORT }
   }
 
   async drilldown() {
