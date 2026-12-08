@@ -76,6 +76,11 @@
           <text class="action-title">{{ tr('学员评价', 'Student reviews') }}</text>
           <text class="action-sub">{{ tr(`均分 ${me.stats.rating || '—'} · ${me.stats.reviewCount} 条`, `Avg ${me.stats.rating || '—'} · ${me.stats.reviewCount} reviews`) }}</text>
         </button>
+        <button class="action" @tap="go('/pages/trainer-portal/fees/index')">
+          <PresenceIcon name="chart" :size="42" />
+          <text class="action-title">{{ tr('合作费用与邀请', 'Fees & referrals') }}</text>
+          <text class="action-sub">{{ tr('费用明细、月账单与专属邀请码', 'Statements & your invite code') }}</text>
+        </button>
         <button class="action" @tap="go('/pages/trainer-portal/apply/index')">
           <PresenceIcon name="info" :size="42" />
           <text class="action-title">{{ tr('入驻资料', 'Application') }}</text>

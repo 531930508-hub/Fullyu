@@ -42,6 +42,14 @@
       :message="`${dashboard.month} 已关账，报表数字已锁定；退款与结算调整只会进入未关账月份，不会改写历史报表。`"
     />
 
+    <a-alert type="info" show-icon style="margin-bottom: 16px" message="净收入 = 确认收入 − 固定课费 − 联合招生分成 − 渠道费（存量按小时费用仍计入）。直接成本仅进入分成基数，不重复扣除；记账中月份尚未确认的课次、成本或退款会使费用挂起，当前净收入为暂估。" />
+    <a-descriptions v-if="dashboard?.feeBreakdown" bordered size="small" :column="4" style="margin-bottom: 16px">
+      <a-descriptions-item label="固定课费">¥{{ money(toYuan(dashboard.feeBreakdown.fixedFen)) }}</a-descriptions-item>
+      <a-descriptions-item label="联合招生分成">¥{{ money(toYuan(dashboard.feeBreakdown.shareFen)) }}</a-descriptions-item>
+      <a-descriptions-item label="渠道费">¥{{ money(toYuan(dashboard.feeBreakdown.channelFen)) }}</a-descriptions-item>
+      <a-descriptions-item label="历史按小时费用">¥{{ money(toYuan(dashboard.feeBreakdown.legacyFen)) }}</a-descriptions-item>
+    </a-descriptions>
+
     <!-- 核心口径：钱进来多少、确认多少、还欠多少、付出多少 -->
     <a-row :gutter="16" style="margin-bottom: 16px">
       <a-col :xs="24" :sm="12" :xl="6">
@@ -101,7 +109,7 @@
           />
           <div class="stat-sub">{{ dashboard?.trainer.settlementCount ?? 0 }} 笔结算 · 按结算单归集</div>
           <div class="stat-sub">
-            在场毛利
+            在场净收入
             <b :style="{ color: (dashboard?.grossProfitFen ?? 0) >= 0 ? '#52c41a' : '#f5222d' }">
               ¥{{ money(toYuan(dashboard?.grossProfitFen)) }}
             </b>

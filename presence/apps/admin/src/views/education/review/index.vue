@@ -3,6 +3,7 @@
     <div class="page-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px;">
       <h2 class="page-title">课程评价</h2>
       <a-space>
+        <a-button v-perm="'review:delete'" @click="openDimensions">设置评价维度</a-button>
         <a-select v-model:value="filterCourses" mode="multiple" style="width: 280px" placeholder="课程筛选（模糊搜索多选）"
           :filter-option="courseFilterOption" :options="courseOptions" allow-clear />
         <a-select v-model:value="filterRating" style="width: 120px">
@@ -47,11 +48,25 @@
                 <span style="color: #999">{{ item.date }}</span>
               </template>
             </a-list-item-meta>
+            <a-space v-if="item.dimensionScores" wrap style="margin-bottom: 8px">
+              <a-tag v-for="d in item.dimensionScores.dimensions" :key="d.key">{{ d.label }} {{ item.dimensionScores.scores[d.key] }} / 5</a-tag>
+              <span>等权均分 {{ item.dimensionScores.average }}</span>
+            </a-space>
             <div style="color: #4B3621; line-height: 1.8;">{{ item.content }}</div>
           </a-list-item>
         </template>
       </a-list>
     </a-card>
+
+    <a-modal v-model:open="dimensionOpen" title="设置评价维度" :confirm-loading="dimensionBusy" @ok="saveDimensions">
+      <a-alert message="每版设置 3–4 项、1–5 分等权。保存新版本不会改变历史评价。" type="info" show-icon />
+      <a-space v-for="(d, i) in dimensions" :key="i" style="margin-top: 16px">
+        <a-input v-model:value="d.key" placeholder="英文标识（如 teaching）" aria-label="维度英文标识" />
+        <a-input v-model:value="d.label" placeholder="维度名称" aria-label="维度名称" :maxlength="30" />
+        <a-button :disabled="dimensions.length <= 3" @click="dimensions.splice(i, 1)">移除</a-button>
+      </a-space>
+      <a-button block style="margin-top: 16px" :disabled="dimensions.length >= 4" @click="dimensions.push({ key: '', label: '' })">增加维度</a-button>
+    </a-modal>
 
     <!-- 回访抽屉（本地记录，暂不落库） -->
     <a-drawer v-model:open="visitDrawerVisible" title="低星评价回访" width="560" placement="right">
@@ -81,6 +96,18 @@ import { ref, computed, onMounted } from 'vue'
 import { message } from 'ant-design-vue'
 import { listReviews, removeReview } from '@/api/review'
 import { adminListCourses } from '@/api/course'
+import { get, post } from '@/api/request'
+
+const dimensionOpen = ref(false)
+const dimensionBusy = ref(false)
+const dimensions = ref<Array<{ key: string; label: string }>>([])
+async function openDimensions() {
+  try { const data = await get('/reviews/dimensions'); dimensions.value = data.dimensions.map((d: any) => ({ ...d })); dimensionOpen.value = true } catch { /* 请求层提示 */ }
+}
+async function saveDimensions() {
+  dimensionBusy.value = true
+  try { await post('/reviews/dimensions', { dimensions: dimensions.value }); dimensionOpen.value = false; message.success('评价维度新版本已保存') } catch { /* 保留表单 */ } finally { dimensionBusy.value = false }
+}
 
 const loading = ref(false)
 const filterCourses = ref<string[]>([])
@@ -96,7 +123,8 @@ function mapReview(r: any) {
   return {
     id: r.id,
     userName: r.user?.nickname || '匿名用户',
-    rating: r.rating,
+    rating: r.dimensionScores?.average ?? r.rating,
+    dimensionScores: r.dimensionScores,
     courseId: r.courseId,
     courseName: r.course?.title || '—',
     date: r.createdAt ? String(r.createdAt).slice(0, 10) : '',

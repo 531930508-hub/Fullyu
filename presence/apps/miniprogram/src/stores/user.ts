@@ -78,7 +78,9 @@ export const useUserStore = defineStore('user', () => {
    */
   async function login(phoneCode: string) {
     const loginCode = await wxLogin()
-    const res = await wechatPhoneLogin(loginCode, phoneCode)
+    const invite = String(uni.getStorageSync('teacher_invite_pending') || '')
+    const res = await wechatPhoneLogin(loginCode, phoneCode, invite || undefined)
+    uni.removeStorageSync('teacher_invite_pending')
     setLogin({ token: res.token, user: res.user, memberSync: res.memberSync })
     return res
   }

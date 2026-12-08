@@ -6,6 +6,17 @@
  */
 import { trainerGet, trainerPost, trainerPut } from '@/utils/trainer-request'
 
+export interface TeacherFees {
+  month: string
+  amountFen: number
+  referralCount: number
+  items: Array<{ id: string; kind: string; amountFen: number; heldReason: string | null; formula: string }>
+  entries: Array<{ id: string; kind: string; amountFen: number; dueAt: string; serviceMonth: string; courseName?: string }>
+  batches: Array<{ id: string; month: string; amountFen: number; dueAt: string; status: string }>
+}
+export const getTeacherFees = (month: string) => trainerGet<TeacherFees>('/trainer-portal/fees', { month })
+export const getTeacherInvite = () => trainerPost<{ code: string }>('/trainer-portal/fees/invite')
+
 export interface TrainerMe {
   id: string
   displayName: string
@@ -88,6 +99,7 @@ export interface CourseRoster {
 export interface TrainerReview {
   id: string
   rating: number
+  dimensionScores?: import('./review').DimensionScores | null
   content: string
   createdAt: string
   user: { nickname: string; avatar?: string | null }

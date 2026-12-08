@@ -20,8 +20,17 @@ export class ReviewController {
   @UseGuards(AuthGuard('jwt'))
   @ApiBearerAuth()
   @ApiOperation({ summary: '提交课程评价（小程序）' })
-  async submit(@Request() req: any, @Body() body: { courseId: string; rating: number; content?: string }) {
+  async submit(@Request() req: any, @Body() body: { courseId: string; dimensionVersion: string; scores: Record<string, number>; content?: string }) {
     return this.reviewService.submitReview(req.user.userId, body)
+  }
+
+  @Get('dimensions')
+  async dimensions() { return this.reviewService.dimensions() }
+
+  @Post('dimensions')
+  @AdminAuth('review:delete')
+  async setDimensions(@Request() req: any, @Body() body: { dimensions: unknown }) {
+    return this.reviewService.setDimensions(body.dimensions, req.user.adminId)
   }
 
   @Get('mine')

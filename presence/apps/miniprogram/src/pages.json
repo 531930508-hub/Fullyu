@@ -125,6 +125,10 @@
       "style": { "navigationStyle": "custom" }
     },
     {
+      "path": "pages/trainer-portal/fees/index",
+      "style": { "navigationStyle": "custom" }
+    },
+    {
       "path": "pages/trainer-portal/reviews/index",
       "style": { "navigationStyle": "custom" }
     }

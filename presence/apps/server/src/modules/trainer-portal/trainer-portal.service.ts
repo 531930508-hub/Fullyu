@@ -173,6 +173,22 @@ export class TrainerPortalService {
     }
   }
 
+  /** 全量聚合未取整的多维均分；旧评价沿用原星级，不能拿最近200条代替总口碑。 */
+  private async reviewStats(trainerId: string) {
+    const rows = await this.prisma.$queryRaw<Array<{ courseId: string; count: bigint; average: unknown }>>`
+      SELECT r.course_id AS courseId, COUNT(*) AS count,
+        AVG(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(r.dimension_scores, '$.average')), r.rating)) AS average
+      FROM reviews r INNER JOIN courses c ON c.id = r.course_id
+      WHERE c.trainer_id = ${trainerId} GROUP BY r.course_id`
+    const count = rows.reduce((sum, row) => sum + Number(row.count), 0)
+    const total = rows.reduce((sum, row) => sum + Number(row.average) * Number(row.count), 0)
+    return {
+      count,
+      average: count ? Number((total / count).toFixed(1)) : 0,
+      byCourse: new Map(rows.map(row => [row.courseId, { count: Number(row.count), avg: Number(Number(row.average).toFixed(1)) }])),
+    }
+  }
+
   /** 门户首页：身份 + 本月概览 + 待办提示 */
   async me(ctx: TrainerContext) {
     const t = await this.prisma.trainerProfile.findUnique({
@@ -231,11 +247,7 @@ export class TrainerPortalService {
             status: { in: ['PAID', 'COMPLETED'] },
           },
         }),
-        this.prisma.review.aggregate({
-          where: { course: { trainerId: ctx.trainerId } },
-          _avg: { rating: true },
-          _count: true,
-        }),
+        this.reviewStats(ctx.trainerId),
       ])
 
     return {
@@ -260,8 +272,8 @@ export class TrainerPortalService {
         pendingProposals,
         publishedProposals,
         totalStudents: studentGroups.length,
-        rating: reviewAgg._avg.rating ? Number(reviewAgg._avg.rating.toFixed(1)) : 0,
-        reviewCount: reviewAgg._count,
+        rating: reviewAgg.average,
+        reviewCount: reviewAgg.count,
       },
     }
   }
@@ -337,19 +349,7 @@ export class TrainerPortalService {
       },
     })
 
-    // 课程口碑：一次 groupBy 取回全部课程的评价数与均分，避免逐课回表
-    const stats = await this.prisma.review.groupBy({
-      by: ['courseId'],
-      where: { courseId: { in: courses.map((c) => c.id) } },
-      _avg: { rating: true },
-      _count: { _all: true },
-    })
-    const statMap = new Map(
-      stats.map((s) => [
-        s.courseId,
-        { count: s._count._all, avg: Number((s._avg.rating || 0).toFixed(1)) },
-      ]),
-    )
+    const statMap = (await this.reviewStats(ctx.trainerId)).byCourse
 
     const rows = courses.map((c) => {
       const lifecycle = resolveCourseLifecycle(c, now)
@@ -404,16 +404,17 @@ export class TrainerPortalService {
         },
       }),
       // 只取最近 200 条做列表，统计口径必须按全量聚合，否则超过 200 条后均分会失真
-      this.prisma.review.aggregate({ where, _avg: { rating: true }, _count: { _all: true } }),
+      this.reviewStats(ctx.trainerId),
     ])
-    const count = agg._count._all
-    const avg = agg._avg.rating || 0
+    const count = agg.count
+    const avg = agg.average
     return {
       count,
       avgRating: Number(avg.toFixed(1)),
       reviews: reviews.map((r) => ({
         id: r.id,
         rating: r.rating,
+        dimensionScores: r.dimensionScores,
         content: r.content || '',
         createdAt: r.createdAt.toISOString(),
         user: {

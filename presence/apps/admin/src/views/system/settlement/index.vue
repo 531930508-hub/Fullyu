@@ -1,5 +1,8 @@
 <template>
   <div class="page-container">
+    <h2 class="page-title">老师合作费用</h2>
+    <TeacherFeesPanel />
+    <a-divider>历史按小时结算（存量）</a-divider>
     <div class="page-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px;">
       <h2 class="page-title">结算管理</h2>
       <a-space>
@@ -120,6 +123,7 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
+import TeacherFeesPanel from './TeacherFeesPanel.vue'
 import { message } from 'ant-design-vue'
 import dayjs from 'dayjs'
 import { listSettlements, settle, adjustSettlement, batchAdjustSettlements } from '@/api/settlement'

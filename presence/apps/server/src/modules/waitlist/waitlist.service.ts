@@ -1,5 +1,6 @@
 import { Injectable, Logger, Inject, forwardRef } from '@nestjs/common'
 import { PrismaService } from '../../common/prisma.service'
+import { lockFirstPaidCourse } from '../settlement/teacher-referral.service'
 import { RedisService } from '../../common/redis.service'
 import { PricingService } from '../pricing/pricing.service'
 import { NotificationService } from '../../common/notification/notification.service'
@@ -227,6 +228,7 @@ export class WaitlistService {
               where: { id: entry.orderId },
               data: { status: 'PAID', orderType: 'COURSE' },
             })
+            await lockFirstPaidCourse(tx, entry.orderId)
           }
           promotedUsers.push({ userId: entry.userId, orderId: entry.orderId })
           free--
@@ -338,6 +340,7 @@ export class WaitlistService {
             where: { id: entry.orderId },
             data: { status: 'PAID', orderType: 'COURSE' },
           })
+          await lockFirstPaidCourse(tx, entry.orderId)
         }
         await tx.course.update({
           where: { id: courseId },

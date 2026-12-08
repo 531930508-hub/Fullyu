@@ -9,6 +9,7 @@ import { PasswordPolicyService } from '../../common/password-policy.service'
 import { resolveVisibleOrgIds } from '../../common/utils/data-scope.util'
 import { CrmClient } from '../../common/crm/crm.client'
 import { defaultNickname } from '../../common/nickname'
+import { bindNewStudent } from '../settlement/teacher-referral.service'
 
 @Injectable()
 export class AuthService {
@@ -37,7 +38,7 @@ export class AuthService {
    * @param loginCode uni.login 返回的 code，用于换 openid
    * @param phoneCode getPhoneNumber 返回的 code，用于换手机号
    */
-  async wechatPhoneLogin(loginCode: string, phoneCode: string) {
+  async wechatPhoneLogin(loginCode: string, phoneCode: string, teacherInviteCode?: string) {
     // 1. 换取 openid / unionid
     const session = await this.wechat.code2Session(loginCode)
     // 2. 换取手机号
@@ -48,15 +49,18 @@ export class AuthService {
       where: { OR: [{ openId: session.openid }, { phone }] },
     })
     if (!user) {
-      user = await this.prisma.user.create({
-        data: {
-          phone,
-          // 默认昵称「用户+手机号后四位」，与轻疗同一口径
-          nickname: defaultNickname(phone),
-          openId: session.openid,
-          unionId: session.unionid,
-        },
-      })
+      try {
+        user = await this.prisma.$transaction(async tx => {
+          const created = await tx.user.create({ data: { phone, nickname: defaultNickname(phone), openId: session.openid, unionId: session.unionid } })
+          await bindNewStudent(tx, created.id, teacherInviteCode)
+          return created
+        })
+      } catch (error) {
+        // 同一手机号并发注册，唯一约束胜出的事务决定归因；败方不能补绑。
+        if ((error as { code?: string }).code !== 'P2002') throw error
+        user = await this.prisma.user.findFirst({ where: { OR: [{ openId: session.openid }, { phone }] } })
+        if (!user) throw error
+      }
     } else if (!user.openId) {
       // 老用户补齐 openId
       user = await this.prisma.user.update({

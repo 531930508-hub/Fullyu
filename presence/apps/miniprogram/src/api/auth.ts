@@ -18,8 +18,8 @@ export interface LoginResult {
 }
 
 /** 微信手机号一键登录 */
-export function wechatPhoneLogin(loginCode: string, phoneCode: string) {
-  return post<LoginResult>('/auth/wechat/phone-login', { loginCode, phoneCode }, { auth: false })
+export function wechatPhoneLogin(loginCode: string, phoneCode: string, teacherInviteCode?: string) {
+  return post<LoginResult>('/auth/wechat/phone-login', { loginCode, phoneCode, teacherInviteCode }, { auth: false })
 }
 
 /** 【仅本地开发】手机号快捷登录（后端 DEV_LOGIN_ENABLED 开启时可用） */

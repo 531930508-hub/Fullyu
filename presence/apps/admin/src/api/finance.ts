@@ -224,6 +224,8 @@ export interface PresenceDashboard {
   }
   trainer: { costFen: number; settlementCount: number }
   grossProfitFen: number
+  netIncomeFen: number
+  feeBreakdown: { fixedFen: number; shareFen: number; channelFen: number; legacyFen: number }
   orders: { course: number; memberCard: number; waitlist: number; community: number }
   trend: { month: string; cashFen: number; revenueFen: number; trainerFen: number }[]
 }

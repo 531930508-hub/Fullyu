@@ -671,7 +671,9 @@ model Review {
   id        String   @id @default(cuid())
   userId    String   @map("user_id")
   courseId  String   @map("course_id")
-  rating    Int // 1-5
+  rating    Int // 兼容旧客户端，综合分四舍五入；精确均分见 dimensionScores
+  dimensionVersion String? @map("dimension_version")
+  dimensionScores Json? @map("dimension_scores")
   content   String?
   createdAt DateTime @default(now()) @map("created_at")
 
@@ -1019,6 +1021,133 @@ model SystemConfig {
 }
 
 // ========== 结算 ==========
+
+// 2026-12 老师合作费用。旧 settlements 保持原义，不与新课次重复计提。
+model TeacherFeeRule {
+  id String @id @default(cuid())
+  scopeKey String @map("scope_key") @db.VarChar(100) // trainer:<id> / course:<id>
+  effectiveAt DateTime @map("effective_at")
+  policy Json
+  createdBy String @map("created_by")
+  createdAt DateTime @default(now()) @map("created_at")
+  @@index([scopeKey, effectiveAt])
+  @@map("teacher_fee_rules")
+}
+
+model TeacherSession {
+  id String @id @default(cuid())
+  courseId String @map("course_id")
+  trainerId String @map("trainer_id")
+  ordinal Int
+  startAt DateTime @map("start_at")
+  endAt DateTime @map("end_at")
+  status String @default("SCHEDULED") // SCHEDULED / COMPLETED / CANCELLED
+  policySnapshot Json @map("policy_snapshot")
+  costs Json? // [{ name, amountFen, note }]
+  costsConfirmed Boolean @default(false) @map("costs_confirmed")
+  costRevision Int @default(0) @map("cost_revision")
+  costHistory Json? @map("cost_history")
+  completedAt DateTime? @map("completed_at")
+  updatedBy String @map("updated_by")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  @@unique([courseId, ordinal])
+  @@index([trainerId, endAt])
+  @@map("teacher_sessions")
+}
+
+model TeacherInvite {
+  trainerId String @id @map("trainer_id")
+  code String @unique @db.VarChar(20)
+  enabled Boolean @default(true)
+  createdAt DateTime @default(now()) @map("created_at")
+  @@map("teacher_invites")
+}
+
+model TeacherReferral {
+  studentUserId String @id @map("student_user_id")
+  trainerId String @map("trainer_id")
+  inviteCode String @map("invite_code")
+  registeredAt DateTime @default(now()) @map("registered_at")
+  // 首单锁不可因退款/佣金归零而释放；不提供修改/删除接口。
+  firstOrderId String? @unique @map("first_order_id")
+  firstPaidAt DateTime? @map("first_paid_at")
+  policySnapshot Json? @map("policy_snapshot")
+  @@index([trainerId])
+  @@map("teacher_referrals")
+}
+
+model TeacherOrderAllocation {
+  id String @id @default(cuid())
+  orderId String @map("order_id")
+  sessionId String @map("session_id")
+  paidFen Int @map("paid_fen")
+  createdAt DateTime @default(now()) @map("created_at")
+  @@unique([orderId, sessionId])
+  @@index([sessionId])
+  @@map("teacher_order_allocations")
+}
+
+model TeacherFeeItem {
+  id String @id @default(cuid())
+  businessKey String @unique @map("business_key") @db.VarChar(120)
+  trainerId String @map("trainer_id")
+  courseId String? @map("course_id")
+  sessionId String? @map("session_id")
+  orderId String? @map("order_id")
+  kind String // FIXED / SHARE / CHANNEL / ADJUSTMENT
+  serviceMonth String @map("service_month") @db.VarChar(7)
+  amountFen Int @default(0) @map("amount_fen") // 最新累计应计，流水只追加差额
+  revision Int @default(0)
+  heldReason String? @map("held_reason")
+  snapshot Json
+  updatedAt DateTime @updatedAt @map("updated_at")
+  @@index([trainerId, serviceMonth])
+  @@map("teacher_fee_items")
+}
+
+model TeacherFeeEntry {
+  id String @id @default(cuid())
+  itemId String @map("item_id")
+  revision Int
+  trainerId String @map("trainer_id")
+  courseId String? @map("course_id")
+  orgId String? @map("org_id")
+  kind String
+  month String @db.VarChar(7) // 入账月；已关账差额顺延，不改原月
+  serviceMonth String @map("service_month") @db.VarChar(7)
+  amountFen Int @map("amount_fen") // 有符号增量，退款冲回为负
+  dueAt DateTime @map("due_at")
+  batchId String? @map("batch_id")
+  snapshot Json
+  createdAt DateTime @default(now()) @map("created_at")
+  @@unique([itemId, revision])
+  @@index([month, trainerId])
+  @@index([batchId])
+  @@map("teacher_fee_entries")
+}
+
+model TeacherSettlementBatch {
+  id String @id @default(cuid())
+  trainerId String @map("trainer_id")
+  month String @db.VarChar(7)
+  status String @default("READY") // READY / CONFIRMED，不等于已打款
+  amountFen Int @map("amount_fen")
+  dueAt DateTime @map("due_at")
+  confirmedAt DateTime? @map("confirmed_at")
+  confirmedBy String? @map("confirmed_by")
+  createdAt DateTime @default(now()) @map("created_at")
+  @@unique([trainerId, month])
+  @@map("teacher_settlement_batches")
+}
+
+model ReviewDimensionVersion {
+  id String @id @default(cuid())
+  dimensions Json
+  createdBy String @map("created_by")
+  createdAt DateTime @default(now()) @map("created_at")
+  @@map("review_dimension_versions")
+}
 
 model Settlement {
   id             String           @id @default(cuid())
@@ -2248,6 +2377,8 @@ model PresenceFinanceEntry {
   eventType PresenceEventType @map("event_type")
   /// COURSE 课程 / MEMBER_CARD 会员卡 / WAITLIST 候补 / COMMUNITY_FEE 社群手续费 / TRAINER 导师
   category  PresenceCategory
+  /// FIXED / SHARE / CHANNEL；空值为历史按小时结算
+  teacherFeeKind String? @map("teacher_fee_kind") @db.VarChar(20)
   /// 带符号金额（分）
   amountFen Int               @map("amount_fen")
 

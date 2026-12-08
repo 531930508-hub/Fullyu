@@ -1,5 +1,6 @@
 import { Injectable, Logger, Inject, forwardRef } from '@nestjs/common'
 import { PrismaService } from '../../common/prisma.service'
+import { lockFirstPaidCourse } from '../settlement/teacher-referral.service'
 import { RedisService } from '../../common/redis.service'
 import { HuifuPayService } from './huifu-pay.service'
 import { NotificationService } from '../../common/notification/notification.service'
@@ -201,14 +202,13 @@ export class PaymentService {
    */
   private async refundLatePayment(orderId: string, transactionId: string) {
     try {
-      const updated = await this.prisma.order.updateMany({
-        where: { id: orderId, status: 'CANCELLED' },
-        data: {
-          status: 'PAID',
-          paymentId: transactionId,
-          paymentTime: new Date(),
-          cancelReason: LATE_PAYMENT_REFUND_REASON,
-        },
+      const updated = await this.prisma.$transaction(async tx => {
+        const result = await tx.order.updateMany({
+          where: { id: orderId, status: 'CANCELLED' },
+          data: { status: 'PAID', paymentId: transactionId, paymentTime: new Date(), cancelReason: LATE_PAYMENT_REFUND_REASON },
+        })
+        if (result.count) await lockFirstPaidCourse(tx, orderId)
+        return result
       })
       if (!updated.count) return
 
@@ -290,6 +290,7 @@ export class PaymentService {
           await this.fulfillCommunityMembership(tx, order)
           break
       }
+      await lockFirstPaidCourse(tx, orderId)
     })
 
     if (!fulfilled) return false

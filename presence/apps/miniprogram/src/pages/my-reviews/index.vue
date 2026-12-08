@@ -17,6 +17,7 @@
             <PresenceIcon name="arrow" :size="28" />
           </button>
           <view class="rating-row" :aria-label="tr(`${item.rating}分，满分5分`, `${item.rating} out of 5`)"><PresenceIcon v-for="n in 5" :key="n" name="star" :size="32" :filled="n <= item.rating" :color="n <= item.rating ? iconColors.brown : iconColors.line" /><text class="rating-number">{{ item.rating }} / 5</text></view>
+          <view v-if="item.dimensionScores" class="review-content"><text v-for="d in item.dimensionScores.dimensions" :key="d.key">{{ d.label }} {{ item.dimensionScores.scores[d.key] }}/5　</text><text>{{ tr('等权均分', 'Average') }} {{ item.dimensionScores.average }}/5</text></view>
           <text v-if="item.content" class="review-content">{{ item.content }}</text>
           <text v-else class="rating-only">{{ tr('这次留下了星级评价', 'A star rating was left without a comment') }}</text>
         </view>

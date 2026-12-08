@@ -23,6 +23,7 @@ export class SettlementService {
       include: { trainer: true },
     })
     if (!course) throw new BusinessException('课程不存在', 4090)
+    if (await this.prisma.teacherSession.count({ where: { courseId: data.courseId } }) || await this.prisma.teacherFeeRule.count({ where: { scopeKey: { in: [`course:${data.courseId}`, `trainer:${course.trainerId}`] } } })) throw new BusinessException('该课程已使用合作计费，请在老师合作费用中维护实际课次，不能重复按小时结算', 4091)
 
     const existing = await this.prisma.settlement.findFirst({
       where: { courseId: data.courseId, trainerId: course.trainerId },
@@ -63,6 +64,7 @@ export class SettlementService {
       include: { trainer: true },
     })
     if (!course) return
+    if (await this.prisma.teacherSession.count({ where: { courseId } }) || await this.prisma.teacherFeeRule.count({ where: { scopeKey: { in: [`course:${courseId}`, `trainer:${course.trainerId}`] } } })) return
 
     // 已结算则跳过
     const existing = await this.prisma.settlement.findFirst({

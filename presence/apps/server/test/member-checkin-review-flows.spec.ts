@@ -2,6 +2,7 @@ import { buildTestContext, Seeder, TestContext } from './helpers'
 import { CheckinService } from '../src/modules/checkin/checkin.service'
 import { ReviewService } from '../src/modules/review/review.service'
 import { BusinessException } from '../src/common/exceptions/business.exception'
+import { BadRequestException } from '@nestjs/common'
 
 /**
  * 非资金流程：签到名单与手工签到、课程评价。
@@ -12,6 +13,9 @@ describe('签到/评价非资金流程', () => {
   let checkin: CheckinService
   let review: ReviewService
   const courseIds: string[] = []
+  let dimensionVersion: string
+  let dimensionKeys: string[]
+  const scoring = (score: number) => ({ dimensionVersion, scores: Object.fromEntries(dimensionKeys.map(key => [key, score])) })
 
   beforeAll(async () => {
     ctx = await buildTestContext()
@@ -21,6 +25,9 @@ describe('签到/评价非资金流程', () => {
     const crm = { getBirthdays: async () => new Map<string, string | null>() } as never
     checkin = new CheckinService(ctx.prisma, crm)
     review = new ReviewService(ctx.prisma)
+    const dimensions = (await review.dimensions())!
+    dimensionVersion = dimensions.id
+    dimensionKeys = (dimensions.dimensions as Array<{ key: string }>).map(d => d.key)
   })
 
   afterAll(async () => {
@@ -101,25 +108,25 @@ describe('签到/评价非资金流程', () => {
     courseIds.push(course!.id)
 
     await expect(
-      review.submitReview(user.id, { courseId: course!.id, rating: 5 }),
+      review.submitReview(user.id, { courseId: course!.id, ...scoring(5) }),
     ).rejects.toBeInstanceOf(BusinessException)
     await paidCourseOrder(user.id, course!.id)
 
     await expect(
-      review.submitReview(user.id, { courseId: course!.id, rating: 0 }),
-    ).rejects.toBeInstanceOf(BusinessException)
+      review.submitReview(user.id, { courseId: course!.id, ...scoring(0) }),
+    ).rejects.toBeInstanceOf(BadRequestException)
     await expect(
-      review.submitReview(user.id, { courseId: course!.id, rating: 6 }),
-    ).rejects.toBeInstanceOf(BusinessException)
+      review.submitReview(user.id, { courseId: course!.id, ...scoring(6) }),
+    ).rejects.toBeInstanceOf(BadRequestException)
 
     const first = await review.submitReview(user.id, {
       courseId: course!.id,
-      rating: 4,
+      ...scoring(4),
       content: '不错',
     })
     const second = await review.submitReview(user.id, {
       courseId: course!.id,
-      rating: 5,
+      ...scoring(5),
       content: '很好',
     })
     expect(second.id).toBe(first.id)

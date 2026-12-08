@@ -26,9 +26,9 @@ export class AuthController {
   @Post('wechat/phone-login')
   @ApiOperation({ summary: '微信手机号一键登录' })
   async wechatPhoneLogin(
-    @Body() body: { loginCode: string; phoneCode: string },
+    @Body() body: { loginCode: string; phoneCode: string; teacherInviteCode?: string },
   ) {
-    return this.authService.wechatPhoneLogin(body.loginCode, body.phoneCode)
+    return this.authService.wechatPhoneLogin(body.loginCode, body.phoneCode, body.teacherInviteCode)
   }
 
   @Public()

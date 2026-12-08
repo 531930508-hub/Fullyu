@@ -1,10 +1,17 @@
 <script setup lang="ts">
-import { onLaunch } from '@dcloudio/uni-app'
+import { onLaunch, onShow } from '@dcloudio/uni-app'
 import { useUserStore } from './stores/user'
 import { updateTabBarLanguage } from './locale'
 import { hydrateDicts, warmupDicts } from './utils/dict'
 
-onLaunch(() => {
+function captureTeacherInvite(options: any) {
+  if (uni.getStorageSync('token')) return
+  const code = String(options?.query?.teacherInviteCode || '').trim().toUpperCase()
+  if (/^[A-Z0-9]{8,20}$/.test(code) && !uni.getStorageSync('teacher_invite_pending')) uni.setStorageSync('teacher_invite_pending', code)
+}
+onShow(captureTeacherInvite)
+onLaunch((options) => {
+  captureTeacherInvite(options)
   const userStore = useUserStore()
   userStore.initFromStorage()
   updateTabBarLanguage()

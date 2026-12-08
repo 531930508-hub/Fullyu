@@ -54,6 +54,10 @@
             />
           </view>
         </view>
+        <view v-if="review.dimensionScores" class="review-dimensions">
+          <text v-for="dimension in review.dimensionScores.dimensions" :key="dimension.key">{{ dimension.label }} {{ review.dimensionScores.scores[dimension.key] }}/5</text>
+          <text>{{ tr('等权均分', 'Equal-weight average') }} {{ review.dimensionScores.average }}/5</text>
+        </view>
         <text v-if="review.content" class="review-content">{{ review.content }}</text>
         <text v-else class="review-content muted">{{ tr('学员只留下了评分', 'Rated without a comment') }}</text>
       </view>
@@ -204,6 +208,14 @@ function formatDate(value: string) {
   display: flex;
   gap: 2rpx;
   flex-shrink: 0;
+}
+.review-dimensions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx 24rpx;
+  color: var(--c-muted);
+  font-size: 23rpx;
+  line-height: 1.7;
 }
 .review-content {
   font-size: 26rpx;

@@ -15,6 +15,7 @@ describe('导师门户：归属、提案与名单', () => {
   let service: TrainerPortalService
   const proposalIds: string[] = []
   const courseIds: string[] = []
+  const reviewIds: string[] = []
 
   const token = (trainerId: string, userId: string, phone = '13800000000') => ({
     userId,
@@ -37,6 +38,7 @@ describe('导师门户：归属、提案与名单', () => {
   })
 
   afterAll(async () => {
+    await ctx.prisma.review.deleteMany({ where: { id: { in: reviewIds } } })
     await ctx.prisma.courseProposal.deleteMany({ where: { id: { in: proposalIds } } })
     await ctx.prisma.course.deleteMany({ where: { id: { in: courseIds } } })
     await seeder.cleanup()
@@ -135,6 +137,23 @@ describe('导师门户：归属、提案与名单', () => {
     const row = await ctx.prisma.courseProposal.findUnique({ where: { id: saved.id } })
     expect(row?.rejectReason).toBeNull()
     expect(Array.isArray(row?.rejectFields) ? row?.rejectFields : []).toHaveLength(0)
+  })
+
+  it('多维评价：老师能看到维度，首页/课程/评价使用未取整均分，且不读其他老师评价', async () => {
+    const t = await seeder.trainer()
+    const other = await seeder.trainer()
+    const student = await seeder.user()
+    const course = await seeder.course()
+    await ctx.prisma.course.update({ where: { id: course.id }, data: { trainerId: t.id } })
+    const dimensions = [{ key: 'a', label: '教学' }, { key: 'b', label: '内容' }, { key: 'c', label: '服务' }, { key: 'd', label: '环境' }]
+    const review = await ctx.prisma.review.create({ data: { userId: student.id, courseId: course.id, rating: 4, dimensionScores: { dimensions, scores: { a: 5, b: 4, c: 4, d: 2 }, average: 3.75 } } })
+    reviewIds.push(review.id)
+    const result = await service.myReviews(token(t.id, t.userId))
+    expect(result.avgRating).toBe(3.8)
+    expect((result.reviews[0] as any).dimensionScores.dimensions).toEqual(dimensions)
+    expect((await service.me(token(t.id, t.userId))).stats.rating).toBe(3.8)
+    expect((await service.myCourses(token(t.id, t.userId), {})).find(c => c.id === course.id)?.avgRating).toBe(3.8)
+    expect((await service.myReviews(token(other.id, other.userId))).count).toBe(0)
   })
 
   it('D. 名单：非本人课程 4040，开课前 3 小时内才解锁', async () => {

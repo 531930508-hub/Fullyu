@@ -38,6 +38,7 @@ interface GroupRow {
   account: string
   eventType: string
   category: string
+  teacherFeeKind?: string | null
   month?: string
   orderId?: string | null
   communityId?: string | null
@@ -68,12 +69,12 @@ export class PresenceReportService {
 
     const [monthRows, cumRows, trendRows, orderRows, trainerRows, period] = await Promise.all([
       this.prisma.presenceFinanceEntry.groupBy({
-        by: ['account', 'eventType', 'category'],
+        by: ['account', 'eventType', 'category', 'teacherFeeKind'],
         where: { month, ...orgWhere },
         _sum: { amountFen: true },
       }),
       this.prisma.presenceFinanceEntry.groupBy({
-        by: ['account', 'eventType', 'category'],
+        by: ['account', 'eventType', 'category', 'teacherFeeKind'],
         where: { month: { lte: month }, ...orgWhere },
         _sum: { amountFen: true },
       }),
@@ -173,6 +174,13 @@ export class PresenceReportService {
       trainer: {
         costFen: trainerCost,
         settlementCount: trainerRows.length,
+      },
+      netIncomeFen: revenueTotal - trainerCost,
+      feeBreakdown: {
+        fixedFen: sumRows(m, r => r.account === 'TRAINER_COST' && r.teacherFeeKind === 'FIXED'),
+        shareFen: sumRows(m, r => r.account === 'TRAINER_COST' && r.teacherFeeKind === 'SHARE'),
+        channelFen: sumRows(m, r => r.account === 'TRAINER_COST' && r.teacherFeeKind === 'CHANNEL'),
+        legacyFen: sumRows(m, r => r.account === 'TRAINER_COST' && !r.teacherFeeKind),
       },
       grossProfitFen: revenueTotal - trainerCost,
       orders: {

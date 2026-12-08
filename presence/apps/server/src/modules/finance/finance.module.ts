@@ -7,6 +7,7 @@ import { PresenceLedgerService } from './presence-ledger.service'
 import { PresenceReportService } from './presence-report.service'
 import { PresenceFinanceTasks } from './presence-finance.tasks'
 import { ApprovalModule } from '../approval/approval.module'
+import { SettlementModule } from '../settlement/settlement.module'
 
 /**
  * 财务模块：收入多源归集、支出台账、门店损益看板。
@@ -15,7 +16,7 @@ import { ApprovalModule } from '../approval/approval.module'
  * 不引入 ScmModule，两个模块可以各自演进。
  */
 @Module({
-  imports: [ApprovalModule],
+  imports: [ApprovalModule, SettlementModule],
   controllers: [FinanceController],
   providers: [
     RevenueService,

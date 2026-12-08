@@ -76,6 +76,11 @@
           <text class="signin-title serif">{{ tr('欢迎来到在场', 'Welcome to Presence') }}</text>
           <text class="signin-lead">{{ tr('登录后，查看预约与会员权益', 'Sign in to view bookings and member benefits') }}</text>
         </view>
+        <view class="invite-field">
+          <text class="secondary">{{ tr('老师邀请码（选填，仅首次注册有效）', 'Teacher invite code (optional, new members only)') }}</text>
+          <input v-model="teacherInvite" class="phone-input" maxlength="20" :disabled="loggingIn" :placeholder="tr('没有邀请码可留空', 'Leave blank if none')" @input="saveTeacherInvite" />
+          <text class="secondary">{{ tr('首次注册后推荐关系固定；无效邀请码可清空后重试。', 'Your referral is fixed at registration. Clear an invalid code to retry.') }}</text>
+        </view>
         <view class="signin-agreement">
           <view class="agreement-checkline" @tap="toggleAgreement">
             <view class="agreement-check" :class="{ checked: agreed }" :aria-label="tr('同意用户协议与隐私政策', 'Agree to terms and privacy policy')"><text v-if="agreed" class="check-mark">✓</text></view>
@@ -175,6 +180,12 @@ const loadError = ref(false)
 // 登录相关状态集中在 usePhoneLogin：失败分档与登录请求共用同一套行为
 const { agreed, loggingIn, loginError, loginPhone, resetLoginState, toggleAgreement, handlePhoneAuth, handleDevLogin } = usePhoneLogin()
 const consentOpen = ref(false)
+const teacherInvite = ref('')
+function saveTeacherInvite(event: any) {
+  teacherInvite.value = String(event.detail.value || '').trim().toUpperCase()
+  if (teacherInvite.value) uni.setStorageSync('teacher_invite_pending', teacherInvite.value)
+  else uni.removeStorageSync('teacher_invite_pending')
+}
 // 门户令牌与学员登录分开存；onShow 里刷新，退出门户后入口文案会恢复
 const portalSignedIn = ref(false)
 const sheet = ref<'' | 'signin' | 'login' | 'contact' | 'about'>('')
@@ -241,6 +252,7 @@ async function loadUserData() {
 /** 访客态点按头像行：弹出屏幕居中的登录弹窗 */
 function openSignIn() {
   if (loggingIn.value) return
+  teacherInvite.value = uni.getStorageSync('teacher_invite_pending') || ''
   resetLoginState()
   consentOpen.value = false
   sheet.value = 'signin'

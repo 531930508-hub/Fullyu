@@ -1,4 +1,5 @@
-import { BadRequestException, Injectable, Logger } from '@nestjs/common'
+import { BadRequestException, Injectable, Logger, Optional } from '@nestjs/common'
+import { TeacherFeesService } from '../settlement/teacher-fees.service'
 import { Prisma } from '@prisma/client'
 import { orderAmountToFen } from '@fullyu/shared'
 import { PrismaService } from '../../common/prisma.service'
@@ -157,7 +158,7 @@ function settlementFen(value: unknown): number {
 export class PresenceLedgerService {
   private readonly logger = new Logger(PresenceLedgerService.name)
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService, @Optional() private readonly teacherFees?: TeacherFeesService) {}
 
   // ==================== 对外入口 ====================
 
@@ -167,7 +168,7 @@ export class PresenceLedgerService {
    * - 早于当前月的未关账月份，重建后自动关账；
    * - 当前月保留 OPEN，可随退款/调整反复重建。
    */
-  async ensureMonth(month: string): Promise<{ month: string; status: string; entries: number }> {
+  async ensureMonth(month: string, closeBy?: string): Promise<{ month: string; status: string; entries: number }> {
     this.assertMonth(month)
 
     const existing = await this.prisma.presenceFinancePeriod.findUnique({ where: { month } })
@@ -175,15 +176,20 @@ export class PresenceLedgerService {
       return { month, status: 'CLOSED', entries: 0 }
     }
 
-    const entries = await this.buildMonthEntries(month)
-    const shouldClose = month < currentCstMonth()
+    const reconciled = await this.teacherFees?.reconcileAll()
+    if (reconciled?.errors.length) throw new BadRequestException('老师费用核算失败，请先核对结算异常，暂不生成财务报告')
+    const shouldClose = !!closeBy || month < currentCstMonth()
     let written = 0
 
     const run = async () => {
       await this.prisma.$transaction(
         async (tx) => {
+          // 与费用写入共享锁；构建快照和关账必须在同一临界区，避免漏掉刚入账费用。
+          await tx.$queryRaw`SELECT \`key\` FROM system_configs WHERE \`key\` = 'teacher_fee_defaults' FOR UPDATE`
           const period = await tx.presenceFinancePeriod.findUnique({ where: { month } })
           if (period?.status === 'CLOSED') return
+          if (shouldClose && await tx.teacherFeeItem.count({ where: { serviceMonth: { lte: month }, heldReason: { not: null } } })) throw new BadRequestException('存在成本未确认或退款待核对，暂不能关账')
+          const entries = await this.buildMonthEntries(month)
 
           await tx.presenceFinanceEntry.deleteMany({ where: { month } })
           for (let i = 0; i < entries.length; i += 500) {
@@ -196,7 +202,7 @@ export class PresenceLedgerService {
           const closeData = {
             status: 'CLOSED' as const,
             closedAt: new Date(),
-            closedBy: 'SYSTEM:AUTO',
+            closedBy: closeBy || 'SYSTEM:AUTO',
           }
           await tx.presenceFinancePeriod.upsert({
             where: { month },
@@ -275,24 +281,7 @@ export class PresenceLedgerService {
     if (month > currentCstMonth()) {
       throw new BadRequestException('不能关闭未来月份')
     }
-    await this.ensureMonth(month)
-    const period = await this.prisma.presenceFinancePeriod.findUnique({ where: { month } })
-    if (period?.status === 'CLOSED') return { month, status: 'CLOSED' }
-
-    await this.prisma.presenceFinancePeriod.upsert({
-      where: { month },
-      create: {
-        month,
-        status: 'CLOSED',
-        closedAt: new Date(),
-        closedBy: operator,
-      },
-      update: {
-        status: 'CLOSED',
-        closedAt: new Date(),
-        closedBy: operator,
-      },
-    })
+    await this.ensureMonth(month, operator)
     return { month, status: 'CLOSED' }
   }
 
@@ -474,6 +463,12 @@ export class PresenceLedgerService {
 
     // ---- 3. 导师结算成本 ----
     entries.push(...(await this.settlementEntries(month, settlements, monthEnd)))
+    const teacherEntries = await this.prisma.teacherFeeEntry.findMany({ where: { month }, orderBy: { createdAt: 'asc' } })
+    for (const fee of teacherEntries) {
+      const snap = fee.snapshot as any
+      const kind = fee.kind === 'ADJUSTMENT' ? snap.originalKind : fee.kind
+      entries.push({ dedupeKey: `teacher-fee:${fee.id}`, month, entryDate: monthFirstDay(month), account: 'TRAINER_COST', eventType: 'SETTLEMENT', category: 'TRAINER', teacherFeeKind: kind, amountFen: fee.amountFen, trainerId: fee.trainerId, trainerName: snap.trainerName || '', courseId: fee.courseId, courseName: snap.courseName || '', settlementId: fee.id, orgId: fee.orgId, remark: `${snap.formula || '老师合作费用'}；服务月份${fee.serviceMonth}；流水${fee.id}` })
+    }
 
     return entries
   }

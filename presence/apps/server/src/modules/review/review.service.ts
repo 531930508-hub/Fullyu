@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common'
 import { PrismaService } from '../../common/prisma.service'
 import { BusinessException } from '../../common/exceptions/business.exception'
+import { integer, validateDimensions } from '../settlement/teacher-fees.rules'
 
 @Injectable()
 export class ReviewService {
@@ -34,13 +35,26 @@ export class ReviewService {
     return { success: true }
   }
 
-  /** 用户提交课程评价（需已报名该课程，按 userId+courseId 唯一 upsert） */
-  async submitReview(userId: string, dto: { courseId: string; rating: number; content?: string }) {
+  async dimensions() {
+    return this.prisma.reviewDimensionVersion.findFirst({ orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] })
+  }
+
+  async setDimensions(input: unknown, operator: string) {
+    return this.prisma.reviewDimensionVersion.create({ data: { dimensions: validateDimensions(input), createdBy: operator } })
+  }
+
+  /** 新评价按版本保存维度及均分，历史单一星级不伪造维度。 */
+  async submitReview(userId: string, dto: { courseId: string; rating?: number; content?: string; dimensionVersion?: string; scores?: Record<string, number> }) {
     if (!dto?.courseId) throw new BusinessException('缺少课程ID', 4001)
-    const rating = Math.round(Number(dto.rating))
-    if (!Number.isFinite(rating) || rating < 1 || rating > 5) {
-      throw new BusinessException('评分需在1-5之间', 4002)
-    }
+    const current = await this.dimensions()
+    if (!current || dto.dimensionVersion !== current.id) throw new BusinessException('评价维度已更新，请刷新后重新评分', 4002)
+    const dimensions = validateDimensions(current.dimensions)
+    if (!dto.scores || Object.keys(dto.scores).length !== dimensions.length || dimensions.some(d => !(d.key in dto.scores!))) throw new BusinessException('请完整填写所有评分维度', 4002)
+    const scores = Object.fromEntries(dimensions.map(d => [d.key, integer(dto.scores![d.key], d.label, 1, 5)]))
+    const average = Object.values(scores).reduce((sum, n) => sum + n, 0) / dimensions.length
+    const rating = Math.round(average)
+    const dimensional = { dimensionVersion: current.id, dimensionScores: { dimensions, scores, average } }
+    if (typeof dto.content !== 'undefined' && (typeof dto.content !== 'string' || dto.content.length > 2000)) throw new BusinessException('评价文字最多2000字', 4002)
     const order = await this.prisma.order.findFirst({
       where: { userId, courseId: dto.courseId, orderType: 'COURSE', status: { in: ['PAID', 'COMPLETED'] } },
     })
@@ -48,8 +62,8 @@ export class ReviewService {
     const content = dto.content?.trim() || null
     return this.prisma.review.upsert({
       where: { userId_courseId: { userId, courseId: dto.courseId } },
-      create: { userId, courseId: dto.courseId, rating, content },
-      update: { rating, content },
+      create: { userId, courseId: dto.courseId, rating, content, ...dimensional },
+      update: { rating, content, ...dimensional },
     })
   }
 
@@ -73,7 +87,7 @@ export class ReviewService {
       },
     })
     const count = reviews.length
-    const avg = count ? reviews.reduce((s, r) => s + r.rating, 0) / count : 0
+    const avg = count ? reviews.reduce((s, r) => s + (Number((r.dimensionScores as any)?.average) || r.rating), 0) / count : 0
     return { count, avgRating: Number(avg.toFixed(1)), reviews }
   }
 }

@@ -28,7 +28,7 @@
     </template>
     <BottomSheet :show="!!cancelTarget" :title="tr('取消待支付订单', 'Cancel unpaid order')" :busy="!!busyOrder" @close="cancelTarget = null"><view class="sheet-copy"><text class="sheet-course serif">{{ cancelTarget?.name }}</text><text>{{ tr('取消后将释放名额。', 'Cancelling releases the seat.') }}</text></view><template #actions><view class="sheet-action-row"><button class="btn-secondary row-btn" :disabled="!!busyOrder" @tap="cancelTarget = null">{{ tr('再想想', 'Not now') }}</button><button class="btn-primary row-btn" :disabled="!!busyOrder" :loading="!!busyOrder" @tap="confirmCancel">{{ tr('确认取消', 'Confirm cancellation') }}</button></view></template></BottomSheet>
     <BottomSheet :show="!!cancelPaidTarget" :title="tr('取消预约并申请退款', 'Cancel booking and request refund')" :busy="!!busyOrder" @close="cancelPaidTarget = null"><view class="sheet-copy"><text class="sheet-course serif">{{ cancelPaidTarget?.name }}</text><text v-if="cancelPaidTarget?.orderType === 'WAITLIST'">{{ tr('预付款将全额退回。', 'Your prepayment is refunded in full.') }}</text><text v-else-if="cancelRefundPreview && !cancelRefundPreview.fullRefund">{{ tr(`由于课程退款政策，本次可退金额为 ¥${fenToYuan(cancelRefundPreview.refundFen)}（实付 ¥${fenToYuan(cancelRefundPreview.totalFen)}），其余部分不予退还。`, `Due to the course refund policy, only ¥${fenToYuan(cancelRefundPreview.refundFen)} of ¥${fenToYuan(cancelRefundPreview.totalFen)} paid is refundable.`) }}</text><text v-else-if="cancelRefundPreview">{{ tr('取消后名额立即释放，实付金额将全额退回。', 'The seat is released immediately and your payment is refunded in full.') }}</text><text v-else>{{ tr('取消后名额立即释放，退款按课程退款规则核算。', 'The seat is released immediately and the refund follows the course refund policy.') }}</text></view><template #actions><view class="sheet-action-row"><button class="btn-secondary row-btn" :disabled="!!busyOrder" @tap="cancelPaidTarget = null">{{ tr('再想想', 'Not now') }}</button><button class="btn-primary row-btn" :disabled="!!busyOrder" :loading="!!busyOrder" @tap="confirmCancelPaid">{{ tr('确认取消', 'Confirm cancellation') }}</button></view></template></BottomSheet>
-    <BottomSheet :show="!!reviewTarget" :title="tr('分享这次在场体验', 'Share your Presence experience')" :busy="reviewBusy" @close="reviewTarget = null"><text class="sheet-course serif">{{ reviewTarget?.name }}</text><view class="rating-row"><button v-for="n in 5" :key="n" class="rating-button" :aria-label="tr(`${n}分`, `${n} points`)" :aria-pressed="rating === n" @tap="rating = n"><PresenceIcon name="star" :size="56" :filled="n <= rating" :color="n <= rating ? '#96581c' : '#cfc4a8'" /></button></view><text class="rating-label">{{ rating }} / 5 {{ tr('分', 'points') }}</text><textarea v-model="reviewContent" class="review-input" :placeholder="tr('这一节课，带给你怎样的感受？', 'How did this session feel to you?')" :maxlength="1000" :disabled="reviewBusy" /><text class="review-count">{{ reviewContent.length }} / 1000</text><template #actions><view class="sheet-action-row"><button class="btn-primary row-btn" :disabled="reviewBusy || !reviewContent.trim()" :loading="reviewBusy" @tap="confirmReview">{{ tr('提交评价', 'Submit review') }}</button></view></template></BottomSheet>
+    <BottomSheet :show="!!reviewTarget" :title="tr('分享这次在场体验', 'Share your Presence experience')" :busy="reviewBusy" @close="reviewTarget = null"><text class="sheet-course serif">{{ reviewTarget?.name }}</text><view v-for="dimension in reviewDimensions?.dimensions" :key="dimension.key"><text class="rating-label">{{ dimension.label }}</text><view class="rating-row"><button v-for="n in 5" :key="n" class="rating-button" :aria-label="`${dimension.label} ${n}分`" :aria-pressed="scores[dimension.key] === n" @tap="scores[dimension.key] = n"><PresenceIcon name="star" :size="48" :filled="n <= (scores[dimension.key] || 0)" :color="n <= (scores[dimension.key] || 0) ? '#96581c' : '#cfc4a8'" /></button></view></view><text class="rating-label">{{ reviewReady ? tr('各维度等权计分', 'All dimensions are equally weighted') : tr('请逐项评分', 'Rate every dimension') }}</text><textarea v-model="reviewContent" class="review-input" :placeholder="tr('这一节课，带给你怎样的感受？', 'How did this session feel to you?')" :maxlength="1000" :disabled="reviewBusy" /><text class="review-count">{{ reviewContent.length }} / 1000</text><template #actions><view class="sheet-action-row"><button class="btn-primary row-btn" :disabled="reviewBusy || !reviewContent.trim()" :loading="reviewBusy" @tap="confirmReview">{{ tr('提交评价', 'Submit review') }}</button></view></template></BottomSheet>
     <view class="tabbar-space"></view><FloatingTabBar active="courses" />
   </view>
 </template>
@@ -38,7 +38,7 @@ import { ref, computed } from 'vue'
 import { onShow, onHide, onUnload } from '@dcloudio/uni-app'
 import { listMyOrders, cancelOrder, previewOrderRefund, type OrderItem } from '@/api/order'
 import { listMyWaitlist } from '@/api/waitlist'
-import { listMyReviews, submitReview } from '@/api/review'
+import { listMyReviews, submitReview, getReviewDimensions, type ReviewDimensions } from '@/api/review'
 import { payOrder, isOrderPaid } from '@/utils/wechat'
 import { paymentSeconds, attendanceLabel, canReviewOrder } from '@/utils/presence-view'
 import { useUserStore } from '@/stores/user'
@@ -69,7 +69,9 @@ const cancelPaidTarget = ref<any>(null)
 /** 取消弹窗的退款预览（打开时拉取；null=加载中/失败，弹窗回退到通用文案） */
 const cancelRefundPreview = ref<{ fullRefund: boolean; refundFen: number; totalFen: number; percent: number } | null>(null)
 const reviewTarget = ref<any>(null)
-const rating = ref(5)
+const reviewDimensions = ref<ReviewDimensions | null>(null)
+const scores = ref<Record<string, number>>({})
+const reviewReady = computed(() => !!reviewDimensions.value?.dimensions.length && reviewDimensions.value.dimensions.every(d => scores.value[d.key] >= 1 && scores.value[d.key] <= 5))
 const reviewContent = ref('')
 const reviewBusy = ref(false)
 let visible = false
@@ -236,7 +238,16 @@ async function confirmCancel() {
   busyOrder.value = cancelTarget.value.id
   try { await cancelOrder(cancelTarget.value.id, '用户取消待支付订单'); cancelTarget.value = null; uni.showToast({ title: tr('订单已取消', 'Order cancelled'), icon: 'none' }); await loadOrders(true) } catch { /* 请求层展示真实失败原因 */ } finally { busyOrder.value = '' }
 }
-function openReview(item: any) { if (!item.courseId || !canReviewOrder(item)) return; reviewTarget.value = item; rating.value = 5; reviewContent.value = '' }
+async function openReview(item: any) {
+  if (!item.courseId || !canReviewOrder(item) || reviewBusy.value) return
+  reviewBusy.value = true
+  try {
+    reviewDimensions.value = await getReviewDimensions()
+    scores.value = {}
+    reviewContent.value = ''
+    reviewTarget.value = item
+  } catch { /* 请求层提示，未获取维度不打开空表单 */ } finally { reviewBusy.value = false }
+}
 function openCancelPaid(item: any) {
   if (busyOrder.value || !canCancelPaid(item)) return
   cancelPaidTarget.value = item
@@ -263,8 +274,18 @@ async function confirmCancelPaid() {
 }
 async function confirmReview() {
   if (reviewBusy.value || !reviewTarget.value || !reviewContent.value.trim()) return
+  if (!reviewReady.value || !reviewDimensions.value) { uni.showToast({ title: tr('请逐项评分', 'Rate every dimension'), icon: 'none' }); return }
   reviewBusy.value = true
-  try { await submitReview({ courseId: reviewTarget.value.courseId, rating: rating.value, content: reviewContent.value.trim() }); reviewedIds.value = new Set([...reviewedIds.value, reviewTarget.value.courseId]); reviewTarget.value = null; uni.showToast({ title: tr('评价已提交', 'Review submitted'), icon: 'success' }) } catch { /* 保留内容以便重试 */ } finally { reviewBusy.value = false }
+  try {
+    await submitReview({ courseId: reviewTarget.value.courseId, dimensionVersion: reviewDimensions.value.id, scores: scores.value, content: reviewContent.value.trim() })
+    reviewedIds.value = new Set([...reviewedIds.value, reviewTarget.value.courseId])
+    reviewTarget.value = null
+    uni.showToast({ title: tr('评价已提交', 'Review submitted'), icon: 'success' })
+  } catch (error: any) {
+    if (String(error?.message).includes('维度已更新')) {
+      try { reviewDimensions.value = await getReviewDimensions(); scores.value = {} } catch { /* 保留文字，下次重试 */ }
+    }
+  } finally { reviewBusy.value = false }
 }
 function leavePage() { visible = false; stopTicker(); paymentRefreshTimers.splice(0).forEach(clearTimeout) }
 onShow(() => { visible = true; if (!uni.getStorageSync('token') && userStore.isLoggedIn) userStore.logout(); loadOrders() })
