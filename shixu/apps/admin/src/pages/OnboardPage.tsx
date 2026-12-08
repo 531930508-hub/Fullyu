@@ -6,6 +6,7 @@ import { Segmented, Spinner } from '../components/ui';
 import type { OnboardInfo, OnboardPhoto } from '../lib/types';
 
 const UNIFORM_SIZES = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'];
+const SHOE_SIZES = ['34', '35', '36', '37', '38', '39', '40', '41', '42', '43', '44', '45', '46', '47'];
 
 const EMPTY_FORM = {
   realName: '',
@@ -17,6 +18,7 @@ const EMPTY_FORM = {
   idNumber: '',
   bankAccount: '',
   uniformSize: '',
+  shoeSize: '',
   consent: false
 };
 
@@ -80,6 +82,7 @@ export function OnboardPage() {
     if (form.idNumber.trim().length !== 18) return setError('请填写 18 位身份证号');
     if (!/^\d{16,19}$/.test(form.bankAccount.replace(/\s+/g, ''))) return setError('银行卡号应为 16–19 位数字');
     if (!form.uniformSize) return setError('请选择衣服尺码');
+    if (!form.shoeSize) return setError('请选择鞋码');
     if (!photos.idFront) return setError('请上传身份证正面');
     if (!photos.idBack) return setError('请上传身份证反面');
     if (!form.consent) return setError('请先同意个人信息采集说明');
@@ -96,6 +99,7 @@ export function OnboardPage() {
         idNumber: form.idNumber.trim().toUpperCase(),
         bankAccount: form.bankAccount.replace(/\s+/g, ''),
         uniformSize: form.uniformSize,
+        shoeSize: form.shoeSize,
         idFront: photos.idFront,
         idBack: photos.idBack,
         consent: true
@@ -228,6 +232,17 @@ export function OnboardPage() {
                 <select value={form.uniformSize} onChange={(event) => patch({ uniformSize: event.target.value })}>
                   <option value="">请选择</option>
                   {UNIFORM_SIZES.map((size) => (
+                    <option key={size} value={size}>
+                      {size}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="field">
+                <span className="field-label">鞋码</span>
+                <select value={form.shoeSize} onChange={(event) => patch({ shoeSize: event.target.value })}>
+                  <option value="">请选择</option>
+                  {SHOE_SIZES.map((size) => (
                     <option key={size} value={size}>
                       {size}
                     </option>
