@@ -370,3 +370,19 @@ jar 从 `git archive origin/main` 干净导出、JDK17（release=8）打包，sh
 改法：`presence/apps/admin/vite.config.ts` 增加 `define.__BUILD_STAMP__`（构建时刻 ISO 时间戳），宿主页 iframe `src = /finance-dashboard/index.html?v=<encodeURIComponent(__BUILD_STAMP__)>`，每次构建换 URL，旧壳缓存自然失效；服务端脚本接口保持 `Cache-Control: no-store` 不动。
 
 测试：管理端 dist 发布 test-presence `20261207-115149`，备份 `/root/backups/test-presence-web-20261207-115149.tar.gz`；无头浏览器实测路由 `#/finance/reports/management-dashboard`：iframe src 带 `?v=2026-12-07T03:49:22.198Z`、5 个图表、无 JS 异常、v3 标题与筛选可见。生产：待发布（推 main 触发 ci-deploy 会自动部署，需单独授权）。
+
+---
+
+**2026-12-08 记录：场景凭证补齐“账务校验”，并在测试环境完成“场景 → 凭证草稿 → 删除”端到端；金蝶仍只到人工确认 + 快照。**
+
+范围：`ScenarioVoucherService` 预览/制单同一套门禁新增 5 类查库校验：凭证日期格式、主体存在/启用、科目存在、科目必须为明细科目（`fg_account.is_detail`）、同一 `sourceId` 已有手工凭证（`fg_gl_voucher`）。制单失败消息带前 3 条阻断原因。金蝶推送仍要求 `CONFIRMED`，推送前写 `fg_kingdee_snapshot`（`voucherNo/action=gl_voucher/save/request`），失败保快照并标 `FAILED`；新增 4 条单测覆盖“未确认/未配账簿/成功/失败”分支。测试：3 套 20 条 Jest 全过、`tsc --noEmit` 与 `nest build` 通过；测试环境发布 `20261208-013225`（备份 `/root/backups/test-presence-20261208-013225.tar.gz`），11/11 端到端检查通过：S-02 预览 `READY`、草稿 `TEST-FU-202612-001` 4 行借贷 533.00、重复 `sourceId` 被拦、凭证列表可见、删除后 `data=null`，审计 `VOUCHER_CREATE`/`VOUCHER_DELETE` 保留；S-07（6603）与 S-16（1122）被 `ACCOUNT_NOT_DETAIL` 拦截，证实两家科目在 COA 中为上级科目。验证草稿已删除，未确认、未推送、未产生金蝶快照。测试库无 `KINGDEE_BOOK_MAP`，验证时显式传 `bookCode=TEST-FU`。回滚：解 `/root/backups/test-presence-20261208-013225.tar.gz` 到 `server/dist` 后重启 `presence-test`；代码回到 `185ace0` 前一提交 `953ff17`。生产零接触、未推 main。遗留见 `08-决策与记忆/02-待确认.md` Q-N21–Q-N24（折旧 B 逐月拆分、6603/1122 明细科目、S-02 退款/月末归零模板、金蝶 API 联调）。
+
+---
+
+**2026-12-08 记录：S-02 退款与月末 1012 归零模板落地测试环境（模板 14→19），6603/1122 改用现有明细科目，端到端 21/21 通过。**
+
+范围：S-02 新增 5 个已确认模板——`S02-REFUND`（按 R-09 §3.4 反向冲回收入/销项/佣金/1012，佣金未退填 0）、`S02-1012-ZERO-STORE-DR/CR`（FU/SJ 门店 1012 归零转 1221.05/2241.05）、`S02-1012-ZERO-HQ-DR/CR`（FY 总部镜像）；后四者与门店分录同月同额人工配对。新增模板级门禁：`requireSourceId`（退款/归零必须传业务批次号，缺失即 `MISSING_SOURCE_ID` 阻断）与 `entityCodes`（主体不符即 `ENTITY_NOT_ALLOWED` 阻断）。同时关闭 6603/1122 上级科目问题：不改 COA、不新增科目，S-07 手续费改用 `6603.04`、S-16 应收改用 `1122.01`（客户辅助核算），映射草案见工作区 `04-场景与规则/05-明细科目映射草案-20261208.md`。
+
+验证：Jest 场景/凭证 3 套 25 条全过（模板数 19、S-02 模板 8）、`tsc --noEmit` 与 `nest build` 通过；测试服发布 `20261208-014610`（备份 `/root/backups/test-presence-20261208-014610.tar.gz`），端到端 21/21 通过：S-07/S-16 预览由 `ACCOUNT_NOT_DETAIL` 变为 `SUGGESTED`（仅剩场景/模板未确认警告）；退款预览 `READY`（借贷各 103.00，科目 6001/2221.02/6601.10/1012），缺 `sourceId` 或主体错配均被阻断；门店归零 `1221.05/1012`、总部镜像 `1012/2241.05` 预览 `READY`；结算与退款草稿 `TEST-FU-202612-001/002` 落库后删除，未确认、未推送、无金蝶快照、无业务残留。测试库仍无 `KINGDEE_*`，导出开关未开。
+
+回滚：解 `/root/backups/test-presence-20261208-014610.tar.gz` 到 `/opt/presence-test/app/apps/server/dist` 后重启 `presence-test`；代码回到提交 `369f73d`。生产零接触、未推 main。遗留：Q-N21 折旧 B 逐月拆分待财务确认；Q-N23 退款/归零模板待财务复核；Q-N24 金蝶最小联调清单已出（`00-总方案/11-金蝶最小联调清单-20261208.md`），Q-N25 辅助核算到金蝶档案映射待建。

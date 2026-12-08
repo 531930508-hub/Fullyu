@@ -1,7 +1,5 @@
-// 管理口径 v3 快照 · 2025-07—2026-10（旧版完整界面 + A/B 折旧视角）
-// 由财务工作区 06-报表/管理报表/可视化demo_v3rich/build_presence_bundle.py 生成。
-// 仅经鉴权接口下发，不进入前端静态资源。
-export const MANAGEMENT_DASHBOARD_SNAPSHOT: Record<string, unknown> = {
+// 旧版静态快照，仅作勾稽测试基准；生产数据改由 fg_mgmt_* 构建。
+export const LEGACY_MANAGEMENT_DASHBOARD_SNAPSHOT: Record<string, unknown> = {
   "meta": {
     "title": "轻疗经营透视 · 管理口径 v3",
     "status": "v3 管理口径 · A/B 折旧视角",

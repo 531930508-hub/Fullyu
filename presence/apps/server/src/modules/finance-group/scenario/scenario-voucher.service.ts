@@ -3,7 +3,7 @@ import { PrismaService } from '../../../common/prisma.service'
 import { GlVoucherService } from '../services/gl-voucher.service'
 import { SCENARIO_TEMPLATES } from './scenario-templates'
 import { buildScenarioVoucher, listScenarioCatalog, ScenarioVoucherError } from './scenario-voucher.builder'
-import { ScenarioPreviewInput, ScenarioPreviewResult } from './scenario.types'
+import { ScenarioGate, ScenarioPreviewInput, ScenarioPreviewResult } from './scenario.types'
 
 @Injectable()
 export class ScenarioVoucherService {
@@ -24,14 +24,23 @@ export class ScenarioVoucherService {
     }
   }
 
-  preview(input: ScenarioPreviewInput): ScenarioPreviewResult {
+  async preview(input: ScenarioPreviewInput): Promise<ScenarioPreviewResult> {
+    let result: ScenarioPreviewResult
     try {
-      return buildScenarioVoucher(input)
+      result = buildScenarioVoucher(input)
     } catch (error) {
       if (error instanceof ScenarioVoucherError) {
         throw new BadRequestException({ code: error.code, message: error.message })
       }
       throw error
+    }
+    const bookGates = await this.bookGates(input, result)
+    if (!bookGates.length) return result
+    const gates = [...result.gates, ...bookGates]
+    return {
+      ...result,
+      gates,
+      status: gates.some((gate) => gate.severity === 'BLOCK') ? 'BLOCKED' : result.status,
     }
   }
 
@@ -39,11 +48,22 @@ export class ScenarioVoucherService {
     input: ScenarioPreviewInput,
     operator: { adminId: string; username: string },
   ) {
-    const preview = this.preview(input)
+    if (!input.voucherDate) {
+      throw new BadRequestException('请填写凭证日期（YYYY-MM-DD）')
+    }
+    if (!input.entityCode) {
+      throw new BadRequestException('请选择记账主体')
+    }
+    const preview = await this.preview(input)
     if (preview.status === 'BLOCKED') {
+      const blocked = preview.gates.filter((gate) => gate.severity === 'BLOCK')
+      const detail = blocked
+        .slice(0, 3)
+        .map((gate) => gate.message)
+        .join('；')
       throw new BadRequestException({
         code: 'PREVIEW_BLOCKED',
-        message: '场景校验未通过，不能生成凭证草稿',
+        message: `场景校验未通过：${detail}${blocked.length > 3 ? `；另有 ${blocked.length - 3} 项` : ''}`,
         gates: preview.gates,
       })
     }
@@ -52,21 +72,6 @@ export class ScenarioVoucherService {
         code: 'SCENARIO_NOT_CONFIRMED',
         message: `场景或模板尚未确认（${preview.scenario.statusLabel} / ${preview.template.status}），只能预览`,
       })
-    }
-    if (!input.voucherDate) {
-      throw new BadRequestException('请填写凭证日期（YYYY-MM-DD）')
-    }
-    if (!input.entityCode) {
-      throw new BadRequestException('请选择记账主体')
-    }
-    if (input.sourceId) {
-      const exists = await this.prisma.fgGlVoucher.findFirst({
-        where: { sourceType: 'MANUAL', sourceId: input.sourceId },
-        select: { id: true, voucherNo: true },
-      })
-      if (exists) {
-        throw new BadRequestException(`来源单据 ${input.sourceId} 已生成凭证 ${exists.voucherNo}`)
-      }
     }
 
     const voucher = await this.vouchers.create(
@@ -91,5 +96,78 @@ export class ScenarioVoucherService {
       operator,
     )
     return { voucher, preview }
+  }
+
+  private async bookGates(
+    input: ScenarioPreviewInput,
+    preview: ScenarioPreviewResult,
+  ): Promise<ScenarioGate[]> {
+    const gates: ScenarioGate[] = []
+    if (input.voucherDate && !/^\d{4}-\d{2}-\d{2}$/.test(input.voucherDate.trim())) {
+      gates.push({
+        code: 'INVALID_VOUCHER_DATE',
+        severity: 'BLOCK',
+        message: `凭证日期应为 YYYY-MM-DD：${input.voucherDate}`,
+      })
+    }
+    if (input.entityCode) {
+      const entity = await this.prisma.fgEntity.findUnique({
+        where: { code: input.entityCode },
+        select: { code: true, active: true },
+      })
+      if (!entity) {
+        gates.push({
+          code: 'ENTITY_NOT_FOUND',
+          severity: 'BLOCK',
+          message: `记账主体不存在：${input.entityCode}`,
+        })
+      } else if (!entity.active) {
+        gates.push({
+          code: 'ENTITY_INACTIVE',
+          severity: 'BLOCK',
+          message: `记账主体已停用：${input.entityCode}`,
+        })
+      }
+    }
+    if (preview.entries.length) {
+      const codes = [...new Set(preview.entries.map((entry) => entry.accountCode))]
+      const accounts = await this.prisma.fgAccount.findMany({
+        where: { code: { in: codes } },
+        select: { code: true, name: true, isDetail: true },
+      })
+      const byCode = new Map(accounts.map((account) => [account.code, account]))
+      for (const entry of preview.entries) {
+        const account = byCode.get(entry.accountCode)
+        if (!account) {
+          gates.push({
+            code: 'ACCOUNT_NOT_FOUND',
+            severity: 'BLOCK',
+            message: `科目不存在：${entry.accountCode}（第 ${entry.lineKey} 行）`,
+            lineKey: entry.lineKey,
+          })
+        } else if (!account.isDetail) {
+          gates.push({
+            code: 'ACCOUNT_NOT_DETAIL',
+            severity: 'BLOCK',
+            message: `科目 ${account.code} ${account.name} 不是明细科目，不能直接记账（第 ${entry.lineKey} 行）`,
+            lineKey: entry.lineKey,
+          })
+        }
+      }
+    }
+    if (input.sourceId) {
+      const exists = await this.prisma.fgGlVoucher.findFirst({
+        where: { sourceType: 'MANUAL', sourceId: input.sourceId },
+        select: { voucherNo: true },
+      })
+      if (exists) {
+        gates.push({
+          code: 'SOURCE_DUPLICATED',
+          severity: 'BLOCK',
+          message: `来源单据 ${input.sourceId} 已生成凭证 ${exists.voucherNo}`,
+        })
+      }
+    }
+    return gates
   }
 }
