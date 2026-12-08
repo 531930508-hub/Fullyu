@@ -456,3 +456,15 @@ tag：`prod-presence-20261208-1106-finance-architecture`（ce1cf07）。回滚�
 生产：`f645944..d44c6c1` 推 `main`；`CI/CD` run `48008168042` build-check 07:09:19–07:11:39Z、deploy 07:11:42–07:13:02Z 均 success（15:09–15:13 CST），admin 备份 `/tmp/fullyu-dist-admin.bak-20261208-151211.tar.gz`。探针前后：`由等级配置决定|时薪 ¥` 在 `/opt/fullyu/apps/admin/dist/assets` 0 命中；admin index 公网=ECS md5 `14ca27…`；导师页 chunk `index-DqYJrMkg.js` md5 `cde76271…`（时薪 0 命中）公网=ECS；health 200。tag `prod-presence-20261208-1514-trainer-wage`。
 
 回滚：代码回 `f645944`；admin 解 `/tmp/fullyu-dist-admin.bak-20261208-151211.tar.gz` 覆盖 `/opt/fullyu/apps/admin/dist`（纯静态，无需重启）；server 无变更。遗留：生产登录后导师页未实际点开渲染验证（产物与 chunk 已核）；导师等级页「默认时薪」、入驻审核时薪录入未动。
+
+---
+
+**2026-12-08 发布记录：在场导师等级页去掉「默认时薪」、入驻审核去掉时薪录入，测试+生产 `ff1a585`。**
+
+范围：仅后台两文件（+7/−30）：`views/education/trainer-level/index.vue` 移除「默认时薪」列与表单项、副标题改为「配置各等级名称与排序…」；`views/education/trainer-application/index.vue` 移除等级下拉的时薪展示、审批弹窗「时薪（元/课时）」录入及 `onLevelChange`。原因：与结算无关（实际按固定课酬/收益分成结算），用户决定。不动 server / DB / 财务结算页（`finance/presence` 导师结算表「时薪」保留）。server 审批 DTO `hourlyRate` 仍可选，缺省自动取等级配置，无兼容问题。无依赖 / 环境变量变更。
+
+测试（test-presence @ 8.133）：`release-check.sh --project presence` 9/9；`deploy-test-env.sh presence` 发布 `20261208-152808`（备份 `/root/backups/test-presence-20261208-152808.tar.gz`）。探针：`/` 200，admin index md5 `68babbd0…` 公网=本地；等级页 chunk `index-37N1GDGu.js` md5 `796a692b…`、审核页 chunk `index-DvQdctXG.js` md5 `f4afebd7…` 公网=本地；全量 assets 中 `默认时薪` / `时薪（元/课时）` 0 命中；health 200。
+
+生产：`2334b08..ff1a585` 推 `main`；`CI/CD` run `48011559965` build-check 07:32:55–07:35:02Z、deploy 07:35:05–07:40:54Z 均 success（15:32–15:40 CST），admin 备份 `/tmp/fullyu-dist-admin.bak-20261208-154002.tar.gz`，PM2 `fullyu-api` 于 15:40:45 重启（server 无代码变更，同版重建）。探针前后：`默认时薪|时薪（元/课时）` 在 `/opt/fullyu/apps/admin/dist/assets` 0 命中；批内新串「导师档案选择等级时按此展示」命中 `index-B2ORuX3j.js`（md5 `0cd9d064…`）与 `index-legacy-DUsJvoCq.js`（md5 `af1a0114…`），公网=ECS；admin index 公网=ECS md5 `c215b5…`；health 200。tag `prod-presence-20261208-1543-trainer-rate`（ff1a585）。
+
+回滚：代码回 `2334b08`；admin 解 `/tmp/fullyu-dist-admin.bak-20261208-154002.tar.gz` 覆盖 `/opt/fullyu/apps/admin/dist`（纯静态，无需重启）；server 无变更。遗留：生产登录后两页未实际点开渲染验证（产物与 chunk 已核）；`qa/worktrees/presence-trainer-rate-20261208` 工作树与 `fix/presence-trainer-rate-20261208` 分支待确认后清理。
