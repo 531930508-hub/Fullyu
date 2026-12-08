@@ -127,16 +127,11 @@
         <a-row :gutter="16">
           <a-col :span="12">
             <a-form-item label="导师等级">
-              <a-select v-model:value="approveForm.level" @change="onLevelChange">
+              <a-select v-model:value="approveForm.level">
                 <a-select-option v-for="lv in levelOptions" :key="lv.value" :value="lv.value">
-                  {{ lv.label }}（¥{{ lv.hourlyRate }}/课时）
+                  {{ lv.label }}
                 </a-select-option>
               </a-select>
-            </a-form-item>
-          </a-col>
-          <a-col :span="12">
-            <a-form-item label="时薪（元/课时）">
-              <a-input-number v-model:value="approveForm.hourlyRate" :min="0" style="width: 100%" />
             </a-form-item>
           </a-col>
         </a-row>
@@ -235,7 +230,7 @@ const columns = [
   { title: '操作', key: 'actions', width: 170, fixed: 'right' as const },
 ]
 
-const levelOptions = ref<Array<{ value: number; label: string; hourlyRate: number }>>([])
+const levelOptions = ref<Array<{ value: number; label: string }>>([])
 
 async function loadLevels() {
   try {
@@ -244,7 +239,6 @@ async function loadLevels() {
     levelOptions.value = rows.map((lv: any) => ({
       value: Number(lv.level),
       label: lv.name,
-      hourlyRate: Number(lv.hourlyRate),
     }))
   } catch {
     levelOptions.value = []
@@ -297,7 +291,6 @@ const approving = ref(false)
 const approveId = ref('')
 const approveForm = reactive({
   level: 1,
-  hourlyRate: 0,
   certBadge: '',
   seedifyCert: false,
   initialPassword: '',
@@ -314,16 +307,10 @@ function openApprove(id: string) {
   approveId.value = id
   const first = levelOptions.value[0]
   approveForm.level = first?.value || 1
-  approveForm.hourlyRate = first?.hourlyRate || 0
   approveForm.certBadge = ''
   approveForm.seedifyCert = false
   approveForm.initialPassword = generatePassword()
   approveOpen.value = true
-}
-
-function onLevelChange(level: number) {
-  const found = levelOptions.value.find((lv) => lv.value === Number(level))
-  if (found) approveForm.hourlyRate = found.hourlyRate
 }
 
 const credentialOpen = ref(false)
@@ -338,7 +325,6 @@ async function submitApprove() {
   try {
     const res: any = await approveTrainerApplication(approveId.value, {
       level: approveForm.level,
-      hourlyRate: approveForm.hourlyRate,
       initialPassword: approveForm.initialPassword,
       certBadge: approveForm.certBadge || undefined,
       seedifyCert: approveForm.seedifyCert,
