@@ -945,11 +945,12 @@ export type EmployeeRow = {
   nickname: string;
   displayName: string;
   nicknameEn: string;
-  /** 列表接口只返回脱敏手机号 */
+  /** 能进合作者管理（hr:view）即返回明文手机号 */
   phone: string;
   gender: 1 | 2 | null;
   birthday: string | null;
   uniformSize: string;
+  shoeSize: string;
   status: EmployeeStatus;
   hireDate: string | null;
   leaveDate: string | null;
@@ -959,7 +960,7 @@ export type EmployeeRow = {
   stores: Array<{ id: string; name: string }>;
   account: { id: string; name: string; username: string; active: boolean } | null;
   documents: EmployeeDocument[];
-  sensitive: { idNumberMasked: string; bankAccountMasked: string; canView: boolean };
+  sensitive: { idNumber: string; bankAccount: string; canView: boolean };
 };
 
 export type EmployeeDetail = EmployeeRow & {

@@ -27,6 +27,9 @@ const submitSchema = z.object({
   uniformSize: z.enum(['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'], {
     errorMap: () => ({ message: '请选择衣服尺码' })
   }),
+  shoeSize: z.enum(['34', '35', '36', '37', '38', '39', '40', '41', '42', '43', '44', '45', '46', '47'], {
+    errorMap: () => ({ message: '请选择鞋码' })
+  }),
   idFront: photoSchema,
   idBack: photoSchema,
   consent: z.literal(true, { errorMap: () => ({ message: '请先同意个人信息采集说明' }) })

@@ -91,8 +91,7 @@ export const ROLE_TEMPLATES: RoleTemplate[] = [
       'dashboard:view', 'dashboard:profit', 'finance:view', 'finance:export',
       'finance:expense', 'order:view', 'order:refund:approve', 'loss:view',
       'loss:approve', 'approval:view', 'approval:config', 'coupon:view', 'log:view',
-      'attendance:view', 'attendance:approve', 'attendance:settle',
-      'hr:view', 'hr:sensitive'
+      'attendance:view', 'attendance:approve', 'attendance:settle'
     ]
   },
   {
@@ -119,8 +118,7 @@ export const ROLE_TEMPLATES: RoleTemplate[] = [
     perms: [
       'dashboard:view', 'pos:use', 'retail:handover', 'order:view',
       'order:refund', 'order:refund:request', 'store:stock', 'store:device',
-      'loss:report', 'log:view', 'attendance:clock', 'attendance:view', 'attendance:manage',
-      'hr:view', 'hr:edit'
+      'loss:report', 'log:view', 'attendance:clock', 'attendance:view', 'attendance:manage'
     ]
   },
   {
@@ -132,8 +130,7 @@ export const ROLE_TEMPLATES: RoleTemplate[] = [
     perms: [
       'dashboard:view', 'pos:use', 'retail:handover', 'order:view',
       'order:refund', 'order:refund:request', 'store:stock', 'store:device',
-      'loss:report', 'log:view', 'attendance:clock', 'attendance:view', 'attendance:manage',
-      'hr:view', 'hr:edit'
+      'loss:report', 'log:view', 'attendance:clock', 'attendance:view', 'attendance:manage'
     ]
   },
   {
