@@ -932,6 +932,7 @@ model Employee {
   gender        Int?
   birthday      String?
   uniformSize   String   @default("") @map("uniform_size")
+  shoeSize      String   @default("") @map("shoe_size")
   /// review | active | suspended | left | rejected
   status        String   @default("review")
   hireDate      String?  @map("hire_date")
