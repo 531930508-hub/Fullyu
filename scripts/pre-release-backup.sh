@@ -11,7 +11,10 @@
 #   scripts/pre-release-backup.sh -p presence -v 2.3.0
 #   scripts/pre-release-backup.sh -p qingliao-mini -v 1.0.18
 #   scripts/pre-release-backup.sh -p presence -d presence/apps/admin/dist -n "课程页头布局"
+#   scripts/pre-release-backup.sh -p presence -r 14      # 改保留天数（默认 7 天）
 #   scripts/pre-release-backup.sh list
+#
+# 保留：默认 7 天 + 每个项目最新 1 份（最新一份永不自动删）
 #
 # 产物结构：$FULLYU_RELEASES/<project>/<时间戳>-v<版本>/
 #   source.tar.gz   源码（git archive；非 git 工程则排除 node_modules/unpackage/dist）
@@ -28,13 +31,13 @@ PROJECT=""
 SRC=""
 VERSION=""
 NOTE=""
-KEEP=10
+RETENTION_DAYS=7
 DISTS=()
 
 die() { echo "错误: $*" >&2; exit 1; }
 say() { echo "  $*"; }
 
-usage() { sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 0; }
+usage() { awk 'NR>1 && /^set -euo pipefail/{exit} NR>1 { sub(/^# ?/, ""); print }' "$0"; exit 0; }
 sha256() { shasum -a 256 "$1" 2>/dev/null | cut -d' ' -f1; }
 
 apply_defaults() {
@@ -209,15 +212,23 @@ cmd_backup() {
     echo "scripts/pre-release-backup.sh list"
   } > "$dir/ROLLBACK.md"
 
-  # 7) 保留策略：超过 KEEP 份时删最旧
-  local all n
-  all=$(ls -1 "$ROOT/$PROJECT" | sort)
-  n=$(echo "$all" | wc -l | tr -d ' ')
-  if [ "$n" -gt "$KEEP" ]; then
-    echo "$all" | head -n $((n - KEEP)) | while read -r old; do
-      [ -n "$old" ] && rm -rf "$ROOT/$PROJECT/$old" && say "清理旧快照: $old"
-    done
-  fi
+  # 7) 保留策略：超过 7 天的快照清理，每个项目最新 1 份永不自动删
+  local all newest cutoff old snap_date
+  all=$(find "$ROOT/$PROJECT" -maxdepth 1 -mindepth 1 -type d -exec basename {} \; | sort)
+  newest=$(printf '%s\n' "$all" | tail -n 1)
+  cutoff=$(date -v-"${RETENTION_DAYS}"d '+%Y%m%d' 2>/dev/null || date -d "-${RETENTION_DAYS} days" '+%Y%m%d')
+  printf '%s\n' "$all" | while IFS= read -r old; do
+    [ -n "$old" ] || continue
+    [ "$old" = "$newest" ] && continue
+    snap_date=${old%%-*}
+    case "$snap_date" in
+      [0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]) ;;
+      *) snap_date=$(date -r "$ROOT/$PROJECT/$old" '+%Y%m%d' 2>/dev/null || echo 99999999) ;;
+    esac
+    if [[ "$snap_date" < "$cutoff" ]]; then
+      rm -rf "$ROOT/$PROJECT/$old" && say "清理旧快照（>${RETENTION_DAYS}天）: $old"
+    fi
+  done
 
   echo
   echo "备份完成：$dir"
@@ -244,11 +255,14 @@ while [ $# -gt 0 ]; do
     -v|--version) VERSION=${2:-}; shift 2 ;;
     -n|--note)    NOTE=${2:-};    shift 2 ;;
     -d|--dist)    DISTS+=("${2:-}"); shift 2 ;;
-    -k|--keep)    KEEP=${2:-10};  shift 2 ;;
+    -r|--retention-days) RETENTION_DAYS=${2:-7}; shift 2 ;;
     -h|--help)    usage ;;
     *) die "未知参数: $1（-h 看用法）" ;;
   esac
 done
+
+case "$RETENTION_DAYS" in ''|*[!0-9]*) die "-r/--retention-days 必须是正整数" ;; esac
+[ "$RETENTION_DAYS" -ge 1 ] || die "-r/--retention-days 必须 >= 1"
 
 [ -n "$PROJECT" ] || die "必须指定 -p <项目>（-h 看用法）"
 cmd_backup
