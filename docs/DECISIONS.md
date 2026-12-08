@@ -500,3 +500,9 @@ tag：`prod-presence-20261208-1106-finance-architecture`（ce1cf07）。回滚�
 测试（test-presence @ 8.133）：备份 `/opt/presence-test/backups/presence-before-trainer-availability-20261208-180606.sql.gz`（3.2M，sha256 `f14c6549…`）；DDL 后 `availability json YES NULL`。部署 `20261208-180634`、`20261208-181544`（备份 `/root/backups/test-presence-20261208-181544.tar.gz`；回滚解此包覆盖 `apps/server/dist` 后重启 `presence-test`）。**注意**：`deploy-test-env.sh` 只传 server/admin dist，本批新增了 shared 导出与 Prisma schema 字段，手工补了：schema 备份 `/root/backups/schema-before-trainer-availability-*.prisma` 后同步并 `prisma generate`；shared dist 备份 `/root/backups/test-presence-shared-20261208-182213.tar.gz` 后同步。探针：health 200；`/options` 4 场地；`/venues/cmwen…/slots` 2026-12-29 的 19:00/20:00 因课程预约占用=false、18:00/21:00=true；当天 18:19 时 ≤18:00 全 false；过去日期 400。导师登录：`me` 200 且 `availability=[]` → `PUT me` 合法条目 200，读回含场地名 → 占用时段 400「已被占用或已过时间」→ +175 天 400「最多只能登记 90 天内的日期」→ 恢复为空。小程序：`build:mp-weixin` + `mp-release-gate` OK；开发版 `1.0.20261208.1` 已上传（`__FULL__` 1,022,523 B）。
 
 未做/遗留：生产零接触（未推 `main`、未触发 CI）；admin 审核详情未造测试申请点开验证（构建通过、格式化单测覆盖）；H5 未构建；体验版设置/提审/发布人工；工作树与本分支（含上一批 `presence-trainer-portal-20261208`）待确认后清理。回滚：测试 server 解 `/root/backups/test-presence-20261208-181544.tar.gz` 覆盖 dist 并重启；schema/shared 解对应备份；代码 `git revert 39f62e8 5d4cee3 c85dd81 fb5a4a2`；`availability` 列为可空新增列，保留不影响旧代码。
+
+---
+
+**2026-12-08 决定：时叙合作者管理对 `hr:view` 明文展示手机号/身份证/银行卡并支持名册 CSV 导出；入职新增鞋码（34–47 必填）；店长与财务角色收回 `hr:*` 权限。**
+
+原因：合作者页面原本打码且需逐条解锁，总部无法核对也无法导出；权限只放给超管与总部运营（用户确认：店长、财务都移除）。实现口径：证件照与审核仍限 `hr:sensitive`；导出 `GET /admin/employees/export` 复用列表筛选与数据范围，写「导出合作者名册」日志且不落证件号；CSV 带 UTF-8 BOM，长数字加 `="…"` 文本锁；`employees.shoe_size` 只增列（空串=存量未填）。验证：`employees.spec.ts` 11/11，server/admin `tsc --noEmit` 通过，`release-check --project shixu` 通过；测试 18:40、生产 18:43 部署，tag `prod-shixu-20261208-1843`。不要再讨论「是否打码/是否需要解锁/导出格式选型」。
