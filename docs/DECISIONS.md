@@ -444,3 +444,15 @@ tag：`prod-presence-20261208-1106-finance-architecture`（ce1cf07）。回滚�
 **2026-12-08 记录：在场小程序开发版 `2026.12.8.1` 已上传（miniprogram-ci，AppID `wxa7572dea26f5f4e4`，1,005,939 B）；未设体验版、未提审、未发布。**
 
 内容：老师合作费用结算、推荐分成、四维评价与老师费用门户。源码为 `main` `401f3df`（与本轮生产同批，tag `prod-presence-20261208-1421-teacher-fees`），构建走 `build:mp-weixin` 并经 `mp-release-gate`（`request.js` 含生产+测试双域名、环境仅由 `envVersion` 判定）；上传前复核 `app.json` 无 `pages/member` 注册，zip 644,597 B、代码文件 167 个、产物目录 220 文件 / 1.4 MB。快照 `~/Desktop/_releases/presence/20261208-143647-v2026.12.8.1`（manifest 含 treeSha256）。回滚：公众平台「版本管理」回指上一开发版 `2026.12.1.1`。遗留人工项：设为体验版 → 真机验收 → 提交审核 → 发布，均需公众平台手动完成（CLI 无此权限）。
+
+---
+
+**2026-12-08 发布记录：在场导师管理去掉时薪显示（卡片/编辑抽屉/添加弹窗），测试+生产 `d44c6c1`。**
+
+范围：仅后台单文件 `presence/apps/admin/src/views/education/trainer/index.vue`（+1/−16）：移除导师卡片「时薪 ¥x」、编辑抽屉「时薪（由等级配置决定，不可修改）」、添加弹窗「时薪（自动取等级配置）」，并删掉随之无用的 `getLevelRate()` 与 `levelOptions.hourlyRate`；不动导师等级页（默认时薪配置）、导师入驻审核、财务页。无 server / DB / 依赖 / 环境变量变更。原因：实际结算按固定课酬/收益分成等多种模式，与导师档案时薪无关（用户决定）。
+
+测试（test-presence @ 8.133）：`release-check.sh --project presence` 9/9（shared / prisma generate / server / admin 含 vue-tsc / H5 / mp type-check）；`deploy-test-env.sh presence` 发布 `20261208-150425`（备份 `/root/backups/test-presence-20261208-150425.tar.gz`，905K）。探针：`/` 200，index md5 `53f11f…` 公网=本地；导师页 chunk `index-CLl2ZbW6.js` md5 `c6c326…` 公网=本地，`时薪 ¥` / `由等级配置决定` 0 命中；health 200。
+
+生产：`f645944..d44c6c1` 推 `main`；`CI/CD` run `48008168042` build-check 07:09:19–07:11:39Z、deploy 07:11:42–07:13:02Z 均 success（15:09–15:13 CST），admin 备份 `/tmp/fullyu-dist-admin.bak-20261208-151211.tar.gz`。探针前后：`由等级配置决定|时薪 ¥` 在 `/opt/fullyu/apps/admin/dist/assets` 0 命中；admin index 公网=ECS md5 `14ca27…`；导师页 chunk `index-DqYJrMkg.js` md5 `cde76271…`（时薪 0 命中）公网=ECS；health 200。tag `prod-presence-20261208-1514-trainer-wage`。
+
+回滚：代码回 `f645944`；admin 解 `/tmp/fullyu-dist-admin.bak-20261208-151211.tar.gz` 覆盖 `/opt/fullyu/apps/admin/dist`（纯静态，无需重启）；server 无变更。遗留：生产登录后导师页未实际点开渲染验证（产物与 chunk 已核）；导师等级页「默认时薪」、入驻审核时薪录入未动。
