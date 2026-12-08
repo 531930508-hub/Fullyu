@@ -34,7 +34,7 @@
           <text class="block-title spaced serif">{{ tr('课程分类', 'Category') }}</text>
           <view class="chip-wrap">
             <view
-              v-for="c in COURSE_CATEGORY_OPTIONS"
+              v-for="c in categoryChoices"
               :key="c"
               class="chip"
               :class="form.categories.includes(c) ? 'chip-on' : 'chip-off'"
@@ -202,6 +202,7 @@ import {
   TARGET_AUDIENCE_OPTIONS,
 } from '@fullyu/shared'
 import { tr } from '@/locale'
+import { dictItemText, dictItems, loadDict } from '@/utils/dict'
 import { getProposal, saveProposal } from '@/api/trainer-portal'
 import { ensureTrainerAuth, pickAndUploadImage } from '@/utils/trainer-request'
 import PortalNav from '@/components/PortalNav.vue'
@@ -238,6 +239,18 @@ const capacityInput = ref('12')
 const priceInput = ref('')
 const materialInput = ref('')
 
+/** 课程分类以后台值集 course_tag 为准，值集缺失/未加载时回退内置选项 */
+const CATEGORY_DICT = 'course_tag'
+const categoryOptions = computed(() => {
+  const items = dictItems(CATEGORY_DICT)
+  return items.length ? items.map((item) => dictItemText(item)) : COURSE_CATEGORY_OPTIONS
+})
+/** 编辑旧提案时保留已选但值集里已下线的分类，避免「选中却看不到、无法取消」 */
+const categoryChoices = computed(() => {
+  const extra = form.categories.filter((c) => !categoryOptions.value.includes(c))
+  return [...categoryOptions.value, ...extra]
+})
+
 const stepSub = computed(() => {
   const s = PROPOSAL_STEPS[step.value]
   return tr(`第 ${step.value + 1} / ${PROPOSAL_STEPS.length} 步 · ${s.title}`, `Step ${step.value + 1} of ${PROPOSAL_STEPS.length}`)
@@ -252,6 +265,8 @@ const summaryMeta = computed(() => {
 
 onLoad(async (query) => {
   if (!ensureTrainerAuth()) return
+  // 强制刷新一次：运营在后台值集里调整课程分类后，导师下次进来就能看到
+  void loadDict(CATEGORY_DICT, true).catch(() => undefined)
   const id = String(query?.id || '')
   if (!id) return
   proposalId.value = id

@@ -6,6 +6,7 @@ import {
   POINTS_TO_YUAN_RATIO,
   voucherYuanToFen,
 } from '@fullyu/shared'
+import { TrainerPortalAdminService } from '../src/modules/trainer-portal/trainer-portal-admin.service'
 
 describe('订单金额单位换算', () => {
   it('课程/候补订单金额列为分，会员卡为元', () => {
@@ -41,5 +42,65 @@ describe('订单金额单位换算', () => {
     expect(orderAmountToFen('COURSE', Number('abc'))).toBe(0)
     expect(orderAmountToYuan('MEMBER_CARD', null as any)).toBe(0)
     expect(voucherYuanToFen(undefined as any)).toBe(0)
+  })
+})
+
+describe('课程提案通过 → 课程价格单位', () => {
+  const proposalRow = {
+    id: 'proposal_test',
+    status: 'SUBMITTED',
+    title: '测试课程',
+    coverImage: null,
+    trainerId: 'trainer_test',
+    totalSessions: 1,
+    categories: ['放松'],
+    targetAudience: [],
+    description: '课程介绍',
+    goals: null,
+    materials: null,
+    durationMinutes: 90,
+    requirements: null,
+  }
+
+  function buildService() {
+    const courseCreate = jest.fn(async (_args: any) => ({ id: 'course_test' }))
+    const proposalUpdate = jest.fn(async (_args: any) => ({}))
+    const tx = { course: { create: courseCreate }, courseProposal: { update: proposalUpdate } }
+    const prisma = {
+      courseProposal: {
+        findUnique: jest.fn(async () => proposalRow),
+        update: proposalUpdate,
+      },
+      venue: { findUnique: jest.fn(async () => ({ id: 'venue_test' })) },
+      $transaction: jest.fn(async (fn: (t: any) => Promise<unknown>) => fn(tx)),
+    }
+    const service = new TrainerPortalAdminService(prisma as any, {} as any)
+    return { service, courseCreate, proposalUpdate }
+  }
+
+  function approve(service: TrainerPortalAdminService, price: number) {
+    return service.approveProposal(
+      { adminId: 'admin_test', username: 'tester' } as any,
+      proposalRow.id,
+      { venueId: 'venue_test', date: '2099-01-01', startTime: '10:00', endTime: '11:30', price, maxCapacity: 10 },
+    )
+  }
+
+  it('教务填的元换算成分写入课程 originalPrice，提案 finalPrice 仍按元存', async () => {
+    const { service, courseCreate, proposalUpdate } = buildService()
+    await approve(service, 299)
+
+    const courseData = (courseCreate.mock.calls[0] as any[])[0].data
+    expect(courseData.originalPrice).toBe(29900)
+    expect(courseData.minCapacity).toBe(5)
+    const proposalData = (proposalUpdate.mock.calls[0] as any[])[0].data
+    expect(proposalData.finalPrice).toBe(299)
+    expect(proposalData.status).toBe('APPROVED')
+  })
+
+  it('小数价格四舍五入到分', async () => {
+    const { service, courseCreate } = buildService()
+    await approve(service, 299.5)
+    expect(((courseCreate.mock.calls[0] as any[])[0].data as any).originalPrice).toBe(29950)
   })
 })

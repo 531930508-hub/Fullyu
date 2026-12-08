@@ -1,6 +1,6 @@
 <template>
   <view class="portal-nav">
-    <view class="nav-row" :style="{ paddingTop: statusBarHeight + 8 + 'px' }">
+    <view class="nav-row" :style="{ paddingTop: navTop + 'px' }">
       <button v-if="showBack" class="nav-back" :aria-label="tr('返回', 'Back')" @tap="goBack">
         <PresenceIcon name="back" :size="32" />
       </button>
@@ -23,7 +23,9 @@ const props = withDefaults(
   { sub: '', showBack: true, fallback: '/pages/trainer-portal/home/index' },
 )
 
-const statusBarHeight = readCapsuleLayout().statusBarHeight
+// 导航内容整体落在微信胶囊下方（状态栏 + 胶囊底部留白），右上角按钮不再与胶囊抢位
+const layout = readCapsuleLayout()
+const navTop = layout.statusBarHeight + layout.headerTop
 
 const TAB_PAGES = ['/pages/index/index', '/pages/my-courses/index', '/pages/profile/index']
 

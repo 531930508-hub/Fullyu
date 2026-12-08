@@ -370,7 +370,8 @@ export class TrainerPortalAdminService {
           trainerId: row.trainerId,
           minCapacity,
           maxCapacity,
-          originalPrice: price,
+          // 审核弹窗填的是元，课程表 originalPrice 按分存（列表/学员端 ÷100 展示）
+          originalPrice: Math.round(price * 100),
           venueId,
           status,
           gallery: [] as any,
