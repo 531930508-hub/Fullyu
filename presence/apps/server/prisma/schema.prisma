@@ -2475,6 +2475,7 @@ enum FgDataset {
   R09_VOUCHER
   QINGLIAO_OPERATING
   QINGLIAO_LABOR
+  MGMT_PACK
 }
 
 enum FgImportStatus {
@@ -3114,6 +3115,175 @@ model FgQingliaoLabor {
   @@index([period, importBatchId])
   @@index([entityCode, storeName, period])
   @@map("fg_qingliao_labor")
+}
+
+// ========== 管理口径数据集（轻疗管报包，整包替换）==========
+
+model FgMgmtCostLine {
+  id            String    @id @default(cuid())
+  dedupeKey     String    @unique @map("dedupe_key") @db.VarChar(191)
+  period        String    @db.VarChar(20)
+  lineDate      DateTime? @map("line_date") @db.Date
+  entityCode    String    @map("entity_code") @db.VarChar(10)
+  storeName     String    @map("store_name") @db.VarChar(100)
+  l1Key         String    @map("l1_key") @db.VarChar(30)
+  l1Name        String    @map("l1_name") @db.VarChar(100)
+  l2Key         String    @map("l2_key") @db.VarChar(50)
+  l2Name        String    @map("l2_name") @db.VarChar(100)
+  party         String?   @db.VarChar(255)
+  summary       String?   @db.VarChar(500)
+  amountA       Decimal   @map("amount_a") @db.Decimal(18, 2)
+  amountB       Decimal   @map("amount_b") @db.Decimal(18, 2)
+  source        String?   @db.VarChar(100)
+  invoiceStatus String?   @map("invoice_status") @db.VarChar(50)
+  invoiceNo     String?   @map("invoice_no") @db.VarChar(100)
+  note          String?   @db.VarChar(500)
+  sourceRef     String?   @map("source_ref") @db.VarChar(100)
+  sourceFile    String    @map("source_file") @db.VarChar(255)
+  sourceSheet   String    @map("source_sheet") @db.VarChar(100)
+  sourceRow     Int       @map("source_row")
+  importBatchId String    @map("import_batch_id") @db.VarChar(30)
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  @@index([period, l1Key, l2Key])
+  @@index([entityCode, storeName, period])
+  @@map("fg_mgmt_cost_line")
+}
+
+model FgMgmtDepreciation {
+  id                String    @id @default(cuid())
+  dedupeKey         String    @unique @map("dedupe_key") @db.VarChar(191)
+  period            String    @db.VarChar(20)
+  entityCode        String    @map("entity_code") @db.VarChar(10)
+  storeName         String    @map("store_name") @db.VarChar(100)
+  assetName         String    @map("asset_name") @db.VarChar(255)
+  category          String    @db.VarChar(100)
+  l2Key             String    @map("l2_key") @db.VarChar(50)
+  firstPaymentDate  DateTime? @map("first_payment_date") @db.Date
+  lastPaymentDate   DateTime? @map("last_payment_date") @db.Date
+  originalValue     Decimal   @map("original_value") @db.Decimal(18, 2)
+  monthlyAmount     Decimal   @map("monthly_amount") @db.Decimal(18, 2)
+  currentAmountA    Decimal   @map("current_amount_a") @db.Decimal(18, 2)
+  currentAmountB    Decimal   @map("current_amount_b") @db.Decimal(18, 2)
+  accumulatedAmount Decimal   @map("accumulated_amount") @db.Decimal(18, 2)
+  netValue          Decimal   @map("net_value") @db.Decimal(18, 2)
+  note              String?   @db.VarChar(500)
+  sourceFile        String    @map("source_file") @db.VarChar(255)
+  sourceSheet       String    @map("source_sheet") @db.VarChar(100)
+  sourceRow         Int       @map("source_row")
+  importBatchId     String    @map("import_batch_id") @db.VarChar(30)
+  createdAt         DateTime  @default(now()) @map("created_at")
+
+  @@index([period, l2Key])
+  @@map("fg_mgmt_depreciation")
+}
+
+model FgMgmtDepreciationMonth {
+  id            String   @id @default(cuid())
+  dedupeKey     String   @unique @map("dedupe_key") @db.VarChar(191)
+  period        String   @db.VarChar(7)
+  amountA       Decimal  @map("amount_a") @db.Decimal(18, 2)
+  amountB       Decimal? @map("amount_b") @db.Decimal(18, 2)
+  note          String?  @db.VarChar(500)
+  sourceFile    String   @map("source_file") @db.VarChar(255)
+  sourceSheet   String   @map("source_sheet") @db.VarChar(100)
+  sourceRow     Int      @map("source_row")
+  importBatchId String   @map("import_batch_id") @db.VarChar(30)
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  @@index([period])
+  @@map("fg_mgmt_depreciation_month")
+}
+
+model FgMgmtRentAllocation {
+  id               String   @id @default(cuid())
+  dedupeKey        String   @unique @map("dedupe_key") @db.VarChar(191)
+  period           String   @db.VarChar(7)
+  entityCode       String   @map("entity_code") @db.VarChar(10)
+  storeName        String   @map("store_name") @db.VarChar(100)
+  revenueInclTax   Decimal  @map("revenue_incl_tax") @db.Decimal(18, 2)
+  guaranteedRent   Decimal  @map("guaranteed_rent") @db.Decimal(18, 2)
+  percentageRent   Decimal  @map("percentage_rent") @db.Decimal(18, 2)
+  contractRent     Decimal  @map("contract_rent") @db.Decimal(18, 2)
+  propertyFee      Decimal  @map("property_fee") @db.Decimal(18, 2)
+  contractTotal    Decimal  @map("contract_total") @db.Decimal(18, 2)
+  paidRentProperty Decimal  @map("paid_rent_property") @db.Decimal(18, 2)
+  difference       Decimal  @db.Decimal(18, 2)
+  statedUtilities  Decimal  @map("stated_utilities") @db.Decimal(18, 2)
+  note             String?  @db.VarChar(500)
+  sourceFile       String   @map("source_file") @db.VarChar(255)
+  sourceSheet      String   @map("source_sheet") @db.VarChar(100)
+  sourceRow        Int      @map("source_row")
+  importBatchId    String   @map("import_batch_id") @db.VarChar(30)
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  @@index([period, entityCode, storeName])
+  @@map("fg_mgmt_rent_allocation")
+}
+
+model FgMgmtHqFee {
+  id             String   @id @default(cuid())
+  dedupeKey      String   @unique @map("dedupe_key") @db.VarChar(191)
+  period         String   @db.VarChar(7)
+  entityCode     String   @map("entity_code") @db.VarChar(10)
+  storeName      String   @map("store_name") @db.VarChar(100)
+  revenueInclTax Decimal  @map("revenue_incl_tax") @db.Decimal(18, 2)
+  feeNet         Decimal  @map("fee_net") @db.Decimal(18, 2)
+  vatAmount      Decimal  @map("vat_amount") @db.Decimal(18, 2)
+  invoiceInclTax Decimal  @map("invoice_incl_tax") @db.Decimal(18, 2)
+  sourceFile     String   @map("source_file") @db.VarChar(255)
+  sourceSheet    String   @map("source_sheet") @db.VarChar(100)
+  sourceRow      Int      @map("source_row")
+  importBatchId  String   @map("import_batch_id") @db.VarChar(30)
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  @@index([period, entityCode])
+  @@map("fg_mgmt_hq_fee")
+}
+
+model FgMgmtMonthlyPnl {
+  id                      String   @id @default(cuid())
+  dedupeKey               String   @unique @map("dedupe_key") @db.VarChar(191)
+  period                  String   @db.VarChar(7)
+  entityCode              String   @map("entity_code") @db.VarChar(10)
+  storeName               String   @map("store_name") @db.VarChar(100)
+  revenue                 Decimal  @db.Decimal(18, 2)
+  laborCost               Decimal  @map("labor_cost") @db.Decimal(18, 2)
+  rentProperty            Decimal  @map("rent_property") @db.Decimal(18, 2)
+  dormitory               Decimal  @db.Decimal(18, 2)
+  meals                   Decimal  @db.Decimal(18, 2)
+  laundry                 Decimal  @db.Decimal(18, 2)
+  consumables             Decimal  @db.Decimal(18, 2)
+  meituanPromotion        Decimal  @map("meituan_promotion") @db.Decimal(18, 2)
+  meituanTechFee          Decimal  @map("meituan_tech_fee") @db.Decimal(18, 2)
+  teamBuilding            Decimal  @map("team_building") @db.Decimal(18, 2)
+  directCostSubtotal      Decimal  @map("direct_cost_subtotal") @db.Decimal(18, 2)
+  storeContributionExFee  Decimal  @map("store_contribution_ex_fee") @db.Decimal(18, 2)
+  managementFee           Decimal  @map("management_fee") @db.Decimal(18, 2)
+  storeContributionIncFee Decimal  @map("store_contribution_inc_fee") @db.Decimal(18, 2)
+  sourceFile              String   @map("source_file") @db.VarChar(255)
+  sourceSheet             String   @map("source_sheet") @db.VarChar(100)
+  sourceRow               Int      @map("source_row")
+  importBatchId           String   @map("import_batch_id") @db.VarChar(30)
+  createdAt               DateTime @default(now()) @map("created_at")
+
+  @@index([period, entityCode, storeName])
+  @@map("fg_mgmt_monthly_pnl")
+}
+
+model FgMgmtMonthlyRevenue {
+  id             String   @id @default(cuid())
+  dedupeKey      String   @unique @map("dedupe_key") @db.VarChar(191)
+  period         String   @db.VarChar(7)
+  revenueInclTax Decimal  @map("revenue_incl_tax") @db.Decimal(18, 2)
+  sourceFile     String   @map("source_file") @db.VarChar(255)
+  sourceSheet    String   @map("source_sheet") @db.VarChar(100)
+  sourceRow      Int      @map("source_row")
+  importBatchId  String   @map("import_batch_id") @db.VarChar(30)
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  @@index([period])
+  @@map("fg_mgmt_monthly_revenue")
 }
 
 model FgStoreAlias {

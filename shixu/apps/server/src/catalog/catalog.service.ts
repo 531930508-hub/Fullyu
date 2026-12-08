@@ -3,6 +3,7 @@ import { PrismaService } from '../common/prisma.service';
 import { badRequest, notFound } from '../common/errors';
 import { mapProduct, mapPublicProduct, mapStore, productImageUrl } from '../common/mappers';
 import { loadByoCupPolicy } from '../orders/byo-cup.policy';
+import { loadRetailShippingPolicy, type RetailShippingPolicy } from '../orders/retail-shipping.policy';
 
 /** 品牌固定顺序：醒 → 松 → 庆 → 眠。数据库按 series 字符串排序会变成 mian 在前。 */
 const SERIES_RANK: Record<string, number> = { xing: 0, song: 1, qing: 2, mian: 3 };
@@ -28,7 +29,11 @@ export class CatalogService {
   constructor(private readonly prisma: PrismaService) {}
 
   async listStores() {
-    const rows = await this.prisma.store.findMany({ orderBy: [{ city: 'asc' }, { id: 'asc' }] });
+    // 品牌仓（brand）是零售快递的线上发货仓，不是可到店的门店，任何门店列表都不出现。
+    const rows = await this.prisma.store.findMany({
+      where: { id: { not: 'brand' } },
+      orderBy: [{ city: 'asc' }, { id: 'asc' }]
+    });
     return rows.map(mapStore);
   }
 
@@ -162,23 +167,36 @@ export class CatalogService {
 
   async retailAvailability() {
     const [stores, products] = await Promise.all([
-      this.prisma.store.count({ where: { retailPickup: true, open: true } }),
+      this.prisma.store.count({ where: { retailPickup: true, open: true, id: { not: 'brand' } } }),
       this.prisma.product.findMany({ where: { kind: { in: ['retail', 'bottle'] }, status: 'published' } })
     ]);
-    const stock = await this.prisma.stock.groupBy({
-      by: ['productId'],
-      _sum: { grams: true }
-    });
+    const [stock, brandStock] = await Promise.all([
+      // 到店提货的可售库存只算真实门店；品牌仓库存单独给快递。
+      this.prisma.stock.groupBy({
+        by: ['productId'],
+        where: { storeId: { not: 'brand' } },
+        _sum: { grams: true }
+      }),
+      this.prisma.stock.findMany({ where: { storeId: 'brand' }, select: { productId: true, grams: true } })
+    ]);
     const stockMap = new Map(stock.map((x) => [x.productId, x._sum.grams ?? 0]));
+    const shipMap = new Map(brandStock.map((x) => [x.productId, x.grams]));
     products.sort(byCatalogOrder);
     return products.map((product) => ({
       id: product.id,
       name: product.name,
       priceCents: product.priceCents,
       totalStock: stockMap.get(product.id) ?? 0,
+      shipEnabled: product.shipEnabled,
+      shipStock: shipMap.get(product.id) ?? 0,
       stores,
       imageUrl: productImageUrl(product.imageUrl)
     }));
+  }
+
+  /** 零售快递运费政策：小程序结算页据此预估运费，最终金额仍以服务端下单为准。 */
+  async retailShippingPolicy(): Promise<RetailShippingPolicy> {
+    return loadRetailShippingPolicy(this.prisma);
   }
 
   async categoriesAdmin() {

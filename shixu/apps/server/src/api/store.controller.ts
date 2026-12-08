@@ -111,7 +111,10 @@ export class StoreController {
     );
     let storeIds: string[];
     if (staff.allStores) {
-      storeIds = input.storeId ? [input.storeId] : (await this.catalog.listStores()).map((store) => store.id);
+      // 总部视角额外包含品牌仓（快递零售单落 storeId='brand'）；门店列表本身不展示品牌仓。
+      storeIds = input.storeId
+        ? [input.storeId]
+        : [...(await this.catalog.listStores()).map((store) => store.id), 'brand'];
     } else if (input.storeId) {
       assertStoreAccess(staff, input.storeId);
       storeIds = [input.storeId];
@@ -299,6 +302,27 @@ export class StoreController {
   async deliverRetail(@Param('id') id: string, @Body() body: unknown, @Staff() staff: StaffContext) {
     const input = parseInput(z.object({ storeId: z.string().min(1), code: z.string().min(1) }), body);
     return { order: await this.orders.deliverRetail(staff, { orderId: id, ...input }) };
+  }
+
+  /** 快递发货列表：品牌仓级操作，与当前门店无关。 */
+  @Get('retail/shipments')
+  @RequirePerm('retail:ship')
+  async retailShipments(@Query() query: unknown) {
+    const input = parseInput(
+      z.object({ status: z.enum(['awaiting', 'shipped', 'all']).optional() }),
+      query ?? {}
+    );
+    return { orders: await this.orders.listShipments(input.status || 'awaiting') };
+  }
+
+  @Post('retail/:id/ship')
+  @RequirePerm('retail:ship')
+  async shipRetail(@Param('id') id: string, @Body() body: unknown, @Staff() staff: StaffContext) {
+    const input = parseInput(
+      z.object({ company: z.string().trim().min(1).max(40), trackingNo: z.string().trim().min(1).max(60) }),
+      body
+    );
+    return { order: await this.orders.shipOrder(staff, id, input) };
   }
 
   @Get('inventory')

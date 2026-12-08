@@ -11,7 +11,8 @@ import { LaborReportService } from './services/labor-report.service'
 import { IntercompanyReportService } from './services/intercompany-report.service'
 import { DataQualityReportService } from './services/data-quality-report.service'
 import { ReportExportService, ReportType } from './services/report-export.service'
-import { MANAGEMENT_DASHBOARD_SNAPSHOT } from './snapshots/management-dashboard.snapshot'
+import { MgmtPackService } from './services/mgmt-pack.service'
+import { MgmtDashboardService } from './services/mgmt-dashboard.service'
 import { MANAGEMENT_DASHBOARD_APP_SOURCE } from './dashboard/management-dashboard.app.source'
 import type { ReportPayload } from './types/report.types'
 
@@ -55,6 +56,8 @@ export class FinanceReportingController {
     private readonly intercompany: IntercompanyReportService,
     private readonly dataQuality: DataQualityReportService,
     private readonly exporter: ReportExportService,
+    private readonly mgmtPack: MgmtPackService,
+    private readonly mgmtDashboard: MgmtDashboardService,
   ) {}
 
   @Get('overview')
@@ -75,12 +78,22 @@ export class FinanceReportingController {
 
   @Get('management-dashboard')
   @AdminAuth('finance:report:view')
-  @ApiOperation({ summary: '管理损益看板（2025-07—2026-10 管理口径快照）' })
-  managementDashboard(@Req() req: ReportingRequest) {
+  @ApiOperation({ summary: '管理损益看板（由 fg_mgmt_* 数据集生成）' })
+  async managementDashboard(@Req() req: ReportingRequest) {
     if (!this.canProfit(req)) {
       throw new ForbiddenException('管理损益看板需要利润与成本明细权限')
     }
-    return MANAGEMENT_DASHBOARD_SNAPSHOT
+    return this.mgmtDashboard.snapshot()
+  }
+
+  @Get('management-dashboard/drilldown')
+  @AdminAuth('finance:report:view')
+  @ApiOperation({ summary: '费用下钻（7 个一级、A/B 折旧口径、三档置信区间）' })
+  async managementDashboardDrilldown(@Req() req: ReportingRequest) {
+    if (!this.canProfit(req)) {
+      throw new ForbiddenException('费用下钻需要利润与成本明细权限')
+    }
+    return this.mgmtDashboard.drilldown()
   }
 
   @Get('management-dashboard/app.js')
@@ -93,6 +106,16 @@ export class FinanceReportingController {
     res.setHeader('Content-Type', 'application/javascript; charset=utf-8')
     res.setHeader('Cache-Control', 'no-store')
     res.send(MANAGEMENT_DASHBOARD_APP_SOURCE)
+  }
+
+  @Get('mgmt-pack/status')
+  @AdminAuth('finance:report:view')
+  @ApiOperation({ summary: '管理口径数据集导入状态与勾稽' })
+  async mgmtPackStatus(@Req() req: ReportingRequest) {
+    if (!this.canProfit(req)) {
+      throw new ForbiddenException('管理口径数据集需要利润与成本明细权限')
+    }
+    return this.mgmtPack.status()
   }
 
   @Get('pnl')

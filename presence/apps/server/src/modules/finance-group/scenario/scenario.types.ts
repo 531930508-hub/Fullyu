@@ -43,6 +43,8 @@ export interface ScenarioTemplateDef {
   description: string
   inputs: ScenarioTemplateInputDef[]
   lines: ScenarioTemplateLineDef[]
+  requireSourceId?: boolean
+  entityCodes?: string[]
 }
 
 export interface ScenarioDefinition {

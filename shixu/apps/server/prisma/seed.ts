@@ -381,6 +381,31 @@ async function main() {
     });
   }
 
+  // 品牌仓：零售快递单的虚拟发货仓；open=false 不出现在顾客门店列表。
+  await prisma.store.upsert({
+    where: { id: 'brand' },
+    update: {},
+    create: {
+      id: 'brand',
+      city: '上海',
+      cityEn: 'Shanghai',
+      name: '品牌仓（快递）',
+      nameEn: 'Brand Warehouse',
+      short: 'brand',
+      address: '线上发货仓',
+      addressEn: 'Online warehouse',
+      lat: 31.16678,
+      lng: 121.461834,
+      open: false,
+      retailPickup: false,
+      hours: '—',
+      printerStatus: 'offline',
+      channelsJson: '{}',
+      positionsJson: '[]',
+      waitMinutes: 0
+    }
+  });
+
   for (const category of seedData.categories) {
     await prisma.category.create({
       data: { id: category.id, name: category.name, nameEn: category.nameEn, kind: category.kind }

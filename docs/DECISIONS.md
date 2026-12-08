@@ -388,3 +388,39 @@ jar 从 `git archive origin/main` 干净导出、JDK17（release=8）打包，sh
 改法：`presence/apps/admin/vite.config.ts` 增加 `define.__BUILD_STAMP__`（构建时刻 ISO 时间戳），宿主页 iframe `src = /finance-dashboard/index.html?v=<encodeURIComponent(__BUILD_STAMP__)>`，每次构建换 URL，旧壳缓存自然失效；服务端脚本接口保持 `Cache-Control: no-store` 不动。
 
 测试：管理端 dist 发布 test-presence `20261207-115149`，备份 `/root/backups/test-presence-web-20261207-115149.tar.gz`；无头浏览器实测路由 `#/finance/reports/management-dashboard`：iframe src 带 `?v=2026-12-07T03:49:22.198Z`、5 个图表、无 JS 异常、v3 标题与筛选可见。生产：待发布（推 main 触发 ci-deploy 会自动部署，需单独授权）。
+
+---
+
+**2026-12-08 记录：场景凭证补齐“账务校验”，并在测试环境完成“场景 → 凭证草稿 → 删除”端到端；金蝶仍只到人工确认 + 快照。**
+
+范围：`ScenarioVoucherService` 预览/制单同一套门禁新增 5 类查库校验：凭证日期格式、主体存在/启用、科目存在、科目必须为明细科目（`fg_account.is_detail`）、同一 `sourceId` 已有手工凭证（`fg_gl_voucher`）。制单失败消息带前 3 条阻断原因。金蝶推送仍要求 `CONFIRMED`，推送前写 `fg_kingdee_snapshot`（`voucherNo/action=gl_voucher/save/request`），失败保快照并标 `FAILED`；新增 4 条单测覆盖“未确认/未配账簿/成功/失败”分支。测试：3 套 20 条 Jest 全过、`tsc --noEmit` 与 `nest build` 通过；测试环境发布 `20261208-013225`（备份 `/root/backups/test-presence-20261208-013225.tar.gz`），11/11 端到端检查通过：S-02 预览 `READY`、草稿 `TEST-FU-202612-001` 4 行借贷 533.00、重复 `sourceId` 被拦、凭证列表可见、删除后 `data=null`，审计 `VOUCHER_CREATE`/`VOUCHER_DELETE` 保留；S-07（6603）与 S-16（1122）被 `ACCOUNT_NOT_DETAIL` 拦截，证实两家科目在 COA 中为上级科目。验证草稿已删除，未确认、未推送、未产生金蝶快照。测试库无 `KINGDEE_BOOK_MAP`，验证时显式传 `bookCode=TEST-FU`。回滚：解 `/root/backups/test-presence-20261208-013225.tar.gz` 到 `server/dist` 后重启 `presence-test`；代码回到 `185ace0` 前一提交 `953ff17`。生产零接触、未推 main。遗留见 `08-决策与记忆/02-待确认.md` Q-N21–Q-N24（折旧 B 逐月拆分、6603/1122 明细科目、S-02 退款/月末归零模板、金蝶 API 联调）。
+
+---
+
+**2026-12-08 记录：S-02 退款与月末 1012 归零模板落地测试环境（模板 14→19），6603/1122 改用现有明细科目，端到端 21/21 通过。**
+
+范围：S-02 新增 5 个已确认模板——`S02-REFUND`（按 R-09 §3.4 反向冲回收入/销项/佣金/1012，佣金未退填 0）、`S02-1012-ZERO-STORE-DR/CR`（FU/SJ 门店 1012 归零转 1221.05/2241.05）、`S02-1012-ZERO-HQ-DR/CR`（FY 总部镜像）；后四者与门店分录同月同额人工配对。新增模板级门禁：`requireSourceId`（退款/归零必须传业务批次号，缺失即 `MISSING_SOURCE_ID` 阻断）与 `entityCodes`（主体不符即 `ENTITY_NOT_ALLOWED` 阻断）。同时关闭 6603/1122 上级科目问题：不改 COA、不新增科目，S-07 手续费改用 `6603.04`、S-16 应收改用 `1122.01`（客户辅助核算），映射草案见工作区 `04-场景与规则/05-明细科目映射草案-20261208.md`。
+
+验证：Jest 场景/凭证 3 套 25 条全过（模板数 19、S-02 模板 8）、`tsc --noEmit` 与 `nest build` 通过；测试服发布 `20261208-014610`（备份 `/root/backups/test-presence-20261208-014610.tar.gz`），端到端 21/21 通过：S-07/S-16 预览由 `ACCOUNT_NOT_DETAIL` 变为 `SUGGESTED`（仅剩场景/模板未确认警告）；退款预览 `READY`（借贷各 103.00，科目 6001/2221.02/6601.10/1012），缺 `sourceId` 或主体错配均被阻断；门店归零 `1221.05/1012`、总部镜像 `1012/2241.05` 预览 `READY`；结算与退款草稿 `TEST-FU-202612-001/002` 落库后删除，未确认、未推送、无金蝶快照、无业务残留。测试库仍无 `KINGDEE_*`，导出开关未开。
+
+回滚：解 `/root/backups/test-presence-20261208-014610.tar.gz` 到 `/opt/presence-test/app/apps/server/dist` 后重启 `presence-test`；代码回到提交 `369f73d`。生产零接触、未推 main。遗留：Q-N21 折旧 B 逐月拆分待财务确认；Q-N23 退款/归零模板待财务复核；Q-N24 金蝶最小联调清单已出（`00-总方案/11-金蝶最小联调清单-20261208.md`），Q-N25 辅助核算到金蝶档案映射待建。
+
+---
+
+**2026-12-08 发布记录：在场财务三阶段全量发生产 `ce1cf07`（导入管线 + DB 管报 + 场景 19 模板）；生产库先备份后 additive 7 表 + `MGMT_PACK`；首次管报导入 1,917 行。**
+
+授权与窗口：田昊当日明确「发布生产」，范围「全量代码 + 导入 1,917 行」，库变更「备份后加表」，并确认「授权白天发布，现在全量执行」（非凌晨窗口，属一次性例外，不延续）。基线 `f55bcb0`（tag `prod-presence-20261207-1408-dashboard-fullui`）。功能分支 `feat/finance-architecture-20261208` 在干净 release 工作树合并 `origin/main`（merge `53c5b5c`，fixture 修复 `b742ec2`，controller 测试异步化 `1823d97`），二轮修下钻文案 `ce1cf07`。
+
+DB：`mysqldump 8.4` 需 RELOAD（应用账号无），改用 Node+Prisma 逐表导出可还原 SQL 逻辑备份：`/root/backups/prod-presence-db-20261208-1044.sql.gz`（116 表 / 12,867 行 / 2,506,217 B / sha256 `f5194421c0a26d3be2fef9ce31f7c208bb140aa8dbb8ac068b758079d96239e9`；`gzip -t` 通过，含 CREATE TABLE 与 INSERT；manifest 同行数）。additive diff 仅 1 条 `fg_import_batch.dataset` 枚举追加 `MGMT_PACK` + 7 张 `fg_mgmt_*` 建表；先备份后应用，应用后 7 表存在、枚举含 `MGMT_PACK`、`fg_import_batch` 原 11 行不变。首次 dump 因 Prisma `SHOW CREATE TABLE` 列名取错（f0/f1）写出 116 处 `undefined;`，已修正重导并复核建表数=116。
+
+CI/部署：run `47973570039`（1823d97）build-check 与 deploy 均 success，10:49–10:50 CST 上线（server/admin/h5 同步，PM2 首次重启）；run `47975523417`（ce1cf07）11:02–11:05 CST，PM2 于 11:04:58 二次重启，健康探针通过。部署备份：server `/tmp/server-dist.bak-20261208-104903.tar.gz`、`/tmp/server-dist.bak-20261208-110406.tar.gz`；admin `/tmp/fullyu-dist-admin.bak-20261208-104901.tar.gz`、`-110404.tar.gz`；h5 同时间戳。
+
+导入与验收：`POST /api/v1/finance/group/import/MGMT_PACK` 导入 `轻疗_管报数据集_202507-202610_v2_20261208.xlsx`（sha256 `3e002415…4b374879`），批次 `cmxe432in0000vr18zpff2gfl`：1,917/1,917、`IMPORTED`、金额 5,198,455.64；7 表行数 1,764/30/16/28/26/37/16；`mgmt-pack/status` `allOk=true`（10 项勾稽）；看板 200（meta v3），下钻 base A 5,198,455.64 / B 5,071,300.62；场景 21、模板 19；`/api/v1/health` database/redis ok；`/admin/` 200；`KINGDEE_*` 0 个、导出开关关闭；未创建/确认任何凭证，未新增金蝶快照。发布后把下钻页「测试草稿 · 未发布生产」改为「管理口径 v3 · 未入账 · 折旧待核实」（含期望 fixture，5 套 37 条 Jest 通过）。
+
+tag：`prod-presence-20261208-1106-finance-architecture`（ce1cf07）。回滚：代码回 `f55bcb0`；server/admin/h5 解对应 bak 后重启并复核；DB 备份仅在数据损坏时按批准恢复；additive 表通常保留。未验证/待确认：生产账号登录后的页面级渲染与图表交互；财务签字 §5-1/2/5/6 仍待完成（Q-N21 折旧 B、Q-N22 科目映射、Q-N23 退款/归零模板、S-16 四件套）；`fg_report_snapshot` 未落库定版。
+
+---
+
+**2026-12-07 决定：时叙「带回家」升级为线上零售（到店提货 + 快递到家），不新增小程序；发货管理补在时叙后台既有零售页，作为「时叙 React 后台冻结」规则的一次明确例外（退出条件：零售后台继续变重时整体评估迁 CRM 平台）。**
+
+原因：小红书等渠道问家具/茶包/精油等零售商品时没有线上商品页可付款；时叙本来就是体验式零售入口（「带回家」模块已有商品/购物车/优惠券/汇付支付/退款引擎，零售订单已落 `storeId='brand'`），扩这一层比新开一个小程序便宜且不增加小程序数量。一期以小件快递为主，椅子等大件走小红书店铺人工（不进 v1）。设计稿 `docs/superpowers/specs/2026-12-07-shixu-takehome-online-retail-design.md`，计划 `docs/superpowers/plans/2026-12-07-shixu-takehome-online-retail.md`。不要再讨论“新建商城小程序/独立网页”方案。

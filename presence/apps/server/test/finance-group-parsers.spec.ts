@@ -144,11 +144,11 @@ describe('finance group Excel parsers', () => {
     expect(input.rows[0].data.invoiceNo).toBeTruthy()
   })
 
-  it('parses 327 accounts', async () => {
+  it('parses 329 accounts', async () => {
     const wb = await loadWorkbookFromFile(COA_FILE)
     const result = parseCoaWorkbook(wb)
     expect(result.errors).toEqual([])
-    expect(result.rows).toHaveLength(327)
+    expect(result.rows).toHaveLength(329)
     expect(result.rows.find((r) => r.data.code === '1002')?.data.isDetail).toBe(true)
   })
 

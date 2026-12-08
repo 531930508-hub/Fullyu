@@ -12,6 +12,7 @@ export interface ParsedRow<T> {
 export interface ParseResult<T> {
   rows: ParsedRow<T>[]
   errors: { rowNumber: number; message: string }[]
+  meta?: Record<string, unknown>
 }
 
 export async function loadWorkbookFromBase64(base64: string): Promise<ExcelJS.Workbook> {

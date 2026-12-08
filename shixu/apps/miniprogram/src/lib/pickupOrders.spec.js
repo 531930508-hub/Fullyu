@@ -112,6 +112,16 @@ describe('pickupOrders', () => {
     expect(pickupOrders(list, NOW)).toEqual([]);
   });
 
+  test('快递到家的零售单不进首页取茶票，即使已支付待发货', () => {
+    const list = [
+      order('ship-awaiting', { business: 'retail', status: 'awaiting', fulfillment: 'ship' }),
+      order('pickup-awaiting', { business: 'retail', status: 'awaiting', fulfillment: 'pickup' }),
+      order('legacy-awaiting', { business: 'retail', status: 'awaiting' })
+    ];
+    expect(pickupOrders(list, NOW).map((item) => item.id)).toEqual(['pickup-awaiting', 'legacy-awaiting']);
+    expect(isReadyPickup(list[0])).toBe(false);
+  });
+
   test('空数据与缺失字段返回空数组', () => {
     expect(pickupOrders([], NOW)).toEqual([]);
     expect(pickupOrders(null, NOW)).toEqual([]);

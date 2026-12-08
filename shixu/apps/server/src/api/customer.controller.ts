@@ -22,19 +22,33 @@ const itemSchema = z.object({
   ice: z.string().max(20).nullable().optional()
 });
 
-const orderSchema = z.object({
-  storeId: z.string().min(1),
-  business: z.enum(['fresh', 'retail']),
-  type: z.enum(['dine', 'takeaway', 'delivery', 'retail']),
-  seat: z.string().max(30).nullable().optional(),
-  items: z.array(itemSchema).min(1).max(30),
-  note: z.string().max(200).optional(),
-  memberCode: z.string().max(40).optional(),
-  // 顾客持券实例 ID；服务端核验归属、状态、有效期、品类与门槛。
-  couponId: z.string().trim().min(1).max(64).optional(),
-  // 客户端幂等键：网络重试时携带同一键，服务端保证同键同内容返回同单。
-  idempotencyKey: z.string().trim().min(4).max(64).optional()
-});
+const orderSchema = z
+  .object({
+    // 快递单不需要门店；自提单与鲜酿单必须带门店。
+    storeId: z.string().min(1).optional(),
+    business: z.enum(['fresh', 'retail']),
+    type: z.enum(['dine', 'takeaway', 'delivery', 'retail']),
+    seat: z.string().max(30).nullable().optional(),
+    items: z.array(itemSchema).min(1).max(30),
+    note: z.string().max(200).optional(),
+    memberCode: z.string().max(40).optional(),
+    // 顾客持券实例 ID；服务端核验归属、状态、有效期、品类与门槛。
+    couponId: z.string().trim().min(1).max(64).optional(),
+    // 客户端幂等键：网络重试时携带同一键，服务端保证同键同内容返回同单。
+    idempotencyKey: z.string().trim().min(4).max(64).optional(),
+    // 履约方式：缺省到店自提；ship 仅零售小程序单，收货信息必填。
+    fulfillment: z.enum(['pickup', 'ship']).optional(),
+    receiver: z
+      .object({
+        name: z.string().trim().min(1).max(30),
+        phone: z.string().trim().min(6).max(20),
+        address: z.string().trim().min(5).max(200)
+      })
+      .optional()
+  })
+  .refine((value) => value.business !== 'fresh' || Boolean(value.storeId), {
+    message: '请选择门店'
+  });
 
 const profileSchema = z
   .object({
@@ -133,6 +147,8 @@ export class CustomerController {
       // 自带杯政策：小程序结算页据此提示「自带杯到柜台每杯立减」，金额仍以服务端结算为准。
       byoCup: catalog.byoCup,
       retail: await this.catalog.retailAvailability(),
+      // 快递运费政策：结算页预估展示，真实运费由下单服务端重算。
+      retailShipping: await this.catalog.retailShippingPolicy(),
       // 首页轮播与系列图覆盖；后台未配置时小程序回落到内置图。
       home: await this.content.publicHome(),
       hardware: {
@@ -252,6 +268,13 @@ export class CustomerController {
     return { order: mapPublicOrder(await this.orders.cancelUnpaidOrder(customer.id, id)) };
   }
 
+  /** 快递订单确认收货：仅本人已发货订单；重复确认幂等返回。 */
+  @Post('orders/:id/confirm-receipt')
+  @UseGuards(CustomerGuard)
+  async confirmReceipt(@Param('id') id: string, @Customer() customer: CustomerContext) {
+    return { order: mapPublicOrder(await this.orders.confirmReceipt(customer.id, id)) };
+  }
+
   /** 支付状态轮询：回调可能晚于 wx.requestPayment 的成功返回，客户端据此确认到账。 */
   @Get('orders/:id/payment')
   @UseGuards(CustomerGuard)
@@ -273,7 +296,7 @@ export class CustomerController {
     // 避免普通会员或他人的会员码被误当成折扣凭证。
     const discount = input.business === 'fresh' ? await this.auth.annualDiscountFor(row) : 0;
     const result = await this.orders.createOrder({
-      storeId: input.storeId,
+      storeId: input.storeId || 'brand',
       business: input.business,
       channel: 'mini',
       type: input.type,
@@ -285,7 +308,9 @@ export class CustomerController {
       memberDiscountPerCupCents: discount,
       couponId: input.couponId,
       paymentMethod: 'wechat',
-      idempotencyKey: input.idempotencyKey
+      idempotencyKey: input.idempotencyKey,
+      fulfillment: input.fulfillment,
+      receiver: input.receiver
     });
     return {
       order: mapPublicOrder(result.order),

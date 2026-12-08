@@ -7,6 +7,7 @@ import {
 } from '../src/modules/finance-group/scenario/scenario-voucher.builder'
 
 const S02_DIMS = {
+  org: 'FU',
   bankAccount: '9760',
   customer: 'MEITUAN',
   department: 'FU-STORE',
@@ -149,10 +150,137 @@ describe('scenario voucher builder', () => {
     expect(elimination.totalCredit).toBe(106)
   })
 
+  it('builds a balanced S-02 refund reversal as READY with sourceId', () => {
+    const result = buildScenarioVoucher({
+      templateCode: 'S02-REFUND',
+      entityCode: 'FU',
+      sourceId: 'REFUND-FU-202611-001',
+      amounts: {
+        refundSettlement: 97,
+        refundCommission: 6,
+        revenueNetRefund: 100,
+        vatRefund: 3,
+      },
+      dimensions: S02_DIMS,
+    })
+
+    expect(result.status).toBe('READY')
+    expect(result.gates).toEqual([])
+    expect(result.entries.map((entry) => [entry.accountCode, entry.debit, entry.credit])).toEqual([
+      ['6001', 100, 0],
+      ['2221.02', 3, 0],
+      ['6601.10', 0, 6],
+      ['1012', 0, 97],
+    ])
+    expect(result.totalDebit).toBe(103)
+    expect(result.totalCredit).toBe(103)
+  })
+
+  it('blocks a source-bound template without sourceId', () => {
+    const result = buildScenarioVoucher({
+      templateCode: 'S02-REFUND',
+      entityCode: 'FU',
+      amounts: { refundSettlement: 97, refundCommission: 0, revenueNetRefund: 100, vatRefund: 3 },
+      dimensions: S02_DIMS,
+    })
+
+    expect(result.status).toBe('BLOCKED')
+    expect(result.gates).toEqual(
+      expect.arrayContaining([expect.objectContaining({ code: 'MISSING_SOURCE_ID', severity: 'BLOCK' })]),
+    )
+  })
+
+  it('blocks a template used on a disallowed entity', () => {
+    const wrongEntity = buildScenarioVoucher({
+      templateCode: 'S02-REFUND',
+      entityCode: 'FY',
+      sourceId: 'REFUND-FY-202611-001',
+      amounts: { refundSettlement: 97, refundCommission: 0, revenueNetRefund: 100, vatRefund: 3 },
+      dimensions: S02_DIMS,
+    })
+    expect(wrongEntity.status).toBe('BLOCKED')
+    expect(wrongEntity.gates.some((gate) => gate.code === 'ENTITY_NOT_ALLOWED')).toBe(true)
+  })
+
+  it('builds store and HQ month-end 1012 zeroing mirror entries', () => {
+    const storeDr = buildScenarioVoucher({
+      templateCode: 'S02-1012-ZERO-STORE-DR',
+      entityCode: 'FU',
+      sourceId: 'ZERO-1012-FU-202611',
+      amounts: { amount: 120 },
+      dimensions: S02_DIMS,
+    })
+    expect(storeDr.status).toBe('READY')
+    expect(storeDr.entries.map((entry) => [entry.accountCode, entry.debit, entry.credit])).toEqual([
+      ['1221.05', 120, 0],
+      ['1012', 0, 120],
+    ])
+
+    const hqDr = buildScenarioVoucher({
+      templateCode: 'S02-1012-ZERO-HQ-DR',
+      entityCode: 'FY',
+      sourceId: 'ZERO-1012-FY-202611',
+      amounts: { amount: 120 },
+      dimensions: S02_DIMS,
+    })
+    expect(hqDr.status).toBe('READY')
+    expect(hqDr.entries.map((entry) => [entry.accountCode, entry.debit, entry.credit])).toEqual([
+      ['1012', 120, 0],
+      ['2241.05', 0, 120],
+    ])
+
+    const storeCr = buildScenarioVoucher({
+      templateCode: 'S02-1012-ZERO-STORE-CR',
+      entityCode: 'SJ',
+      sourceId: 'ZERO-1012-SJ-202611',
+      amounts: { amount: 88 },
+      dimensions: S02_DIMS,
+    })
+    expect(storeCr.status).toBe('READY')
+    expect(storeCr.entries.map((entry) => entry.accountCode)).toEqual(['1012', '2241.05'])
+
+    const hqCr = buildScenarioVoucher({
+      templateCode: 'S02-1012-ZERO-HQ-CR',
+      entityCode: 'FY',
+      sourceId: 'ZERO-1012-FY-202611-CR',
+      amounts: { amount: 88 },
+      dimensions: S02_DIMS,
+    })
+    expect(hqCr.status).toBe('READY')
+    expect(hqCr.entries.map((entry) => entry.accountCode)).toEqual(['1221.05', '1012'])
+
+    const hqOnStore = buildScenarioVoucher({
+      templateCode: 'S02-1012-ZERO-HQ-DR',
+      entityCode: 'FU',
+      sourceId: 'ZERO-1012-FU-202611-BAD',
+      amounts: { amount: 120 },
+      dimensions: S02_DIMS,
+    })
+    expect(hqOnStore.status).toBe('BLOCKED')
+    expect(hqOnStore.gates.some((gate) => gate.code === 'ENTITY_NOT_ALLOWED')).toBe(true)
+  })
+
+  it('keeps S-07 and S-16 on existing detail accounts', () => {
+    const fee = buildScenarioVoucher({
+      templateCode: 'S07-BANK-FEE',
+      amounts: { amount: 10 },
+      dimensions: { bankAccount: '9760' },
+    })
+    expect(fee.entries[0].accountCode).toBe('6603.04')
+
+    const receivable = buildScenarioVoucher({
+      scenarioCode: 'S-16',
+      eventType: 'PARENT_REVENUE',
+      amounts: { feeGross: 106, feeNet: 100, vat: 6 },
+      dimensions: S16_DIMS,
+    })
+    expect(receivable.entries[0].accountCode).toBe('1122.01')
+  })
+
   it('keeps the catalog aligned with the scenario master list', () => {
     const catalog = listScenarioCatalog()
     expect(SCENARIO_CATALOG).toHaveLength(21)
-    expect(SCENARIO_TEMPLATES).toHaveLength(14)
+    expect(SCENARIO_TEMPLATES).toHaveLength(19)
     expect(catalog.summary).toEqual({
       total: 21,
       confirmed: 1,
@@ -165,6 +293,11 @@ describe('scenario voucher builder', () => {
       'S02-PLATFORM-SETTLE',
       'S02-PROMOTION',
       'S02-WITHDRAWAL',
+      'S02-REFUND',
+      'S02-1012-ZERO-STORE-DR',
+      'S02-1012-ZERO-STORE-CR',
+      'S02-1012-ZERO-HQ-DR',
+      'S02-1012-ZERO-HQ-CR',
     ])
     expect(s02?.templates.every((template) => !('missing' in template))).toBe(true)
   })

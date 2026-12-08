@@ -52,6 +52,12 @@ function pnlPayload() {
 }
 
 function makeController(pnlOverride?: any) {
+  const mgmtDashboard = {
+    snapshot: jest.fn().mockResolvedValue({
+      meta: { period: '2025-07 至 2026-10' },
+      totals: { revenue: 4272805.36, groupBase: -895922.04 },
+    }),
+  }
   return new FinanceReportingController(
     {} as any,
     pnlOverride || { build: jest.fn().mockResolvedValue(pnlPayload()) },
@@ -61,6 +67,8 @@ function makeController(pnlOverride?: any) {
     {} as any,
     {} as any,
     {} as any,
+    {} as any,
+    mgmtDashboard as any,
   )
 }
 
@@ -117,18 +125,18 @@ describe('FinanceReportingController profit field redaction', () => {
 })
 
 describe('FinanceReportingController management dashboard', () => {
-  it('requires finance:report:profit', () => {
+  it('requires finance:report:profit', async () => {
     const controller = makeController()
-    expect(() =>
+    await expect(
       controller.managementDashboard({ user: { permissions: ['finance:report:view'] } }),
-    ).toThrow(ForbiddenException)
+    ).rejects.toBeInstanceOf(ForbiddenException)
   })
 
-  it('returns the protected management snapshot', () => {
+  it('returns the protected management snapshot', async () => {
     const controller = makeController()
-    const result = controller.managementDashboard({
+    const result: any = await controller.managementDashboard({
       user: { permissions: ['finance:report:view', 'finance:report:profit'] },
-    }) as any
+    })
     expect(result.meta.period).toBe('2025-07 至 2026-10')
     expect(result.totals.revenue).toBe(4272805.36)
     expect(result.totals.groupBase).toBe(-895922.04)
