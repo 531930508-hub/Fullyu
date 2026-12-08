@@ -468,3 +468,17 @@ tag：`prod-presence-20261208-1106-finance-architecture`（ce1cf07）。回滚�
 生产：`2334b08..ff1a585` 推 `main`；`CI/CD` run `48011559965` build-check 07:32:55–07:35:02Z、deploy 07:35:05–07:40:54Z 均 success（15:32–15:40 CST），admin 备份 `/tmp/fullyu-dist-admin.bak-20261208-154002.tar.gz`，PM2 `fullyu-api` 于 15:40:45 重启（server 无代码变更，同版重建）。探针前后：`默认时薪|时薪（元/课时）` 在 `/opt/fullyu/apps/admin/dist/assets` 0 命中；批内新串「导师档案选择等级时按此展示」命中 `index-B2ORuX3j.js`（md5 `0cd9d064…`）与 `index-legacy-DUsJvoCq.js`（md5 `af1a0114…`），公网=ECS；admin index 公网=ECS md5 `c215b5…`；health 200。tag `prod-presence-20261208-1543-trainer-rate`（ff1a585）。
 
 回滚：代码回 `2334b08`；admin 解 `/tmp/fullyu-dist-admin.bak-20261208-154002.tar.gz` 覆盖 `/opt/fullyu/apps/admin/dist`（纯静态，无需重启）；server 无变更。遗留：生产登录后两页未实际点开渲染验证（产物与 chunk 已核）；`qa/worktrees/presence-trainer-rate-20261208` 工作树与 `fix/presence-trainer-rate-20261208` 分支待确认后清理。
+
+---
+
+**2026-12-08 发布记录：导师门户导航让开微信胶囊、提案课程分类读值集、审批售价「元」入库转「分」，测试+生产 `2cc7fb6`。**
+
+范围：仅 4 文件（+83/−4）：`PortalNav.vue` 顶部 padding 改为 `statusBarHeight + headerTop`，9 个导师门户页右上按钮不再与微信胶囊重叠；`proposal-edit/index.vue` 课程分类改读公开值集 `course_tag`（进入页面强刷、值集为空回退内置项、编辑旧提案保留已下线已选值）；`trainer-portal-admin.service.ts` 审批通过建课 `originalPrice` 改为 `Math.round(price * 100)`（提案 `finalPrice` 仍存元）；新增 `money-units.spec.ts` 回归（299→29900、299.5→29950，红绿验证）。不动 admin、DB schema、依赖。
+
+测试（test-presence @ 8.133）：`deploy-test-env.sh presence` 发布 `20261208-162445`（备份 `/root/backups/test-presence-20261208-162445.tar.gz`）。探针：presence-test 16:27:05 重启，`trainer-portal-admin.service.js` md5 `d4dff9f7…` 本地=ECS，含 `Math.round(price * 100)`；health 200；`dicts/items?code=course_tag` 返回 4 项。
+
+生产：`14d3407..2cc7fb6` ff 推 `main`；`CI/CD` run `48019082739` build-check、deploy 两 job 均 success；server 备份 `/tmp/server-dist.bak-20261208-162552.tar.gz`、admin `/tmp/fullyu-dist-admin.bak-20261208-162549.tar.gz`、h5 `/tmp/fullyu-dist-h5.bak-20261208-162549.tar.gz`，PM2 `fullyu-api` 于 16:26:32 重启。探针：`presence.fullyu.cn/api/v1/health` 200；生产 dist 同 md5 `d4dff9f7…` 且含修复串；`dicts/items?code=course_tag` 200/4 项。tag `prod-presence-20261208-1628-trainer-portal`。
+
+小程序：开发版 `1.0.20261208` 已上传（appid `wxa7572dea26f5f4e4`，`__FULL__` 1,006,338 B），发布构建串 `mp-release-gate`（release=生产 / trial·develop=测试）；体验版设置、提审、线上发布仍人工。发布前快照 `~/Desktop/_releases/presence/20261208-162720-v1.0.20261208`。
+
+回滚：代码 `git revert 2cc7fb6`（或重发 `14d3407`）；生产 server 解上述 `server-dist.bak` 覆盖 `/root/fullyu/apps/server/dist` 后 `pm2 restart fullyu-api`，admin/h5 解对应备份覆盖（纯静态）；测试解 `/root/backups/test-presence-20261208-162445.tar.gz` 后重启 `presence-test`；小程序在公众平台回退体验版到上一上传版本。遗留：工作树 `qa/worktrees/presence-trainer-portal-20261208` 与分支 `fix/presence-trainer-portal-20261208` 待确认后清理；导师门户/提案页未在真机逐页点验（产物与门禁已核）。
