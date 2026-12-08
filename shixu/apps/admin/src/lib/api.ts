@@ -225,6 +225,11 @@ export const api = {
       method: 'POST',
       body: { storeId, code }
     }),
+  /** 快递发货列表：品牌仓级操作，与当前门店无关。 */
+  storeShipments: (status: 'awaiting' | 'shipped' | 'all' = 'awaiting') =>
+    request<{ orders: import('./types').Order[] }>('/store/retail/shipments', { query: { status } }),
+  storeShipOrder: (orderId: string, body: { company: string; trackingNo: string }) =>
+    request<{ order: import('./types').Order }>(`/store/retail/${orderId}/ship`, { method: 'POST', body }),
   storeInventory: (storeId: string) =>
     request<{ items: import('./types').StockItem[] }>('/store/inventory', { query: { storeId } }),
   storeUpdateInventory: (storeId: string, items: Array<{ productId: string; grams?: number; soldOut?: boolean }>) =>
@@ -330,6 +335,10 @@ export const api = {
       method: 'PUT',
       body
     }),
+  adminRetailShipping: () =>
+    request<{ policy: import('./types').RetailShippingPolicy }>('/admin/retail-shipping'),
+  adminSaveRetailShipping: (body: Partial<import('./types').RetailShippingPolicy>) =>
+    request<{ policy: import('./types').RetailShippingPolicy }>('/admin/retail-shipping', { method: 'PUT', body }),
 
   adminProducts: () =>
     request<{ products: import('./types').Product[]; categories: import('./types').Category[] }>('/admin/products'),

@@ -400,3 +400,9 @@ CI/部署：run `47973570039`（1823d97）build-check 与 deploy 均 success，1
 导入与验收：`POST /api/v1/finance/group/import/MGMT_PACK` 导入 `轻疗_管报数据集_202507-202610_v2_20261208.xlsx`（sha256 `3e002415…4b374879`），批次 `cmxe432in0000vr18zpff2gfl`：1,917/1,917、`IMPORTED`、金额 5,198,455.64；7 表行数 1,764/30/16/28/26/37/16；`mgmt-pack/status` `allOk=true`（10 项勾稽）；看板 200（meta v3），下钻 base A 5,198,455.64 / B 5,071,300.62；场景 21、模板 19；`/api/v1/health` database/redis ok；`/admin/` 200；`KINGDEE_*` 0 个、导出开关关闭；未创建/确认任何凭证，未新增金蝶快照。发布后把下钻页「测试草稿 · 未发布生产」改为「管理口径 v3 · 未入账 · 折旧待核实」（含期望 fixture，5 套 37 条 Jest 通过）。
 
 tag：`prod-presence-20261208-1106-finance-architecture`（ce1cf07）。回滚：代码回 `f55bcb0`；server/admin/h5 解对应 bak 后重启并复核；DB 备份仅在数据损坏时按批准恢复；additive 表通常保留。未验证/待确认：生产账号登录后的页面级渲染与图表交互；财务签字 §5-1/2/5/6 仍待完成（Q-N21 折旧 B、Q-N22 科目映射、Q-N23 退款/归零模板、S-16 四件套）；`fg_report_snapshot` 未落库定版。
+
+---
+
+**2026-12-07 决定：时叙「带回家」升级为线上零售（到店提货 + 快递到家），不新增小程序；发货管理补在时叙后台既有零售页，作为「时叙 React 后台冻结」规则的一次明确例外（退出条件：零售后台继续变重时整体评估迁 CRM 平台）。**
+
+原因：小红书等渠道问家具/茶包/精油等零售商品时没有线上商品页可付款；时叙本来就是体验式零售入口（「带回家」模块已有商品/购物车/优惠券/汇付支付/退款引擎，零售订单已落 `storeId='brand'`），扩这一层比新开一个小程序便宜且不增加小程序数量。一期以小件快递为主，椅子等大件走小红书店铺人工（不进 v1）。设计稿 `docs/superpowers/specs/2026-12-07-shixu-takehome-online-retail-design.md`，计划 `docs/superpowers/plans/2026-12-07-shixu-takehome-online-retail.md`。不要再讨论“新建商城小程序/独立网页”方案。

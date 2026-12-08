@@ -30,9 +30,10 @@
      2. 标题/品名 → 衬线，字形气质取自首页四张系列图；
      3. 取餐码/杯号 → 等宽，保证数字对齐。 */
   --font-ui: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
-  /* Georgia / Times 负责西文与数字；汉字交给内嵌的 TeaHour Serif（见 serif-font.css），
-     再以各平台自带宋体兜底，避免 Android 只装黑体时整段掉回无衬线。 */
-  --font-display: Georgia, "Times New Roman", "TeaHour Serif", "Songti SC", "STSong", "SimSun", "NSimSun", "Noto Serif SC", "Noto Serif CJK SC", "Source Han Serif SC", "Source Han Serif CN", serif;
+  /* 品牌衬线字体最先加载：内嵌子集同时覆盖中西文与数字（见 serif-font.css），
+     品名里的「0」和「躺椅」由同一字族渲染，不再出现数字用 Georgia、汉字用宋体的混排。
+     加载失败时按各平台宋体兜底，最后才落到 Georgia / Times 的西文兜底。 */
+  --font-display: "TeaHour Serif", "Songti SC", "STSong", "SimSun", "NSimSun", "Noto Serif SC", "Noto Serif CJK SC", "Source Han Serif SC", "Source Han Serif CN", Georgia, "Times New Roman", serif;
   --font-code: ui-monospace, Menlo, "SF Mono", monospace;
   --font: var(--font-ui);
   --serif: var(--font-display);

@@ -78,12 +78,12 @@ const SECTION_TITLE: Record<Section, string> = {
   logs: '操作记录'
 };
 
-/** 门店页面的权限映射；菜单本身来自 lib/nav.ts 的统一导航。 */
-const SECTION_PERM: Record<Section, string> = {
+/** 门店页面的权限映射；菜单本身来自 lib/nav.ts 的统一导航。数组表示任一命中即可进入。 */
+const SECTION_PERM: Record<Section, string | string[]> = {
   workbench: 'pos:use',
   attendance: 'attendance:clock',
   assisted: 'pos:use',
-  retail: 'retail:handover',
+  retail: ['retail:handover', 'retail:ship'],
   orders: 'order:view',
   inventory: 'store:stock',
   losses: 'loss:report',
@@ -107,12 +107,16 @@ export function StoreApp() {
 
   const segment = (location.pathname.replace(/^\/store\/?/, '').split('/')[0] || 'workbench') as Section;
   const nav = visibleNav(can);
+  const sectionAllowed = (key: Section) => {
+    const perm = SECTION_PERM[key];
+    return Array.isArray(perm) ? perm.some(can) : can(perm);
+  };
   // 操作记录在统一导航里只有后台一个入口，但 /store/logs 深链仍然可用。
   const section: Section | undefined =
-    SECTION_PERM[segment] && can(SECTION_PERM[segment])
+    SECTION_PERM[segment] && sectionAllowed(segment)
       ? segment
       : (['workbench', 'attendance', 'assisted', 'retail', 'orders', 'inventory', 'losses', 'devices'] as Section[]).find((key) =>
-          can(SECTION_PERM[key])
+          sectionAllowed(key)
         );
   const allowed = Boolean(section);
 
@@ -180,7 +184,7 @@ export function StoreApp() {
         <AssistedOrder store={store} can={can} staffId={staff.id} onCompleted={refresh} />
       ) : null}
       {allowed && section === 'retail' ? (
-        <RetailSection store={store} onOpenOrder={setOrderId} onChanged={refresh} />
+        <RetailSection store={store} can={can} onOpenOrder={setOrderId} onChanged={refresh} />
       ) : null}
       {allowed && section === 'orders' ? (
         <OrdersSection store={store} can={can} version={version} onOpenOrder={setOrderId} />
@@ -1815,6 +1819,38 @@ function AssistedOrder({
 
 function RetailSection({
   store,
+  can,
+  onOpenOrder,
+  onChanged
+}: {
+  store: Store;
+  can: (permission: string) => boolean;
+  onOpenOrder: (id: string) => void;
+  onChanged: () => void;
+}) {
+  const handover = can('retail:handover');
+  const shipping = can('retail:ship');
+  return (
+    <>
+      <PageHead
+        eyebrow="Retail"
+        title="零售提取"
+        description={
+          handover && shipping
+            ? '到店提货在上方核验提货码；快递订单在下方按品牌仓发货。'
+            : handover
+              ? '零售订单在任意门店通用。输入 4 位提货码即完成核验，确认交付后扣减本店零售库存。'
+              : '顾客在小程序「带回家」选择快递并支付后，在这里填写快递公司与运单号完成发货。'
+        }
+      />
+      {handover ? <RetailHandover store={store} onOpenOrder={onOpenOrder} onChanged={onChanged} /> : null}
+      {shipping ? <RetailShipping onChanged={onChanged} /> : null}
+    </>
+  );
+}
+
+function RetailHandover({
+  store,
   onOpenOrder,
   onChanged
 }: {
@@ -1877,13 +1913,6 @@ function RetailSection({
 
   return (
     <>
-      <PageHead
-        eyebrow="Retail handover"
-        title="零售提取"
-        description="零售订单在任意门店通用。输入 4 位提货码即完成核验，确认交付后扣减本店零售库存。"
-        actions={<Badge tone="neutral">{awaiting.data?.orders.length || 0} 笔待提货</Badge>}
-      />
-
       <div className="retail-lookup">
         <Panel title="核验提货码" description="提货码为 4 位数字。输入完成后自动校验，不需要再点查询。">
           <form
@@ -1953,9 +1982,12 @@ function RetailSection({
           title="待提货订单"
           description="零售订单不指定提货门店，哪家店都可以核验交付。"
           actions={
-            <button type="button" className="btn btn-sm btn-ghost" onClick={() => awaiting.reload()}>
-              <Icon name="refresh" size={13} /> 刷新
-            </button>
+            <div className="flex" style={{ gap: 8, alignItems: 'center' }}>
+              <Badge tone="neutral">{awaiting.data?.orders.length || 0} 笔待提货</Badge>
+              <button type="button" className="btn btn-sm btn-ghost" onClick={() => awaiting.reload()}>
+                <Icon name="refresh" size={13} /> 刷新
+              </button>
+            </div>
           }
         >
           {awaiting.loading && !awaiting.data ? (
@@ -2002,6 +2034,176 @@ function RetailSection({
           setCode(parsed);
         }}
       />
+    </>
+  );
+}
+
+/* ------------------------------ 快递发货 ------------------------------ */
+
+function RetailShipping({ onChanged }: { onChanged: () => void }) {
+  const notify = useToast();
+  const [status, setStatus] = useState<'awaiting' | 'shipped'>('awaiting');
+  const shipments = useApi(() => api.storeShipments(status), [status]);
+  const [shipping, setShipping] = useState<Order | null>(null);
+  const [company, setCompany] = useState('');
+  const [trackingNo, setTrackingNo] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const openShip = (order: Order) => {
+    setShipping(order);
+    setCompany('');
+    setTrackingNo('');
+    setError(null);
+  };
+
+  const closeShip = () => {
+    if (busy) return;
+    setShipping(null);
+    setError(null);
+  };
+
+  const submit = async () => {
+    if (!shipping) return;
+    if (!company.trim() || !trackingNo.trim()) {
+      setError('请填写快递公司与运单号');
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await api.storeShipOrder(shipping.id, {
+        company: company.trim(),
+        trackingNo: trackingNo.trim()
+      });
+      notify(`${result.order.number} 已发货`, 'ok');
+      setShipping(null);
+      onChanged();
+      shipments.reload({ silent: true }).catch(() => undefined);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '发货失败');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <Panel
+        title="快递发货"
+        description="品牌仓操作，与当前门店无关。顾客支付后进入待发货，填写快递公司与运单号即完成发货。"
+        actions={
+          <div className="flex" style={{ gap: 8, alignItems: 'center' }}>
+            <Segmented
+              value={status}
+              onChange={setStatus}
+              ariaLabel="发货状态筛选"
+              options={[
+                { value: 'awaiting', label: '待发货' },
+                { value: 'shipped', label: '已发货' }
+              ]}
+            />
+            <button type="button" className="btn btn-sm btn-ghost" onClick={() => shipments.reload()}>
+              <Icon name="refresh" size={13} /> 刷新
+            </button>
+          </div>
+        }
+      >
+        {shipments.loading && !shipments.data ? (
+          <Spinner label="正在读取" />
+        ) : shipments.error ? (
+          <div style={{ padding: 20 }}>
+            <InlineError message={shipments.error} />
+          </div>
+        ) : !shipments.data?.orders.length ? (
+          <EmptyState
+            icon="bag"
+            title={status === 'awaiting' ? '暂无待发货订单' : '暂无已发货订单'}
+            description={
+              status === 'awaiting'
+                ? '顾客在小程序「带回家」选择快递并支付后会出现在这里。'
+                : '发货后的订单会保留在这里，方便按运单号查件。'
+            }
+          />
+        ) : (
+          <div style={{ display: 'grid', gap: 10 }}>
+            {shipments.data.orders.map((order) => (
+              <div
+                key={order.id}
+                style={{ border: '1px solid var(--line)', borderRadius: 12, padding: 12, background: 'var(--card)' }}
+              >
+                <div className="flex between" style={{ gap: 8, marginBottom: 4 }}>
+                  <span className="mono strong">{order.number}</span>
+                  <span className="tiny muted">{dateTimeText(order.createdAt)}</span>
+                </div>
+                <div className="small">
+                  {order.receiverName} · {order.receiverPhone}
+                </div>
+                <div className="tiny muted">{order.receiverAddress}</div>
+                <div className="small" style={{ marginTop: 6 }}>
+                  {order.items.map((item) => `${item.name} ×${item.qty}`).join(' · ')}
+                </div>
+                <div className="flex between" style={{ marginTop: 8, gap: 8 }}>
+                  <span className="tiny muted">
+                    商品 {money(order.totalCents - order.shippingFeeCents)} + 运费 {money(order.shippingFeeCents)}
+                  </span>
+                  {order.status === 'awaiting' ? (
+                    <button type="button" className="btn btn-sm btn-primary" onClick={() => openShip(order)}>
+                      发货
+                    </button>
+                  ) : (
+                    <span className="tiny muted">
+                      {order.shippingCompany} · {order.shippingNo}
+                      {order.shippedAt ? ` · ${timeText(order.shippedAt)}` : ''}
+                    </span>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </Panel>
+
+      <Modal
+        open={Boolean(shipping)}
+        title={`发货 ${shipping?.number || ''}`}
+        description="填写快递公司与运单号后，顾客在小程序订单里能看到物流信息。"
+        onClose={closeShip}
+        dismissable={!busy}
+        footer={
+          <>
+            <button type="button" className="btn btn-ghost" onClick={closeShip} disabled={busy}>
+              取消
+            </button>
+            <button type="button" className="btn btn-primary" onClick={submit} disabled={busy}>
+              {busy ? '正在提交…' : '确认发货'}
+            </button>
+          </>
+        }
+      >
+        <div className="form-grid">
+          <Field label="快递公司">
+            <input
+              className="input"
+              value={company}
+              onChange={(event) => setCompany(event.target.value)}
+              placeholder="顺丰 / 中通 / 圆通…"
+              maxLength={40}
+              autoFocus
+            />
+          </Field>
+          <Field label="运单号">
+            <input
+              className="input"
+              value={trackingNo}
+              onChange={(event) => setTrackingNo(event.target.value)}
+              placeholder="填写快递单号"
+              maxLength={60}
+            />
+          </Field>
+        </div>
+        {error ? <InlineError message={error} /> : null}
+      </Modal>
     </>
   );
 }

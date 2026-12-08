@@ -13,9 +13,17 @@ export const PENDING_WINDOW_MS = 3 * 60 * 60 * 1000;
 /** 零售待提货最多保留四十八小时，超过视为顾客已不需要首页提醒。 */
 export const RETAIL_WINDOW_MS = 48 * 60 * 60 * 1000;
 
+/** 快递到家的订单不挂首页取茶票，也不进提货列表；包裹状态在订单卡与回执里看。 */
+function isShipOrder(order) {
+  return Boolean(order && order.fulfillment === 'ship');
+}
+
 export function isReadyPickup(order) {
   if (!order || order.paymentStatus !== 'paid') return false;
-  if (order.business === 'retail') return order.status === 'awaiting' || order.status === 'ready';
+  if (order.business === 'retail') {
+    if (isShipOrder(order)) return false;
+    return order.status === 'awaiting' || order.status === 'ready';
+  }
   return order.status === 'ready';
 }
 
@@ -62,7 +70,10 @@ function createdAtValue(order) {
 export function isPickupOrder(order) {
   if (!order || order.paymentStatus !== 'paid') return false;
   if (!['pending', 'ready', 'awaiting'].includes(order.status)) return false;
-  if (order.business === 'retail') return order.status === 'awaiting' || order.status === 'ready';
+  if (order.business === 'retail') {
+    if (isShipOrder(order)) return false;
+    return order.status === 'awaiting' || order.status === 'ready';
+  }
   return order.status === 'pending' || order.status === 'ready';
 }
 

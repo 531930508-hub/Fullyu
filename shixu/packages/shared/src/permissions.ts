@@ -13,7 +13,7 @@ export const PERMISSION_MODULES = [
   { key: 'log', name: '操作记录' }
 ] as const;
 
-/** 41 个权限点；level: MENU=页面可见 / ACTION=操作 / FIELD=敏感字段。 */
+/** 43 个权限点；level: MENU=页面可见 / ACTION=操作 / FIELD=敏感字段。 */
 export const PERMISSIONS = [
   { code: 'dashboard:view', name: '经营概览', module: 'dashboard', level: 'MENU' },
   { code: 'dashboard:profit', name: '利润与成本（敏感）', module: 'dashboard', level: 'FIELD' },
@@ -32,6 +32,8 @@ export const PERMISSIONS = [
   { code: 'store:device', name: '本店设备', module: 'store', level: 'MENU' },
   { code: 'pos:use', name: '营业台与代点', module: 'order', level: 'MENU' },
   { code: 'retail:handover', name: '零售实物交付', module: 'order', level: 'ACTION' },
+  { code: 'retail:ship', name: '零售快递发货', module: 'order', level: 'ACTION' },
+  { code: 'retail:settings', name: '零售配送设置', module: 'order', level: 'ACTION' },
   { code: 'order:view', name: '订单查看', module: 'order', level: 'MENU' },
   { code: 'order:refund', name: '限额内直接退款', module: 'order', level: 'ACTION' },
   { code: 'order:refund:request', name: '发起退款申请', module: 'order', level: 'ACTION' },
@@ -102,7 +104,7 @@ export const ROLE_TEMPLATES: RoleTemplate[] = [
     perms: [
       'dashboard:view', 'product:view', 'product:edit', 'product:price',
       'product:publish', 'mapping:view', 'mapping:edit', 'store:config',
-      'store:config:edit', 'order:view', 'loss:view', 'loss:approve',
+      'store:config:edit', 'order:view', 'retail:ship', 'retail:settings', 'loss:view', 'loss:approve',
       'loss:config', 'approval:view', 'coupon:view', 'coupon:manage', 'log:view',
       'attendance:view', 'attendance:approve',
       'hr:view', 'hr:edit', 'hr:sensitive'

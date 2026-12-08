@@ -50,6 +50,14 @@ describe('运营台导航分组', () => {
     expect(groups[0].items.map((item) => item.key)).toEqual(['admin/overview']);
   });
 
+  it('零售提取对提货核验与快递发货两类权限任一命中即可见', () => {
+    const onlyHandover = visibleNav(canFrom(['retail:handover'])).map((item) => item.key);
+    const onlyShip = visibleNav(canFrom(['retail:ship'])).map((item) => item.key);
+    expect(onlyHandover).toContain('store/retail');
+    expect(onlyShip).toContain('store/retail');
+    expect(visibleNav(canFrom(['order:view'])).map((item) => item.key)).not.toContain('store/retail');
+  });
+
   it('所有菜单要么是一级直达，要么落在声明的一级分组内', () => {
     const nav = visibleNav(allowAll);
     const pinnedKeys = pinnedNav(nav).map((item) => item.key);
