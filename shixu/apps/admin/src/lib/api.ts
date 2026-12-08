@@ -387,6 +387,8 @@ export const api = {
 
   adminEmployees: (query: { status?: string; storeId?: string; keyword?: string } = {}) =>
     request<import('./types').EmployeeList>('/admin/employees', { query }),
+  adminEmployeesExport: (query: { status?: string; storeId?: string; keyword?: string } = {}) =>
+    request<{ rows: import('./types').EmployeeRow[]; exportedAt: number }>('/admin/employees/export', { query }),
   adminEmployee: (id: string) => request<import('./types').EmployeeDetail>(`/admin/employees/${id}`),
   adminEmployeeAccounts: () => request<{ rows: import('./types').EmployeeAccount[] }>('/admin/employees/accounts'),
   adminEmployeeInvites: () =>
@@ -409,6 +411,7 @@ export const api = {
       idNumber?: string;
       bankAccount?: string;
       uniformSize?: string;
+      shoeSize?: string;
       storeIds?: string[];
     }
   ) => request<import('./types').EmployeeDetail>(`/admin/employees/${id}`, { method: 'PATCH', body }),
@@ -423,8 +426,6 @@ export const api = {
       method: 'PATCH',
       body: { userId }
     }),
-  adminRevealEmployee: (id: string, field: 'idNumber' | 'bankAccount') =>
-    request<{ field: string; value: string }>(`/admin/employees/${id}/reveal`, { method: 'POST', body: { field } }),
   /** 证件照只经鉴权接口返回，转成本地 object URL 给 <img>，用完由调用方 revoke。 */
   adminEmployeeDocument: (id: string, kind: 'idFront' | 'idBack') =>
     authorizedBlob(`/admin/employees/${id}/documents/${kind}`),
@@ -443,6 +444,7 @@ export const api = {
       idNumber: string;
       bankAccount: string;
       uniformSize: string;
+      shoeSize: string;
       idFront: import('./types').OnboardPhoto;
       idBack: import('./types').OnboardPhoto;
       consent: true;

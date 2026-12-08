@@ -33,7 +33,3 @@ export const statusLabel = (status: string): string => {
   };
   return labels[status] || status;
 };
-
-/** 敏感字段的展示名（只用于日志与界面）。 */
-export const sensitiveFieldLabel = (field: string): string =>
-  field === 'bankAccount' ? '银行卡号' : '身份证号';

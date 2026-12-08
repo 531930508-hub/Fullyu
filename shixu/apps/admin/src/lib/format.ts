@@ -197,3 +197,8 @@ export function csvCell(value: unknown) {
   const text = String(value ?? '');
   return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
+
+/** Excel 文本锁：长数字（手机号/身份证/银行卡）加 ="…" 防止被识别成科学计数法。 */
+export function csvLocked(value: unknown) {
+  return `="${String(value ?? '').replace(/"/g, '""')}"`;
+}
