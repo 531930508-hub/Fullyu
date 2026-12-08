@@ -16,7 +16,10 @@ const loginSchema = z.object({
 
 const changePasswordSchema = z.object({
   oldPassword: z.string().min(1, '请填写原密码').max(72, '密码最多 72 位'),
-  newPassword: z.string().min(1, '请填写新密码').max(72, '密码最多 72 位')
+  newPassword: z
+    .string()
+    .min(8, '新密码至少 8 位')
+    .max(72, '密码最多 72 位')
 });
 
 const sessionSchema = z.object({

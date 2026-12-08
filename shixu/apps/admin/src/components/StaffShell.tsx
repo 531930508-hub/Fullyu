@@ -118,6 +118,8 @@ export function StaffShell({
     event?.preventDefault();
     if (!pwdForm.oldPassword) return setPwdError('请输入原密码');
     if (!pwdForm.newPassword) return setPwdError('请输入新密码');
+    if (pwdForm.newPassword.length < 8) return setPwdError('新密码至少 8 位');
+    if (pwdForm.newPassword.length > 72) return setPwdError('新密码最多 72 位');
     if (pwdForm.newPassword !== pwdForm.confirmPassword) return setPwdError('两次输入的新密码不一致');
     setPwdBusy(true);
     setPwdError(null);
