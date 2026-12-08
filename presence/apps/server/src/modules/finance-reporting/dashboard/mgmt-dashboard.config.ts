@@ -769,6 +769,6 @@ export const MGMT_L2_ORDER: Record<string, string[]> = {
 export const MGMT_DRILL_META = {
   version: 'v3-cost-drilldown-db',
   title: '费用下钻 · 科目树 → 具体流水',
-  status: '测试草稿 · 折旧待核实 · 未发布生产',
+  status: '管理口径 v3 · 未入账 · 折旧待核实',
 } as const
 
