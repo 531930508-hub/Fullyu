@@ -41,7 +41,6 @@
                 </div>
                 <div style="display: flex; gap: 24px; margin-top: 8px; color: #999; font-size: 12px;">
                   <span>积分 {{ trainer.seedsBalance }}</span>
-                  <span>时薪 ¥{{ trainer.hourlyRate }}</span>
                 </div>
               </div>
             </div>
@@ -97,9 +96,6 @@
               </a-form-item>
               <a-form-item label="头衔标签">
                 <a-input v-model:value="editForm.certBadge" placeholder="如：资深导师 / 教培总监（展示在导师名称旁）" />
-              </a-form-item>
-              <a-form-item label="时薪（由等级配置决定，不可修改）">
-                <a-input-number :value="getLevelRate(editForm.level)" disabled style="width: 100%" :formatter="(v: any) => `¥ ${v}`" />
               </a-form-item>
               <a-form-item label="关联用户">
                 <a-input :value="currentTrainer.user?.nickname + ' / ' + currentTrainer.user?.phone" disabled />
@@ -196,11 +192,6 @@
               <a-switch v-model:checked="addForm.seedifyCert" checked-children="已认证" un-checked-children="未认证" />
             </a-form-item>
           </a-col>
-          <a-col :span="12">
-            <a-form-item label="时薪（自动取等级配置）">
-              <a-input-number :value="getLevelRate(addForm.level)" disabled style="width: 100%" :formatter="(v: any) => `¥ ${v}`" />
-            </a-form-item>
-          </a-col>
         </a-row>
         <a-form-item label="擅长课程（可多个，回车添加）">
           <a-select v-model:value="addForm.specialties" mode="tags" placeholder="输入擅长课程后回车" style="width: 100%" />
@@ -235,14 +226,8 @@ import { adminListUsers } from '@/api/user'
 // 导师等级来自后端 trainer-levels 接口
 const rawLevels = ref<any[]>([])
 const levelOptions = computed(() =>
-  rawLevels.value.map((lv: any) => ({ value: String(lv.level), label: lv.name, hourlyRate: Number(lv.hourlyRate) })),
+  rawLevels.value.map((lv: any) => ({ value: String(lv.level), label: lv.name })),
 )
-
-/** 根据等级获取对应时薪 */
-function getLevelRate(level: number) {
-  const found = rawLevels.value.find((lv: any) => Number(lv.level) === Number(level))
-  return found ? Number(found.hourlyRate) : 0
-}
 
 const keyword = ref('')
 const filterLevel = ref('')
