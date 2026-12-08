@@ -506,3 +506,15 @@ tag：`prod-presence-20261208-1106-finance-architecture`（ce1cf07）。回滚�
 **2026-12-08 决定：时叙合作者管理对 `hr:view` 明文展示手机号/身份证/银行卡并支持名册 CSV 导出；入职新增鞋码（34–47 必填）；店长与财务角色收回 `hr:*` 权限。**
 
 原因：合作者页面原本打码且需逐条解锁，总部无法核对也无法导出；权限只放给超管与总部运营（用户确认：店长、财务都移除）。实现口径：证件照与审核仍限 `hr:sensitive`；导出 `GET /admin/employees/export` 复用列表筛选与数据范围，写「导出合作者名册」日志且不落证件号；CSV 带 UTF-8 BOM，长数字加 `="…"` 文本锁；`employees.shoe_size` 只增列（空串=存量未填）。验证：`employees.spec.ts` 11/11，server/admin `tsc --noEmit` 通过，`release-check --project shixu` 通过；测试 18:40、生产 18:43 部署，tag `prod-shixu-20261208-1843`。不要再讨论「是否打码/是否需要解锁/导出格式选型」。
+
+---
+
+**2026-12-08 发布记录：导师可授课时间（场地/日期/1 小时时段）+ 删除场地前拦截预约，测试+生产 `1a97ae9`。**
+
+范围：本批三部分——① 导师可授课时间全链路（server 纯函数/公开 slots/me/updateMe/审批写读、admin 审核详情格式化、小程序 AvailabilityPicker/维护页/申请页/首页新卡）；② 此前本地 main 两条未发布提交（`c08790b` 删除场地前统计预约并友好拦截、`b3b749d` 决策文档），经用户确认「一起发布」；③ 合并 `origin/main`（时叙 `f7a76eb`、`393f594`）。DB 仅新增可空列 `trainer_profiles.availability JSON NULL`。小程序开发版 `1.0.20261208.2` 已上传（`__FULL__` 1,022,523 B，release gate OK），体验版/提审/发布人工。
+
+测试（test-presence @ 8.133）：`release-check.sh --project presence` 9/9；部署 `20261208-183835`（dist 备份 `/root/backups/test-presence-20261208-183835.tar.gz`）；手工补 schema + `prisma generate`、shared dist（备份 `/root/backups/test-presence-shared-20261208-182213.tar.gz`）与 DDL；DB 备份 `/opt/presence-test/backups/presence-before-trainer-availability-20261208-180606.sql.gz`。探针：health 200；slots 2026-12-29 19:00/20:00=false、18:00/21:00=true；登录态 `me/updateMe` 合法保存、占用拒绝、超 90 天拒绝、恢复为空；`venue.service.js` md5 本地=ECS 且含「预约记录」。
+
+生产（presence @ 120.55.36.3）：`393f594..1a97ae9` 推 `main`；`CI/CD` run `48043177157` build-check 全绿，deploy 在「Deploy server over SSH」失败——生产库历史漂移使非交互 `prisma db push` 被跳过，缺列兜底检出 `ADD COLUMN availability` 后按设计中止。此时为半部署：admin/H5 已换新（18:48），`apps/server/dist` 已清空，PM2 旧进程靠内存运行。经用户授权（先选「补列+重跑 CI」，后改「手工收尾」）：生产库执行 `ALTER TABLE trainer_profiles ADD COLUMN availability JSON NULL`（前 `[]` → 后 `json/YES`，复核 `no_additive_gap`；遗留 17 处 DROP 漂移不拦）；ECS 上按 CI 同款顺序补跑 shared build → `prisma generate` → `npx tsc` → `pm2 restart fullyu-api`（restart_time=9，health attempt 2 通过）。探针：公网 health 200；slots 200（09:00–21:00 共 12 格全 true，该场地当日无预约）；admin index md5 `2dbf76aa…`（基线 `16d11647…`），chunk `index-legacy-B0ft2ZUK.js` 含 `availability` 审核渲染分支；H5 目录含 `pages-trainer-portal-availability-index.*`，默认站 80 200；DB 列已存在。tag `prod-presence-20261208-1923-trainer-availability`（`1a97ae9`）。注意：该次 CI run 仍为红（未重跑），后续触碰 `presence/**` 的 main push 会正常触发新 run。
+
+回滚：代码回 `393f594`；server 解 `/tmp/server-dist.bak-20261208-184918.tar.gz` 覆盖 `apps/server/dist` 后 `pm2 restart fullyu-api`；admin/h5 解 `/tmp/fullyu-dist-admin.bak-20261208-184915.tar.gz`、`/tmp/fullyu-dist-h5.bak-20261208-184915.tar.gz` 覆盖（纯静态）；DB 可 `ALTER TABLE trainer_profiles DROP COLUMN availability`（新增可空列，旧代码不读）。遗留：生产未用真实导师账号走 `me/updateMe`（公开 slots 与 admin 产物已核）；体验版/提审/发布人工；工作树 `presence-trainer-availability-20261208`、`presence-trainer-portal-20261208` 与对应分支待确认后清理。
