@@ -386,3 +386,17 @@ jar 从 `git archive origin/main` 干净导出、JDK17（release=8）打包，sh
 验证：Jest 场景/凭证 3 套 25 条全过（模板数 19、S-02 模板 8）、`tsc --noEmit` 与 `nest build` 通过；测试服发布 `20261208-014610`（备份 `/root/backups/test-presence-20261208-014610.tar.gz`），端到端 21/21 通过：S-07/S-16 预览由 `ACCOUNT_NOT_DETAIL` 变为 `SUGGESTED`（仅剩场景/模板未确认警告）；退款预览 `READY`（借贷各 103.00，科目 6001/2221.02/6601.10/1012），缺 `sourceId` 或主体错配均被阻断；门店归零 `1221.05/1012`、总部镜像 `1012/2241.05` 预览 `READY`；结算与退款草稿 `TEST-FU-202612-001/002` 落库后删除，未确认、未推送、无金蝶快照、无业务残留。测试库仍无 `KINGDEE_*`，导出开关未开。
 
 回滚：解 `/root/backups/test-presence-20261208-014610.tar.gz` 到 `/opt/presence-test/app/apps/server/dist` 后重启 `presence-test`；代码回到提交 `369f73d`。生产零接触、未推 main。遗留：Q-N21 折旧 B 逐月拆分待财务确认；Q-N23 退款/归零模板待财务复核；Q-N24 金蝶最小联调清单已出（`00-总方案/11-金蝶最小联调清单-20261208.md`），Q-N25 辅助核算到金蝶档案映射待建。
+
+---
+
+**2026-12-08 发布记录：在场财务三阶段全量发生产 `ce1cf07`（导入管线 + DB 管报 + 场景 19 模板）；生产库先备份后 additive 7 表 + `MGMT_PACK`；首次管报导入 1,917 行。**
+
+授权与窗口：田昊当日明确「发布生产」，范围「全量代码 + 导入 1,917 行」，库变更「备份后加表」，并确认「授权白天发布，现在全量执行」（非凌晨窗口，属一次性例外，不延续）。基线 `f55bcb0`（tag `prod-presence-20261207-1408-dashboard-fullui`）。功能分支 `feat/finance-architecture-20261208` 在干净 release 工作树合并 `origin/main`（merge `53c5b5c`，fixture 修复 `b742ec2`，controller 测试异步化 `1823d97`），二轮修下钻文案 `ce1cf07`。
+
+DB：`mysqldump 8.4` 需 RELOAD（应用账号无），改用 Node+Prisma 逐表导出可还原 SQL 逻辑备份：`/root/backups/prod-presence-db-20261208-1044.sql.gz`（116 表 / 12,867 行 / 2,506,217 B / sha256 `f5194421c0a26d3be2fef9ce31f7c208bb140aa8dbb8ac068b758079d96239e9`；`gzip -t` 通过，含 CREATE TABLE 与 INSERT；manifest 同行数）。additive diff 仅 1 条 `fg_import_batch.dataset` 枚举追加 `MGMT_PACK` + 7 张 `fg_mgmt_*` 建表；先备份后应用，应用后 7 表存在、枚举含 `MGMT_PACK`、`fg_import_batch` 原 11 行不变。首次 dump 因 Prisma `SHOW CREATE TABLE` 列名取错（f0/f1）写出 116 处 `undefined;`，已修正重导并复核建表数=116。
+
+CI/部署：run `47973570039`（1823d97）build-check 与 deploy 均 success，10:49–10:50 CST 上线（server/admin/h5 同步，PM2 首次重启）；run `47975523417`（ce1cf07）11:02–11:05 CST，PM2 于 11:04:58 二次重启，健康探针通过。部署备份：server `/tmp/server-dist.bak-20261208-104903.tar.gz`、`/tmp/server-dist.bak-20261208-110406.tar.gz`；admin `/tmp/fullyu-dist-admin.bak-20261208-104901.tar.gz`、`-110404.tar.gz`；h5 同时间戳。
+
+导入与验收：`POST /api/v1/finance/group/import/MGMT_PACK` 导入 `轻疗_管报数据集_202507-202610_v2_20261208.xlsx`（sha256 `3e002415…4b374879`），批次 `cmxe432in0000vr18zpff2gfl`：1,917/1,917、`IMPORTED`、金额 5,198,455.64；7 表行数 1,764/30/16/28/26/37/16；`mgmt-pack/status` `allOk=true`（10 项勾稽）；看板 200（meta v3），下钻 base A 5,198,455.64 / B 5,071,300.62；场景 21、模板 19；`/api/v1/health` database/redis ok；`/admin/` 200；`KINGDEE_*` 0 个、导出开关关闭；未创建/确认任何凭证，未新增金蝶快照。发布后把下钻页「测试草稿 · 未发布生产」改为「管理口径 v3 · 未入账 · 折旧待核实」（含期望 fixture，5 套 37 条 Jest 通过）。
+
+tag：`prod-presence-20261208-1106-finance-architecture`（ce1cf07）。回滚：代码回 `f55bcb0`；server/admin/h5 解对应 bak 后重启并复核；DB 备份仅在数据损坏时按批准恢复；additive 表通常保留。未验证/待确认：生产账号登录后的页面级渲染与图表交互；财务签字 §5-1/2/5/6 仍待完成（Q-N21 折旧 B、Q-N22 科目映射、Q-N23 退款/归零模板、S-16 四件套）；`fg_report_snapshot` 未落库定版。
