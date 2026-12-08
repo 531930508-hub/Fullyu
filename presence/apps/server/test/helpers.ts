@@ -357,11 +357,12 @@ export function refundNotify(orderId: string, txId = 'TX_TEST', reqSeqId?: strin
   })
 }
 
-/** 构造支付回调报文 */
-export function payNotify(orderId: string, txId = 'TX_TEST') {
+/** 构造支付回调报文：amountFen 必须与订单应付一致，否则会被金额闸门拒绝 */
+export function payNotify(orderId: string, amountFen: number, txId = 'TX_TEST') {
   return JSON.stringify({
     out_trade_no: orderId,
     transaction_id: txId,
     trade_state: 'SUCCESS',
+    amount: { total: amountFen, payer_total: amountFen },
   })
 }

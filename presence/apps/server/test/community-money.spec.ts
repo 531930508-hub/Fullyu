@@ -89,7 +89,7 @@ describe('社群年费资金链路与权益', () => {
   it('支付成功开通一年，重复加入不重复计数', async () => {
     const user = await seeder.user()
     const joined = await communityService.join(communityId, user.id)
-    await ctx.payment.handleNotify(payNotify(joined.orderId!, 'TX_COMMUNITY'))
+    await ctx.payment.handleNotify(payNotify(joined.orderId!, 10000, 'TX_COMMUNITY'))
 
     const order = await getOrder(joined.orderId!)
     expect(order!.status).toBe('PAID')
