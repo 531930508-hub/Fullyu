@@ -482,3 +482,9 @@ tag：`prod-presence-20261208-1106-finance-architecture`（ce1cf07）。回滚�
 小程序：开发版 `1.0.20261208` 已上传（appid `wxa7572dea26f5f4e4`，`__FULL__` 1,006,338 B），发布构建串 `mp-release-gate`（release=生产 / trial·develop=测试）；体验版设置、提审、线上发布仍人工。发布前快照 `~/Desktop/_releases/presence/20261208-162720-v1.0.20261208`。
 
 回滚：代码 `git revert 2cc7fb6`（或重发 `14d3407`）；生产 server 解上述 `server-dist.bak` 覆盖 `/root/fullyu/apps/server/dist` 后 `pm2 restart fullyu-api`，admin/h5 解对应备份覆盖（纯静态）；测试解 `/root/backups/test-presence-20261208-162445.tar.gz` 后重启 `presence-test`；小程序在公众平台回退体验版到上一上传版本。遗留：工作树 `qa/worktrees/presence-trainer-portal-20261208` 与分支 `fix/presence-trainer-portal-20261208` 待确认后清理；导师门户/提案页未在真机逐页点验（产物与门禁已核）。
+
+---
+
+**2026-12-08 决定：删除场地前先统计预约记录，存在预约时返回业务提示，不再透出 `venue_id` 外键报错。**
+
+原因：`venues` 有两条 `ON DELETE RESTRICT` 外键（`courses.venue_id`、`venue_reservations.venue_id`），`VenueService.remove()` 只拦截了课程；纯租赁/内部预约占用的场地会直接触发 Prisma P2003（用户报错 `Foreign key constraint violated: venue_id`）。现删除前统计预约数并拦截「该场地存在 N 条预约记录，请先取消预约后再删除」，保留合同/收款等财务追溯数据（方案经用户确认：友好拦截，不级联删除）。验证：新增 `presence/apps/server/test/venue-remove.spec.ts`，旧实现复现同款外键报错（红），修复后 3/3 通过；`course-venue-lifecycle` 8/8 回归通过；`tsc --noEmit` 与 `nest build` 通过。当前仅本地提交，未推送、未部署。
