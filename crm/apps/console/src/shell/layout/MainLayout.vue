@@ -45,8 +45,17 @@ function onMenuClick(info: { key: string }) {
 }
 
 function logout() {
+  const token = session.token
   session.logout()
   router.push('/login')
+  // 本地清态后仍要让服务端撤销令牌；失败不影响本次退出，令牌按 12 小时自然过期。
+  if (token) {
+    void fetch('/api/auth/logout', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      keepalive: true
+    }).catch(() => undefined)
+  }
 }
 </script>
 

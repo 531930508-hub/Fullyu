@@ -42,7 +42,7 @@ export type RetreatOrderView = {
   refundTime?: string | null;
 };
 
-export type RetreatRefundResult = RetreatOrderView & {
+export type RetreatRefundResult = Omit<RetreatOrderView, 'crmRefunded'> & {
   crmRefunded?: boolean;
   replayed?: boolean;
   amountMismatch?: boolean;
@@ -101,8 +101,51 @@ export class RetreatPaymentClient {
     return this.call('GET', '/crm-internal/member-card/order', undefined, { orderSn });
   }
 
-  refund(input: RetreatRefundInput): Promise<RetreatRefundResult> {
-    return this.call('POST', '/crm-internal/member-card/refund', input);
+  /**
+   * 代客退款。网络中断、超时与 5xx 都可能已在轻疗侧处理，结果未知，
+   * 此时先回查订单：已退款按成功返回，否则明确提示“待确认”，
+   * 不能沿用“未发生任何资金变动”的肯定说法。
+   */
+  async refund(input: RetreatRefundInput): Promise<RetreatRefundResult> {
+    try {
+      return await this.call('POST', '/crm-internal/member-card/refund', input);
+    } catch (error) {
+      if (!this.unknownRefundOutcome(error)) throw error;
+      const remote = await this.lookupOrderAfterUnknown(input.orderSn);
+      if (remote?.state === 3) {
+        this.logger.warn(`退款请求结果未知，但轻疗订单已退款 orderSn=${input.orderSn}`);
+        return { ...remote, crmRefunded: Boolean(remote.crmRefunded), replayed: true };
+      }
+      const remoteState = remote?.refundState ? `，轻疗退款状态 ${remote.refundState}` : '';
+      throw new ApiError(
+        503,
+        `轻疗退款结果待确认（订单 ${input.orderSn}${remoteState}）。请勿重复退款，稍后用“同步退款”核对。`,
+        { code: 'RETREAT_UNKNOWN' }
+      );
+    }
+  }
+
+  private unknownRefundOutcome(error: unknown): boolean {
+    if (!(error instanceof ApiError)) return false;
+    // 这些失败发生在发请求之前或配置校验阶段，结果确定未受理，不需要回查。
+    if (
+      error.code === 'RETREAT_NOT_CONFIGURED' ||
+      error.code === 'RETREAT_DISABLED' ||
+      error.code === 'RETREAT_UNAUTHORIZED'
+    ) {
+      return false;
+    }
+    return error.code === 'RETREAT_UNAVAILABLE' || error.statusCode === 502 || error.statusCode === 503;
+  }
+
+  private async lookupOrderAfterUnknown(orderSn: string): Promise<RetreatOrderView | null> {
+    try {
+      return await this.order(orderSn);
+    } catch (error) {
+      const name = error instanceof Error ? error.name : 'Error';
+      this.logger.warn(`退款结果未知且回查轻疗订单失败 orderSn=${orderSn} error=${name}`);
+      return null;
+    }
   }
 
   retry(orderSn: string, kind: 'SETTLE' | 'CRM_REFUND'): Promise<RetreatRetryResult> {
