@@ -488,3 +488,9 @@ tag：`prod-presence-20261208-1106-finance-architecture`（ce1cf07）。回滚�
 **2026-12-08 决定：删除场地前先统计预约记录，存在预约时返回业务提示，不再透出 `venue_id` 外键报错。**
 
 原因：`venues` 有两条 `ON DELETE RESTRICT` 外键（`courses.venue_id`、`venue_reservations.venue_id`），`VenueService.remove()` 只拦截了课程；纯租赁/内部预约占用的场地会直接触发 Prisma P2003（用户报错 `Foreign key constraint violated: venue_id`）。现删除前统计预约数并拦截「该场地存在 N 条预约记录，请先取消预约后再删除」，保留合同/收款等财务追溯数据（方案经用户确认：友好拦截，不级联删除）。验证：新增 `presence/apps/server/test/venue-remove.spec.ts`，旧实现复现同款外键报错（红），修复后 3/3 通过；`course-venue-lifecycle` 8/8 回归通过；`tsc --noEmit` 与 `nest build` 通过。当前仅本地提交，未推送、未部署。
+
+---
+
+**2026-12-08 决定：时叙合作者管理对 `hr:view` 明文展示手机号/身份证/银行卡并支持名册 CSV 导出；入职新增鞋码（34–47 必填）；店长与财务角色收回 `hr:*` 权限。**
+
+原因：合作者页面原本打码且需逐条解锁，总部无法核对也无法导出；权限只放给超管与总部运营（用户确认：店长、财务都移除）。实现口径：证件照与审核仍限 `hr:sensitive`；导出 `GET /admin/employees/export` 复用列表筛选与数据范围，写「导出合作者名册」日志且不落证件号；CSV 带 UTF-8 BOM，长数字加 `="…"` 文本锁；`employees.shoe_size` 只增列（空串=存量未填）。验证：`employees.spec.ts` 11/11，server/admin `tsc --noEmit` 通过，`release-check --project shixu` 通过；测试 18:40、生产 18:43 部署，tag `prod-shixu-20261208-1843`。不要再讨论「是否打码/是否需要解锁/导出格式选型」。
