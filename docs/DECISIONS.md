@@ -482,3 +482,17 @@ tag：`prod-presence-20261208-1106-finance-architecture`（ce1cf07）。回滚�
 小程序：开发版 `1.0.20261208` 已上传（appid `wxa7572dea26f5f4e4`，`__FULL__` 1,006,338 B），发布构建串 `mp-release-gate`（release=生产 / trial·develop=测试）；体验版设置、提审、线上发布仍人工。发布前快照 `~/Desktop/_releases/presence/20261208-162720-v1.0.20261208`。
 
 回滚：代码 `git revert 2cc7fb6`（或重发 `14d3407`）；生产 server 解上述 `server-dist.bak` 覆盖 `/root/fullyu/apps/server/dist` 后 `pm2 restart fullyu-api`，admin/h5 解对应备份覆盖（纯静态）；测试解 `/root/backups/test-presence-20261208-162445.tar.gz` 后重启 `presence-test`；小程序在公众平台回退体验版到上一上传版本。遗留：工作树 `qa/worktrees/presence-trainer-portal-20261208` 与分支 `fix/presence-trainer-portal-20261208` 待确认后清理；导师门户/提案页未在真机逐页点验（产物与门禁已核）。
+
+---
+
+**2026-12-08 开发记录：导师可授课时间改为「场地+日期+1 小时时段」，测试已生效，生产未动，分支未推送 `5d4cee3`。**
+
+决定：导师申请与已入驻维护共用一套「可授课时间」——先选场地（单选）与日期，公开接口按场地营业时间返回 1 小时格子并扣除预约/当天已过，导师多选时段后加入意向日期列表；选填，最多 10 条、今天~+90 天；仅作排课参考，不占场地、不做导师互斥（用户确认）。首页保留「入驻资料」卡并新增「可授课时间」卡。旧 `availableDays` 字段保留展示但前端不再发送。
+
+实现：server 新增 `availability.ts` 纯函数（营业时间/切格/占用/过期/校验）与 18 条单测；`trainer_profiles.availability JSON NULL`（additive SQL）；公开 `GET trainer-portal/venues/:id/slots`；`me/updateMe/apply/审批通过` 全链路读写；admin 审核详情按区间格式化展示；小程序新增 `AvailabilityPicker` 与已入驻维护页，申请页替换星期选择。
+
+修复：预约表 `date` 存在两种写入口径（课程=本地零点、后台手填=UTC 零点），原精确相等查询会漏掉后台预约；改为 `localDayRange` 本地日区间查询，补单测钉死。
+
+测试（test-presence @ 8.133）：备份 `/opt/presence-test/backups/presence-before-trainer-availability-20261208-180606.sql.gz`（3.2M，sha256 `f14c6549…`）；DDL 后 `availability json YES NULL`。部署 `20261208-180634`、`20261208-181544`（备份 `/root/backups/test-presence-20261208-181544.tar.gz`；回滚解此包覆盖 `apps/server/dist` 后重启 `presence-test`）。**注意**：`deploy-test-env.sh` 只传 server/admin dist，本批新增了 shared 导出与 Prisma schema 字段，手工补了：schema 备份 `/root/backups/schema-before-trainer-availability-*.prisma` 后同步并 `prisma generate`；shared dist 备份 `/root/backups/test-presence-shared-20261208-182213.tar.gz` 后同步。探针：health 200；`/options` 4 场地；`/venues/cmwen…/slots` 2026-12-29 的 19:00/20:00 因课程预约占用=false、18:00/21:00=true；当天 18:19 时 ≤18:00 全 false；过去日期 400。导师登录：`me` 200 且 `availability=[]` → `PUT me` 合法条目 200，读回含场地名 → 占用时段 400「已被占用或已过时间」→ +175 天 400「最多只能登记 90 天内的日期」→ 恢复为空。小程序：`build:mp-weixin` + `mp-release-gate` OK；开发版 `1.0.20261208.1` 已上传（`__FULL__` 1,022,523 B）。
+
+未做/遗留：生产零接触（未推 `main`、未触发 CI）；admin 审核详情未造测试申请点开验证（构建通过、格式化单测覆盖）；H5 未构建；体验版设置/提审/发布人工；工作树与本分支（含上一批 `presence-trainer-portal-20261208`）待确认后清理。回滚：测试 server 解 `/root/backups/test-presence-20261208-181544.tar.gz` 覆盖 dist 并重启；schema/shared 解对应备份；代码 `git revert 5d4cee3 c85dd81 fb5a4a2`；`availability` 列为可空新增列，保留不影响旧代码。
