@@ -424,3 +424,17 @@ tag：`prod-presence-20261208-1106-finance-architecture`（ce1cf07）。回滚�
 **2026-12-07 决定：时叙「带回家」升级为线上零售（到店提货 + 快递到家），不新增小程序；发货管理补在时叙后台既有零售页，作为「时叙 React 后台冻结」规则的一次明确例外（退出条件：零售后台继续变重时整体评估迁 CRM 平台）。**
 
 原因：小红书等渠道问家具/茶包/精油等零售商品时没有线上商品页可付款；时叙本来就是体验式零售入口（「带回家」模块已有商品/购物车/优惠券/汇付支付/退款引擎，零售订单已落 `storeId='brand'`），扩这一层比新开一个小程序便宜且不增加小程序数量。一期以小件快递为主，椅子等大件走小红书店铺人工（不进 v1）。设计稿 `docs/superpowers/specs/2026-12-07-shixu-takehome-online-retail-design.md`，计划 `docs/superpowers/plans/2026-12-07-shixu-takehome-online-retail.md`。不要再讨论“新建商城小程序/独立网页”方案。
+
+---
+
+**2026-12-08 发布记录：在场老师合作费用结算/推荐分成/四维评价/双口径看板发测试并全量发生产 `401f3df`；生产库先备份后 additive 9 表 + 3 列 + 触发器 + 2 条种子。**
+
+范围：仅 `presence`，42 个文件（+1623/−104），`5f0a469` + merge `401f3df`（基线 `7bd0d42`）；无依赖/lock 变更，无新增环境变量。
+
+测试（test-presence @ 8.133）：真实 MySQL `fullyu_test`（隧道 13317）回归 7 套 45 条全过（138.141s），含并发确认账单/关账保护；`env-switch` 5/5；`build:mp-weixin` 发布门禁通过（未上传）。测试 schema 更新 + Linux Prisma Client 重生成，未重跑 DDL（12-07 已建对象，复核 9 表/3 列/触发器仍在）。`deploy-test-env.sh presence` 发布 `20261208-140357`，备份 `/root/backups/test-presence-20261208-140357.tar.gz`、admin `/root/backups/test-presence-admin-20261208-140344.tar.gz`；H5 覆盖到 `admin/dist/mp`（不带 --delete）。探针：`teacher-fees` 404→401、`reviews/dimensions` 404→200、`trainer-portal/fees` 404→401、health 200、`/` 200、`/mp/` 200；admin index md5 `c46bc8…`、H5 `928994…`，公网=服务器文件。
+
+生产库：先做逻辑备份 `/root/backups/prod-presence-db-20261208-1412.sql.gz`（123 表 / 14,787 行 / 2,705,734 B / sha256 `7970fb3f…`；`gzip -t` 通过，123 个 CREATE TABLE，0 处 `undefined;`）。additive 脚本改为生产门禁 `DATABASE()='fullyu'` 后用 mysql CLI（无 `--force`）执行，输出 `verified_database/fullyu`。应用后：8 张 `teacher_*` + `review_dimension_versions`、`reviews` 2 列、`presence_finance_entries.teacher_fee_kind`、触发器 `teacher_referral_immutable`（BEFORE UPDATE）、种子 `teacher_fee_defaults`（shareBps 5000）与四维版本 1 条；存量行数不变（reviews 1、presence_finance_entries 17、orders 9；system_configs 2→3）。上线前用与 CI 相同的 `prisma migrate diff` 复核：无 ADD COLUMN/CREATE TABLE（仅遗留 DROP/FK 漂移，`db push` 按设计告警跳过）。
+
+生产部署：`7bd0d42..401f3df` 推 `main`；`小程序环境门禁` run `48001067195` success；`CI/CD` run `48001067059` build-check 06:17:58–06:20:00Z、deploy 06:20:03–06:21:18Z 均 success（14:20–14:21 CST），PM2 `fullyu-api` online（restarts 4）。部署备份 `/tmp/server-dist.bak-20261208-142030.tar.gz`、`/tmp/fullyu-dist-admin.bak-20261208-142028.tar.gz`、h5 同时间戳。探针前后：`teacher-fees` 404→401，`reviews/dimensions` 404→200（返回四维种子），`trainer-portal/fees` 404→401，health 200（database/redis ok），`/` 与 `/admin/` 200；admin index 公网=ECS md5 `929ea9…`，H5 公网=ECS md5 `928994…`。tag `prod-presence-20261208-1421-teacher-fees`。
+
+回滚：代码回 `7bd0d42`；server/admin/h5 解上述 `/tmp/*.bak` 后 `pm2 restart fullyu-api`；DB additive 表/列通常保留（备份仅在数据损坏时按批准恢复，触发器可单独 DROP）。未验证/遗留：小程序上传-提审-发布需人工（发布包门禁已过，本次未上传）；生产登录后的页面级渲染未验；`qa/worktrees/presence-teacher-20261207` 工作树与功能分支待确认后清理。
