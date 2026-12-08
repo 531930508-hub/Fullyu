@@ -72,6 +72,12 @@ export class VenueService {
   async remove(id: string) {
     const inUse = await this.prisma.course.count({ where: { venueId: id } })
     if (inUse > 0) throw new BusinessException('该场地已被课程占用，无法删除', 4051)
+    const reservationCount = await this.prisma.venueReservation.count({ where: { venueId: id } })
+    if (reservationCount > 0)
+      throw new BusinessException(
+        `该场地存在 ${reservationCount} 条预约记录，请先取消预约后再删除`,
+        4082,
+      )
     await this.prisma.venue.delete({ where: { id } })
     return { success: true }
   }
