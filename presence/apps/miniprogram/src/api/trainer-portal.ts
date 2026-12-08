@@ -4,6 +4,7 @@
  * 对应后端 modules/trainer-portal：所有「我的」接口都不传 trainerId，
  * 由后端从导师令牌解析，前端拿不到也不允许指定他人 id。
  */
+import type { TrainerAvailabilityEntry } from '@fullyu/shared'
 import { trainerGet, trainerPost, trainerPut } from '@/utils/trainer-request'
 
 export interface TeacherFees {
@@ -27,6 +28,8 @@ export interface TrainerMe {
   bio?: string | null
   specialties: string[]
   portfolio: Array<{ title: string; image: string; desc?: string }>
+  /** 可授课时间：意向场地 / 日期 / 1 小时时段，旧导师为空数组 */
+  availability: TrainerAvailabilityEntry[]
   certBadge?: string | null
   seedifyCert?: string | null
   hourlyRate?: number | null
@@ -171,6 +174,19 @@ export interface ProposalInput {
   submit?: boolean
 }
 
+export interface VenueSlot {
+  start: string
+  end: string
+  available: boolean
+}
+
+export interface VenueSlots {
+  venueId: string
+  venueName: string
+  date: string
+  slots: VenueSlot[]
+}
+
 export interface PortalOptions {
   venues: Array<{ id: string; name: string; city?: string }>
   policy: {
@@ -196,9 +212,17 @@ export const portalApply = (form: Record<string, any>) =>
 
 export const getOptions = () => trainerGet<PortalOptions>('/trainer-portal/options', undefined, { auth: false })
 
+/** 公开：某场地某天的 1 小时时段（申请页未登录时也要用） */
+export const getVenueSlots = (venueId: string, date: string) =>
+  trainerGet<VenueSlots>(`/trainer-portal/venues/${venueId}/slots`, { date }, { auth: false })
+
 export const getMe = () => trainerGet<TrainerMe>('/trainer-portal/me')
 
-export const updateMe = (body: Partial<Pick<TrainerMe, 'headline' | 'city' | 'bio' | 'avatar' | 'specialties' | 'portfolio'>>) =>
+export const updateMe = (
+  body: Partial<
+    Pick<TrainerMe, 'headline' | 'city' | 'bio' | 'avatar' | 'specialties' | 'portfolio' | 'availability'>
+  >,
+) =>
   trainerPut<{ ok: boolean }>('/trainer-portal/me', body)
 
 export const changePassword = (oldPassword: string, newPassword: string) =>

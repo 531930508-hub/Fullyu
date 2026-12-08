@@ -86,6 +86,11 @@
           <text class="action-title">{{ tr('入驻资料', 'Application') }}</text>
           <text class="action-sub">{{ tr('补交申请信息', 'Resubmit details') }}</text>
         </button>
+        <button class="action" @tap="go('/pages/trainer-portal/availability/index')">
+          <PresenceIcon name="clock" :size="42" />
+          <text class="action-title">{{ tr('可授课时间', 'Availability') }}</text>
+          <text class="action-sub">{{ tr('维护意向场地、日期与时段', 'Venues, dates & time slots') }}</text>
+        </button>
       </view>
 
       <view class="section-head">

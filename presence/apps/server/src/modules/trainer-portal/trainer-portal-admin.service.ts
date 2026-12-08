@@ -146,6 +146,7 @@ export class TrainerPortalAdminService {
           headline: form.headline ? String(form.headline).slice(0, 60) : null,
           city: form.city || null,
           portfolio: json(form.portfolio),
+          availability: json(form.availability),
         },
         select: { id: true },
       })
@@ -424,6 +425,7 @@ export class TrainerPortalAdminService {
       city: form.city || '',
       headline: form.headline || '',
       specialties: form.specialties || [],
+      availability: form.availability || [],
       experienceYears: form.experienceYears || 0,
       rejectReason: row.rejectReason,
       reviewerName: row.reviewerName,

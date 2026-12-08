@@ -176,7 +176,8 @@ export function weekdayOfDate(date: string, locale: 'zh' | 'en' = 'zh'): string 
   return (locale === 'en' ? WEEKDAY_EN : WEEKDAY_ZH)[d.getUTCDay()]
 }
 
-function formatDateText(date: string, locale: 'zh' | 'en'): string {
+/** 日期文案：中文 12月12日（周六）/ 英文 Dec 12 (Sat) */
+export function formatAvailabilityDate(date: string, locale: 'zh' | 'en' = 'zh'): string {
   const d = parseDateOnly(date)
   if (!d) return date
   const month = d.getUTCMonth() + 1
@@ -227,5 +228,5 @@ export function formatAvailabilityEntry(
   const ranges = groupSlotRanges(entry.slots || [])
   if (!ranges.length) return ''
   const separator = locale === 'en' ? ', ' : '、'
-  return `${entry.venueName || ''} · ${formatDateText(entry.date, locale)} ${ranges.join(separator)}`
+  return `${entry.venueName || ''} · ${formatAvailabilityDate(entry.date, locale)} ${ranges.join(separator)}`
 }

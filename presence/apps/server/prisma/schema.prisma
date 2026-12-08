@@ -75,6 +75,8 @@ model TrainerProfile {
   city         String?
   /// 对外展示：作品/证书 [{ title, image, desc }]（门户可自助编辑）
   portfolio    Json?
+  /// 可授课时间：意向场地/日期/1 小时时段 [{ venueId, venueName, date, slots }]（门户可自助编辑）
+  availability Json?
   createdAt    DateTime      @default(now()) @map("created_at")
   updatedAt    DateTime      @updatedAt @map("updated_at")
 

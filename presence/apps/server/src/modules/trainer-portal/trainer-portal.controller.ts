@@ -64,6 +64,13 @@ export class TrainerPortalController {
   }
 
   @Public()
+  @Get('venues/:venueId/slots')
+  @ApiOperation({ summary: '场地某天的 1 小时可授课时段（公开，已扣除预约与当天已过）' })
+  async venueSlots(@Param('venueId') venueId: string, @Query('date') date?: string) {
+    return this.service.venueSlots(venueId, date)
+  }
+
+  @Public()
   @Post('login')
   @ApiOperation({ summary: '导师门户登录（手机号 + 密码）' })
   async login(@Body() body: { phone: string; password: string }) {
