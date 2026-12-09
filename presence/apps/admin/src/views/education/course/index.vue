@@ -64,6 +64,10 @@
               <div style="color: #7D665C; font-size: 13px; margin-bottom: 8px;">
                 {{ course.schedule }} · {{ course.venue }}
               </div>
+              <div style="margin-bottom: 8px; display: flex; align-items: center; gap: 4px;">
+                <a-tag :color="course.settlementMode === 'SHARE' ? 'purple' : 'blue'" style="margin: 0;">{{ course.settlementLabel }}</a-tag>
+                <a-button v-perm="'settlement:create'" type="link" size="small" style="padding: 0 4px;" @click.stop="openSettlement(course)">修改</a-button>
+              </div>
               <div style="display: flex; justify-content: space-between; align-items: center;">
                 <span style="color: #6B463C; font-weight: 600;">¥{{ course.price }}</span>
                 <span style="display: flex; align-items: center; gap: 8px;">
@@ -80,6 +84,7 @@
                 <a-button type="link" size="small" @click.stop>管理</a-button>
                 <template #overlay>
                   <a-menu @click="handleCourseMenuClick($event, course)">
+                    <a-menu-item v-perm="'settlement:create'" key="settlement">结算设置</a-menu-item>
                     <a-menu-item v-if="course.status === 'PUBLISHED' && canAdjustEnrollment(course)" key="adjust">调整报名截止</a-menu-item>
                     <a-menu-item v-if="course.status === 'PUBLISHED'" key="complete">标记为已结束</a-menu-item>
                     <a-menu-item v-if="course.status === 'PUBLISHED'" key="unpublish" danger>下架课程</a-menu-item>
@@ -505,6 +510,10 @@
                   <a-descriptions-item label="报名截止">{{ formatLifecycleTime(currentCourse.enrollDeadline) }}</a-descriptions-item>
                   <a-descriptions-item label="课程结束">{{ formatLifecycleTime(currentCourse.endAt) }}</a-descriptions-item>
                   <a-descriptions-item label="课程价格">¥{{ currentCourse.price }}</a-descriptions-item>
+                  <a-descriptions-item label="结算方式">
+                    <a-tag :color="currentCourse.settlementMode === 'SHARE' ? 'purple' : 'blue'" style="margin: 0;">{{ currentCourse.settlementLabel }}</a-tag>
+                    <a-button v-perm="'settlement:create'" type="link" size="small" @click="openSettlement(currentCourse)">修改</a-button>
+                  </a-descriptions-item>
                   <a-descriptions-item label="容量">{{ currentCourse.capacity }}人</a-descriptions-item>
                   <a-descriptions-item label="难度" :span="2">{{ currentCourse.difficultyLabel || '入门' }}</a-descriptions-item>
                   <a-descriptions-item label="课程简介" :span="2">{{ currentCourse.desc || '引导学员通过呼吸觉察、身体扫描等正念练习，回归当下平静。' }}</a-descriptions-item>
@@ -618,6 +627,45 @@
       <p style="margin: 12px 0 0; color: #999;">当前课程结束时间：{{ formatLifecycleTime(currentCourse?.endAt) }}</p>
     </a-modal>
 
+    <!-- 课程结算设置：默认按小时，可改分成；变更留痕 -->
+    <a-modal
+      v-model:open="settlementVisible"
+      title="课程结算设置"
+      :confirm-loading="settlementSaving"
+      ok-text="保存"
+      cancel-text="取消"
+      width="640px"
+      @ok="submitSettlement"
+    >
+      <a-form layout="vertical">
+        <a-form-item label="结算方式">
+          <a-radio-group v-model:value="settlementForm.mode">
+            <a-radio-button value="HOURLY">按小时</a-radio-button>
+            <a-radio-button value="SHARE">招生分成</a-radio-button>
+          </a-radio-group>
+        </a-form-item>
+        <a-form-item v-if="settlementForm.mode === 'HOURLY'" label="课程时薪（元/小时）">
+          <a-input-number v-model:value="settlementForm.hourlyYuan" :min="0.01" :precision="2" style="width: 100%" placeholder="默认取导师等级/资料时薪" />
+          <div style="color: #999; font-size: 12px; margin-top: 4px;">费用 = 单节课时 × 总节数 × 课程时薪；未填起止时间的课程不出账。</div>
+        </a-form-item>
+        <a-form-item v-else label="分成比例（扣直接成本后，%）">
+          <a-input-number v-model:value="settlementForm.sharePercent" :min="0.01" :max="100" :precision="2" style="width: 100%" />
+          <div style="color: #999; font-size: 12px; margin-top: 4px;">直接成本在结算管理按课程按月登记；未确认成本时该课程分成挂起。</div>
+        </a-form-item>
+        <a-alert type="info" show-icon message="所有课程全局统一在次月 3 号出账；也可在结算管理手动出账。" />
+        <a-divider style="margin: 16px 0;">变更历史（最近 100 条）</a-divider>
+        <a-table :data-source="settlementHistory" :columns="settlementHistoryColumns" :loading="settlementHistoryLoading" row-key="id" size="small" :pagination="false" :scroll="{ y: 200 }">
+          <template #bodyCell="{ column, record }">
+            <template v-if="column.dataIndex === 'mode'">{{ record.mode === 'SHARE' ? '招生分成' : '按小时' }}</template>
+            <template v-else-if="column.dataIndex === 'value'">
+              {{ record.mode === 'SHARE' ? `${(record.shareBps / 100).toFixed(2)}%` : `¥${((record.hourlyRateFen ?? 0) / 100).toFixed(2)}/时` }}
+            </template>
+            <template v-else-if="column.dataIndex === 'createdAt'">{{ dayjs(record.createdAt).format('YYYY-MM-DD HH:mm') }}</template>
+          </template>
+        </a-table>
+      </a-form>
+    </a-modal>
+
     <!-- 封面裁剪弹窗 -->
     <ImageCropper v-model:open="cropperVisible" @cropped="onCoverCropped" />
   </div>
@@ -628,7 +676,7 @@ import { ref, computed, onMounted } from 'vue'
 import { message, Modal } from 'ant-design-vue'
 import dayjs from 'dayjs'
 import ImageCropper from '@/components/ImageCropper.vue'
-import { adminListCourses, getCourse, createCourse, updateCourse, setCourseStatus, deleteCourse, savePriceTiers, setEnrollmentWindow } from '@/api/course'
+import { adminListCourses, getCourse, createCourse, updateCourse, setCourseStatus, deleteCourse, savePriceTiers, setEnrollmentWindow, getCourseSettlement, saveCourseSettlement } from '@/api/course'
 import { listCourseWaitlist, promoteWaitlistEntry, cancelWaitlistEntry } from '@/api/waitlist'
 import { listTrainerOptions } from '@/api/trainer'
 import { listVenues } from '@/api/venue'
@@ -779,6 +827,15 @@ function mapCourse(c: any) {
     gallery: Array.isArray(c.gallery) ? c.gallery : [],
     coverColor: coverColors[0],
     desc: c.description || '',
+    settlementMode: c.settlementMode || 'HOURLY',
+    settlementHourlyRateFen: c.settlementHourlyRateFen ?? null,
+    settlementShareBps: c.settlementShareBps ?? 5000,
+    settlementLabel:
+      c.settlementMode === 'SHARE'
+        ? `分成 ${((c.settlementShareBps ?? 5000) / 100).toFixed(2)}%`
+        : c.settlementHourlyRateFen
+          ? `按小时 ¥${(c.settlementHourlyRateFen / 100).toFixed(2)}/时`
+          : '按小时 · 时薪未设置',
     raw: c,
   }
 }
@@ -899,6 +956,7 @@ function handleCourseMenuClick(info: any, course: any) {
 }
 
 function handleCourseAction(key: string, course: any) {
+  if (key === 'settlement') return openSettlement(course)
   if (key === 'adjust') return openEnrollWindow(course)
   if (key === 'complete') return handleComplete(course)
   if (key === 'unpublish') return handleUnpublish(course)
@@ -977,6 +1035,75 @@ async function refreshCurrentCourse(id: string) {
     if (data?.id) currentCourse.value = mapCourse(data)
   } catch {
     // 详情刷新失败不覆盖已有页面，列表已刷新。
+  }
+}
+
+/** 课程结算设置：默认按小时，可改分成；保存后按最新规则重算该课程费用 */
+const settlementVisible = ref(false)
+const settlementSaving = ref(false)
+const settlementHistoryLoading = ref(false)
+const settlementTargetId = ref('')
+const settlementForm = ref<{ mode: 'HOURLY' | 'SHARE'; hourlyYuan: number | null; sharePercent: number }>({
+  mode: 'HOURLY',
+  hourlyYuan: null,
+  sharePercent: 50,
+})
+const settlementHistory = ref<any[]>([])
+const settlementHistoryColumns = [
+  { title: '时间', dataIndex: 'createdAt', width: 150 },
+  { title: '操作人', dataIndex: 'operatorName', width: 110 },
+  { title: '方式', dataIndex: 'mode', width: 100 },
+  { title: '设置值', dataIndex: 'value' },
+]
+
+async function openSettlement(course: any) {
+  if (!course?.id) return
+  settlementTargetId.value = course.id
+  settlementForm.value = {
+    mode: course.settlementMode === 'SHARE' ? 'SHARE' : 'HOURLY',
+    hourlyYuan: course.settlementHourlyRateFen ? course.settlementHourlyRateFen / 100 : null,
+    sharePercent: Number((Number(course.settlementShareBps ?? 5000) / 100).toFixed(2)),
+  }
+  settlementHistory.value = []
+  settlementVisible.value = true
+  settlementHistoryLoading.value = true
+  try {
+    const res: any = await getCourseSettlement(course.id)
+    settlementHistory.value = Array.isArray(res?.changes) ? res.changes : []
+  } catch (e) {
+    // 历史加载失败不影响修改
+  } finally {
+    settlementHistoryLoading.value = false
+  }
+}
+
+async function submitSettlement() {
+  if (!settlementTargetId.value) return
+  const mode = settlementForm.value.mode
+  if (mode === 'HOURLY' && !(Number(settlementForm.value.hourlyYuan) > 0)) {
+    message.warning('请填写按小时结算的课程时薪')
+    return
+  }
+  if (mode === 'SHARE' && !(Number(settlementForm.value.sharePercent) > 0)) {
+    message.warning('请填写分成比例')
+    return
+  }
+  settlementSaving.value = true
+  try {
+    const body: { mode: 'HOURLY' | 'SHARE'; hourlyRateFen?: number; shareBps?: number } =
+      mode === 'HOURLY'
+        ? { mode, hourlyRateFen: Math.round(Number(settlementForm.value.hourlyYuan) * 100) }
+        : { mode, shareBps: Math.round(Number(settlementForm.value.sharePercent) * 100) }
+    const res: any = await saveCourseSettlement(settlementTargetId.value, body)
+    message.success(res?.changed === false ? '结算方式未变化' : '结算设置已保存，本课程已按最新规则重新核算')
+    const id = settlementTargetId.value
+    settlementVisible.value = false
+    await loadCourses()
+    await refreshCurrentCourse(id)
+  } catch (e: any) {
+    message.error(e?.message || '保存结算设置失败')
+  } finally {
+    settlementSaving.value = false
   }
 }
 

@@ -287,6 +287,11 @@ model Course {
   reviewSeeds           Int?         @map("review_seeds") // 提交评价奖励
   syllabus              Json? // 课程大纲 [{title,content}]
   notice                String?      @db.Text // 学员须知
+  // 课程结算设置：管理端可改；默认按小时，可改分成。结算统一按次月3号出账。
+  settlementMode          String   @default("HOURLY") @map("settlement_mode") // HOURLY / SHARE
+  settlementHourlyRateFen Int?     @map("settlement_hourly_rate_fen") // 按小时结算的时薪（分）
+  settlementShareBps      Int      @default(5000) @map("settlement_share_bps") // 分成比例（万分比，5000=50%）
+  settlementUpdatedBy     String?  @map("settlement_updated_by")
   /// 复制来源课程：由哪节往期课程复制而来；该课程发布时通知原课程的心愿用户
   sourceCourseId        String?      @map("source_course_id")
   createdAt             DateTime     @default(now()) @map("created_at")
@@ -306,6 +311,8 @@ model Course {
   sourceCourse    Course?           @relation("CourseCopies", fields: [sourceCourseId], references: [id], onDelete: SetNull)
   copies          Course[]          @relation("CourseCopies")
   notifiedWishes  CourseWish[]      @relation("CourseWishNotified")
+  settlementChanges CourseSettlementChange[]
+  settlementCosts   CourseSettlementCost[]
 
   @@map("courses")
 }
@@ -1024,6 +1031,42 @@ model SystemConfig {
 
 // ========== 结算 ==========
 
+/// 课程结算设置变更记录：谁在何时把结算方式/时薪/分成改成了什么（只追加）
+model CourseSettlementChange {
+  id             String   @id @default(cuid())
+  courseId       String   @map("course_id")
+  mode           String // HOURLY / SHARE
+  hourlyRateFen  Int?     @map("hourly_rate_fen")
+  shareBps       Int      @map("share_bps")
+  operatorId     String   @map("operator_id")
+  operatorName   String   @map("operator_name")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@index([courseId, createdAt])
+  @@map("course_settlement_changes")
+}
+
+/// 课程按月直接成本（分成口径：分成 =（实收-已退款-直接成本）× 分成比例）；未确认时当月分成挂起
+model CourseSettlementCost {
+  id        String   @id @default(cuid())
+  courseId  String   @map("course_id")
+  month     String   @db.VarChar(7) // 业务月 YYYY-MM
+  items     Json // [{ name, amountFen, note }]
+  amountFen Int      @map("amount_fen")
+  confirmed Boolean  @default(false)
+  updatedBy String   @map("updated_by")
+  history   Json? // 历次修改 [{ at, by, items, amountFen, confirmed }]
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@unique([courseId, month])
+  @@map("course_settlement_costs")
+}
+
 // 2026-12 老师合作费用。旧 settlements 保持原义，不与新课次重复计提。
 model TeacherFeeRule {
   id String @id @default(cuid())
@@ -1102,6 +1145,10 @@ model TeacherFeeItem {
   amountFen Int @default(0) @map("amount_fen") // 最新累计应计，流水只追加差额
   revision Int @default(0)
   heldReason String? @map("held_reason")
+  /// 人工调整后锁定：不再按课程设置重算，只保留人工金额
+  locked Boolean @default(false)
+  lockedAt DateTime? @map("locked_at")
+  lockedBy String? @map("locked_by")
   snapshot Json
   updatedAt DateTime @updatedAt @map("updated_at")
   @@index([trainerId, serviceMonth])

@@ -518,3 +518,13 @@ tag：`prod-presence-20261208-1106-finance-architecture`（ce1cf07）。回滚�
 生产（presence @ 120.55.36.3）：`393f594..1a97ae9` 推 `main`；`CI/CD` run `48043177157` build-check 全绿，deploy 在「Deploy server over SSH」失败——生产库历史漂移使非交互 `prisma db push` 被跳过，缺列兜底检出 `ADD COLUMN availability` 后按设计中止。此时为半部署：admin/H5 已换新（18:48），`apps/server/dist` 已清空，PM2 旧进程靠内存运行。经用户授权（先选「补列+重跑 CI」，后改「手工收尾」）：生产库执行 `ALTER TABLE trainer_profiles ADD COLUMN availability JSON NULL`（前 `[]` → 后 `json/YES`，复核 `no_additive_gap`；遗留 17 处 DROP 漂移不拦）；ECS 上按 CI 同款顺序补跑 shared build → `prisma generate` → `npx tsc` → `pm2 restart fullyu-api`（restart_time=9，health attempt 2 通过）。探针：公网 health 200；slots 200（09:00–21:00 共 12 格全 true，该场地当日无预约）；admin index md5 `2dbf76aa…`（基线 `16d11647…`），chunk `index-legacy-B0ft2ZUK.js` 含 `availability` 审核渲染分支；H5 目录含 `pages-trainer-portal-availability-index.*`，默认站 80 200；DB 列已存在。tag `prod-presence-20261208-1923-trainer-availability`（`1a97ae9`）。注意：该次 CI run 仍为红（未重跑），后续触碰 `presence/**` 的 main push 会正常触发新 run。
 
 回滚：代码回 `393f594`；server 解 `/tmp/server-dist.bak-20261208-184918.tar.gz` 覆盖 `apps/server/dist` 后 `pm2 restart fullyu-api`；admin/h5 解 `/tmp/fullyu-dist-admin.bak-20261208-184915.tar.gz`、`/tmp/fullyu-dist-h5.bak-20261208-184915.tar.gz` 覆盖（纯静态）；DB 可 `ALTER TABLE trainer_profiles DROP COLUMN availability`（新增可空列，旧代码不读）。遗留：生产未用真实导师账号走 `me/updateMe`（公开 slots 与 admin 产物已核）；体验版/提审/发布人工；工作树 `presence-trainer-availability-20261208`、`presence-trainer-portal-20261208` 与对应分支待确认后清理。
+
+---
+
+**2026-12-09 决定：课程结算设置迁入课程管理（默认按小时，可改分成），全局统一次月 3 号出账，结算管理按老师汇总、明细按课程，手动出账按最新设置整体重算，人工调整即锁定；取代 2026-12-07 结算规则的「设置页配置出账日、按节计费」部分。**
+
+原因：原结算管理设置页的分成规则不直观、无操作留痕，选择课程时同名课程无法区分；用户要求出账日全局固定、默认按小时、分成可选，结算单可追溯。口径经用户确认：① 按小时 = 课程时薪（默认取导师资料/等级时薪，可改）× 单节课时 × 总节数；② 分成 = max(0, 实收 − 成功退款 − 已确认直接成本) × 比例，成本按课程每月登记一次，未确认则该课程分成挂起（COST_UNCONFIRMED）；③ 渠道费保留，全局默认 20%，并入老师月度账单；④ 出账日固定次月 3 号 00:00（北京时间），不再按规则/课程单独配置。
+
+实现：`courses` 增 `settlement_mode`（HOURLY/SHARE，默认 HOURLY）/`settlement_hourly_rate_fen`/`settlement_share_bps`（默认 5000）/`settlement_updated_by`，新增 `course_settlement_changes`（设置变更留痕）与 `course_settlement_costs`（课程月度直接成本）；建课自动取导师时薪（资料优先、等级兜底）或复制来源课程设置，改设置写审计；课程列表/详情显示结算标签并可改。服务端 `teacher-fees.rules/service` 重写核算、出账、确认、调整、成本、推荐渠道费逻辑，结课即核算 + 每 10 分钟补算近 45 天，月末关账前先跑当月核算；出账批次确认后不可变，迟到差额顺延下一开放月；人工调整 = 最终金额 + 永久锁定（按 requestId 幂等）。管理端结算页改为「按老师汇总（可展开课程明细）/未出账课程/月度账单/入账流水/推荐归因」，行内可看依据、调整、登记成本；原结算表降级为只读历史 + 单笔调整。同名课程在筛选与明细中带日期、导师与短 ID 区分。
+
+验证：`tsc --noEmit`、`vue-tsc --noEmit`、`nest build`、`vite build` 通过（仅 chunk 体积警告）；Jest `teacher-fees-rules` + `course-list-lifecycle` 16/16 通过；`teacher-fees-integration`（真实 MySQL `fullyu_test`）已按新口径重写但未执行。状态：本记录随分支 `feat/presence-course-settlement-20261209` 提交；additive SQL（`presence/apps/server/prisma/additive-course-settlement.sql`）与测试/生产发布按当次部署授权执行，发布结果另记。
