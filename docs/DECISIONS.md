@@ -565,3 +565,11 @@ tag：`prod-presence-20261208-1106-finance-architecture`（ce1cf07）。回滚�
 生产（presence @ 120.55.36.3，`215de7b`）：推 `main` 触发 CI run `48222765538`（build-check + deploy 均 success，11:44 CST）；PM2 `fullyu-api` online；health/admin 200；shared `courseDurationHours`、server 新公式、admin「默认时薪/课程单次时长/直接成本」均在，旧文案 0。生产旧 `settlements` 2 条 + 关联 `settle:` 财务分录 1 条（90,000 分），备份 `/root/backups/fullyu-legacy-settlements-20261209034623.sql`（9,417 B）后清零。11:50 定时核算结果：全感创造 1,440,000→120,000 分（2h×¥600；11 月已关账，差额 -1,320,000 入 12 月）；身心整合 720,000→SHARE/0，挂 `COST_UNCONFIRMED`（冲回 -720,000 入 12 月）；新生成有光正念 30,000、教练对话 90,000；账单 0 条（到期日 2027-01-03）。tag `prod-presence-20261209-1145-course-settlement-fix`（`215de7b`）。CI 备份：server `/tmp/server-dist.bak-20261209-114421.tar.gz`，admin `/tmp/fullyu-dist-admin.bak-20261209-114418.tar.gz`，h5 `/tmp/fullyu-dist-h5.bak-20261209-114418.tar.gz`。
 
 回滚：代码回 `a8dc4fb`；测试/生产 server/admin 解对应备份；旧结算数据解备份 SQL；本次无 schema 变更，无需回滚表结构。未验证：后台登录后的页面点验（仅产物字符串与构建）；财务看板 `ensureThrough` 尚未触发，首次打开报表会按新的老师费用流水生成 `teacher-fee:` 分录；11 月已关账，修正差额在 12 月，手动出账请出 12 月；身心整合疗愈需先在结算管理确认直接成本。
+
+---
+
+**2026-12-09 决定：fde-kit 结构对齐为 `tooling/fde-kit/skills/` 复数版，合入 main 供云端任务直接读取。**
+
+原因：两条并行分支各自产出了 `tooling/fde-kit/` 结构——`feat/fde-kit-20261209`（`5c27970`，单数 `skill/` + 根 `starter/` + `package_skill.py` + `verification/` 验收日志）与 `fix/presence-venue-delete-20261208`（`986952a`，复数 `skills/` 6 个 Skill + `pack-skills.mjs` + `README.md`）。核对确认 `skills/fde-delivery/` 是旧结构的完整超集：7 个同名文件一致，starter 收入 `assets/starter/`，`package-manifest.json` 完全一致；`986952a` 的 AGENTS.md 重写已覆盖 `5c27970` 的同名重写，feat 独有内容仅为 `docs/前端技术规范.md` 的锁文件规则，已一并带入。
+
+执行：main 只保留 `skills/` 复数结构；不带入旧 `package_skill.py`（被 `pack-skills.mjs` 取代且引用旧路径）、根 `starter/`（已收为 `assets/starter/`）、`verification/` 验收日志（一次性证据，留在本地 feat 分支存档）、`starter/tests/tooling.test.py`（打包器按设计排除）。`feat/fde-kit-20261209` 视为被完全吸收，删除需另行授权。对齐后推送 main，云端任务 clone 默认分支即可读到全部 6 个 Skill。
