@@ -24,12 +24,11 @@ describe('课程结算：按小时/分成与全局出账口径', () => {
     expect(() => settlementMode(undefined)).toThrow()
   })
 
-  it('按小时 = 单节课时 × 总节数 × 时薪', () => {
-    expect(hourlyFen(1.5, 2, 20000)).toBe(60000)
-    expect(hourlyFen(1, 12, 15000)).toBe(180000)
-    expect(() => hourlyFen(0, 2, 20000)).toThrow()
-    expect(() => hourlyFen(1.5, 0, 20000)).toThrow()
-    expect(() => hourlyFen(1.5, 2, 0)).toThrow()
+  it('按小时 = 课程单次时长 × 时薪（总节数不参与计费）', () => {
+    expect(hourlyFen(1.5, 20000)).toBe(30000)
+    expect(hourlyFen(1, 15000)).toBe(15000)
+    expect(() => hourlyFen(0, 20000)).toThrow()
+    expect(() => hourlyFen(1.5, 0)).toThrow()
   })
 
   it('分成只分配扣直接成本后的正数余额', () => {

@@ -538,3 +538,18 @@ tag：`prod-presence-20261208-1106-finance-architecture`（ce1cf07）。回滚�
 测试（test-presence @ 8.133）：DB 为 `fullyu_test`，执行前备份 `/opt/presence-test/backups/presence-before-course-settlement-20261209-101521.sql.gz`（3.2M，含 Dump completed），执行 additive SQL 后 4 列/3 列/2 表齐全，12 节课程时薪全部回填（资料时薪），`teacher_fee_defaults.settlementDay=3`；schema 备份 `/root/backups/schema-before-course-settlement-20261209-101612.prisma` 后同步并 `prisma generate`（DMMF 已含新模型）；`deploy-test-env.sh presence` 发布 `20261209-101636`（server 备份 `/root/backups/test-presence-20261209-101636.tar.gz`），unit active。探针：health 200；`GET /api/v1/courses/probe/settlement` 404→401；后台产物含「课程结算设置」；tag `test-presence-20261209-1028-course-settlement`。该脚本只备份 server dist，admin 回滚需按旧 commit 重新构建。
 
 生产（presence @ 120.55.36.3）：DB 为 RDS `fullyu`，执行前备份 `/root/backups/fullyu-before-course-settlement-20261209-102153.sql.gz`（2.6M，含 Dump completed），additive SQL 执行成功，8 节课程时薪回填；推 `main` `ea6919a..459f993`，CI run `48212527461` 的 build-check 与 deploy 均 success，PM2 `fullyu-api` 重启（uptime 52s，restarts 13），部署后库结构未回退（4 列/3 列/2 表仍在）。探针：health 200；新路由 404→401；admin 公网 `index.html?cb` md5 = 宿主 `ac715003d5ec68a39f92e5e7d89181a6`，产物含「课程结算设置」。tag `prod-presence-20261209-1027-course-settlement`（`459f993`）。回滚：代码回 `ea6919a`；server/admin 用 CI `/tmp/*.bak-*`（或重发旧 commit）；新增列/表保留不影响旧代码。未验证：后台登录后的页面点验、真实 MySQL 集成测试（`teacher-fees-integration`）未执行、旧结算/课次存量未清理。
+
+---
+
+**2026-12-09 决定：修正课程结算口径——按小时只乘课程单次时长；切换结算方式先冲回旧口径；恢复导师等级默认时薪；移除旧版结算入口与数据。**
+
+原因：课程结算重构上线后用户核对发现三处问题：① 导师等级页没有默认时薪入口；② 分成课程没有成本确认入口，且历史错误金额（¥7200/¥14400）在切换后仍残留；③ 按小时把课程总节数（默认 12）乘进课时，单次课程被放大成 12/24 小时。另确认旧「历史按小时结算（存量，只读）」不再需要，视为无历史数据并清理。
+
+口径（用户确认）：
+- 按小时 = 课程单次时长（开始/结束时间，跨天按次日）× 课程时薪；`totalSessions` 只作课程档案，不参与计费。
+- 课程改结算方式时，先在旧口径下冲回该课程累计（写负向流水），再按新口径重新累计；切换后旧口径不得在入账流水中残留正数。
+- 导师等级恢复「默认时薪（元/小时）」；新建课程沿用“导师资料时薪优先、等级时薪兜底”，单门课程仍可单独覆盖。
+- 分成课程在「未出账课程」与已核算明细都提供「直接成本」登记/确认；确认后才计算分成，未确认继续挂起。
+- 删除旧版 `GET/PATCH /settlements` 后端接口与后台「历史按小时结算」区块；`settlements` 表保留但清空存量，旧财务流水读取逻辑保留（无数据即不影响报表）。
+
+验证（本地 worktree `feat/presence-course-settlement-20261209`）：server `tsc --noEmit`、`nest build`，admin `vue-tsc --noEmit`、`vite build` 均通过；`teacher-fees-rules` 12/12 通过（已改为「单次时长 × 时薪」）。`teacher-fees-integration` 已按新模式更新（小时 ¥200；切换分成时流水为 +200/−200/+480；账单仍 ¥680），待在测试库执行。生产存量两条旧结算记录与错误应计流水待本次发布时按授权清理/重算。状态：本地未提交、未推送、未部署。

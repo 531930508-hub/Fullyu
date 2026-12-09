@@ -33,12 +33,11 @@ export function shareFen(netFen: number, costFen: number, bps: number): number {
   return commissionFen(Math.max(0, netFen - costFen), bps)
 }
 
-/** 按小时金额（分） = 单节课时（小时）× 总节数 × 时薪（分/小时），四舍五入到分。 */
-export function hourlyFen(hoursPerSession: number, sessions: number, rateFen: number): number {
-  if (!(hoursPerSession > 0) || !Number.isFinite(hoursPerSession) || hoursPerSession > 1000) throw new BadRequestException('课时无效')
-  integer(sessions, '总节数', 1, 1000)
+/** 按小时金额（分） = 课程单次时长（小时）× 时薪（分/小时），四舍五入到分。 */
+export function hourlyFen(hours: number, rateFen: number): number {
+  if (!(hours > 0) || !Number.isFinite(hours) || hours > 1000) throw new BadRequestException('课时无效')
   integer(rateFen, '时薪', 1, 10_000_000)
-  return integer(Math.round(hoursPerSession * sessions * rateFen), '课时费')
+  return integer(Math.round(hours * rateFen), '课时费')
 }
 
 export function cstMonth(date: Date): string {

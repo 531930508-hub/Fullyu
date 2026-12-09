@@ -4,7 +4,7 @@
       type="info"
       show-icon
       message="课程结算规则已移到课程管理：默认按小时，可单课改为分成"
-      description="全部课程统一在次月 3 号出账，也可在这里手动出账。手动出账会按每门课程最新的结算设置重算上月已结束课程；除人工调整并锁定的课程外，一门课生成一条结算。账单只做核对，不会自动打款。"
+      description="全部课程统一在次月 3 号出账，也可在这里手动出账。手动出账会按每门课程最新的结算设置重算上月已结束课程；除人工调整并锁定的课程外，一门课生成一条结算。账单只做核对，不会自动打款。若目标月份已关账，迟到的差额会自动入账到下一个开放月份，请到「入账流水」核对所属月份后出账。"
     />
     <a-space wrap class="toolbar">
       <a-date-picker v-model:value="month" picker="month" :allow-clear="false" @change="reload" />
@@ -19,6 +19,7 @@
       <template #description>
         <div v-if="billResult.held?.length">挂起 {{ billResult.held.length }} 条（退款未决 / 成本未确认），对应账单暂不生成。</div>
         <div v-if="billResult.generated?.skipped?.length">跳过 {{ billResult.generated.skipped.length }} 位老师：{{ billResult.generated.skipped.map((s: any) => `${trainerName(s.trainerId)}（${skipReason(s.reason)}）`).join('；') }}</div>
+        <div v-if="billResult.generated?.skipped?.some((s: any) => s.reason === 'NO_ENTRIES')">所选月份没有可入账流水：迟到差额可能已自动入账到后续月份，请按「入账流水」中的入账月份重新出账。</div>
         <div v-if="billResult.errors?.length">核算失败 {{ billResult.errors.length }} 条：{{ billResult.errors.map((e: any) => e.message).join('；') }}</div>
       </template>
     </a-alert>
@@ -57,9 +58,10 @@
                 <template v-if="column.key === 'course'">
                   <span>{{ courseLabel(item) }}</span>
                   <div class="hint">{{ item.formula }}</div>
+                  <div v-if="item.bookingMonth && item.bookingMonth !== item.serviceMonth" class="hint">差额入账月份：{{ item.bookingMonth }}</div>
                 </template>
                 <template v-else-if="column.key === 'mode'">
-                  <a-tag :color="modeColor(item.kind)">{{ modeLabel(item.kind) }}</a-tag>
+                  <a-tag :color="modeColor(itemMode(item))">{{ modeLabel(itemMode(item)) }}</a-tag>
                 </template>
                 <template v-else-if="column.key === 'basis'">{{ basis(item) }}</template>
                 <template v-else-if="column.key === 'amount'">
@@ -73,8 +75,8 @@
                 <template v-else-if="column.key === 'action'">
                   <a-space>
                     <a-button type="link" size="small" @click="detail = item">依据</a-button>
-                    <a-button v-if="['HOURLY', 'SHARE'].includes(item.kind)" v-perm="'settlement:create'" type="link" size="small" @click="openAdjustment(item)">调整</a-button>
-                    <a-button v-if="item.kind === 'SHARE'" v-perm="'settlement:create'" type="link" size="small" @click="openCost(item)">直接成本</a-button>
+                    <a-button v-if="['HOURLY', 'SHARE'].includes(itemMode(item))" v-perm="'settlement:create'" type="link" size="small" @click="openAdjustment(item)">调整</a-button>
+                    <a-button v-if="itemMode(item) === 'SHARE'" v-perm="'settlement:create'" type="link" size="small" @click="openCost(item)">直接成本</a-button>
                   </a-space>
                 </template>
               </template>
@@ -85,12 +87,16 @@
       </a-tab-pane>
 
       <a-tab-pane key="unbilled" tab="未出账课程">
-        <a-alert type="info" show-icon message="这些课程属于所选月份但尚未生成费用；按原因到课程管理修正后，重新手动出账即可。" />
+        <a-alert type="info" show-icon message="这些课程属于所选月份但尚未生成费用；按原因到课程管理修正后，重新手动出账即可。分成课程可直接在这里登记并确认直接成本。" />
         <a-table :data-source="data.unbilled" :columns="unbilledColumns" row-key="courseId" :pagination="false" :scroll="{ x: 900 }">
           <template #bodyCell="{ column, record }">
             <template v-if="column.key === 'course'">{{ record.courseName }} · {{ record.startDate ? dayjs(record.startDate).format('MM-DD') : '—' }} · #{{ String(record.courseId).slice(-6) }}</template>
             <template v-else-if="column.key === 'mode'">{{ record.mode === 'SHARE' ? `分成 ${(record.shareBps / 100).toFixed(2)}%` : record.hourlyRateFen ? `按小时 ¥${money(record.hourlyRateFen)}/时` : '按小时 · 时薪未设置' }}</template>
             <template v-else-if="column.key === 'reason'"><a-tag :color="unbilledColor(record.reason)">{{ unbilledReason(record.reason) }}</a-tag></template>
+            <template v-else-if="column.key === 'action'">
+              <a-button v-if="record.mode === 'SHARE'" v-perm="'settlement:create'" type="link" size="small" @click="openUnbilledCost(record)">登记成本</a-button>
+              <span v-else class="hint">—</span>
+            </template>
           </template>
         </a-table>
       </a-tab-pane>
@@ -202,15 +208,13 @@ const modeColor = (v: string) => ({ HOURLY: 'blue', SHARE: 'purple', CHANNEL: 'g
 const holdReason = (v: string) => ({ REFUND_PENDING: '退款未决', COST_UNCONFIRMED: '成本未确认' }[v] || v)
 const skipReason = (v: string) => ({ HELD_ITEMS: '有挂起费用', NO_ENTRIES: '无入账流水', NOT_DUE: '未到出账日' }[v] || v)
 const unbilledReason = (v: string) => ({
-  LEGACY_SETTLEMENT: '已有历史结算',
-  LEGACY_SESSION: '已按旧课次计费',
   RATE_MISSING: '未设置时薪',
   HOURS_ZERO: '未填起止时间',
   NOT_COMPLETED: '未结课',
   NOT_ENDED: '未结束',
   PENDING: '待核算',
 }[v] || v)
-const unbilledColor = (v: string) => ({ RATE_MISSING: 'red', HOURS_ZERO: 'red', NOT_COMPLETED: 'orange', LEGACY_SETTLEMENT: 'default', LEGACY_SESSION: 'default' }[v] || 'blue')
+const unbilledColor = (v: string) => ({ RATE_MISSING: 'red', HOURS_ZERO: 'red', NOT_COMPLETED: 'orange' }[v] || 'blue')
 
 function courseLabel(item: any) {
   const c = courseMap.value.get(item.courseId)
@@ -219,16 +223,22 @@ function courseLabel(item: any) {
   return [item.courseName || c?.title || item.courseId || '（无课程）', date, tail].filter(Boolean).join(' · ')
 }
 
+/** 以课程当前设置为准，档案快照仅作兜底，避免设置已改但快照未重算时入口消失 */
+function itemMode(item: any) {
+  return courseMap.value.get(item.courseId)?.settlementMode || item.mode || item.kind
+}
+
 /** 一行说明金额怎么来的，便于老师/财务复核 */
 function basis(item: any) {
-  if (item.kind === 'HOURLY') {
+  const mode = itemMode(item)
+  if (mode === 'HOURLY') {
     const rate = item.hourlyRateFen ? `¥${money(item.hourlyRateFen)}/时` : '时薪未设置'
-    return `${rate} × ${item.hours ?? 0} 时（${item.totalSessions || 1} 节）`
+    return `${rate} × ${item.hours ?? 0} 时（课程单次时长）`
   }
-  if (item.kind === 'SHARE') {
+  if (mode === 'SHARE') {
     return `实收 ¥${money(item.paidFen)} − 退款 ¥${money(item.refundFen)} − 成本 ¥${money(item.directCostFen)}，× ${(Number(item.shareBps || 0) / 100).toFixed(2)}%`
   }
-  if (item.kind === 'CHANNEL') return '首单渠道费：(实收 − 成功退款) × 渠道比例'
+  if (mode === 'CHANNEL') return '首单渠道费：(实收 − 成功退款) × 渠道比例'
   return item.formula || '-'
 }
 
@@ -273,6 +283,7 @@ const unbilledColumns = [
   { title: '老师', dataIndex: 'trainerName', width: 120 },
   { title: '结算方式', key: 'mode', width: 180 },
   { title: '未出账原因', key: 'reason', width: 140 },
+  { title: '操作', key: 'action', width: 120 },
 ]
 const batchColumns = [
   { title: '老师', key: 'trainer', width: 160 },
@@ -392,6 +403,10 @@ function openCost(item: any) {
   costConfirmed.value = existing?.confirmed === true
   if (!costs.value.length) costs.value = [{ name: '', yuan: 0, note: '' }]
   costOpen.value = true
+}
+
+function openUnbilledCost(record: any) {
+  openCost({ courseId: record.courseId, serviceMonth: monthStr.value, courseName: record.courseName })
 }
 
 async function saveCost() {

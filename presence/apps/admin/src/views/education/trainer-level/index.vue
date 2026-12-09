@@ -3,7 +3,7 @@
     <div class="page-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px;">
       <div>
         <h2 class="page-title">导师等级配置</h2>
-        <div style="color: #7D665C; font-size: 13px; margin-top: 4px;">配置各等级名称与排序，导师档案选择等级时按此展示</div>
+        <div style="color: #7D665C; font-size: 13px; margin-top: 4px;">配置各等级名称、默认时薪与排序；导师档案未单独设置时薪时，新建课程按等级时薪带入</div>
       </div>
       <a-button type="primary" @click="openAdd">+ 新增等级</a-button>
     </div>
@@ -18,6 +18,10 @@
       <template #bodyCell="{ column, record }">
         <template v-if="column.dataIndex === 'level'">
           <a-tag color="#6B463C">LV{{ record.level }}</a-tag>
+        </template>
+        <template v-if="column.dataIndex === 'hourlyRate'">
+          <span v-if="Number(record.hourlyRate) > 0">¥{{ Number(record.hourlyRate) }} / 小时</span>
+          <span v-else style="color: #999;">未设置</span>
         </template>
         <template v-if="column.dataIndex === 'action'">
           <a-space>
@@ -43,6 +47,9 @@
         <a-form-item label="等级名称" required>
           <a-input v-model:value="form.name" placeholder="如 LV1 初级导师" />
         </a-form-item>
+        <a-form-item label="默认时薪（元/小时）">
+          <a-input-number v-model:value="form.hourlyRate" :min="0" :precision="2" style="width: 100%" placeholder="新建课程按此带入，可单独修改" />
+        </a-form-item>
         <a-form-item label="排序值">
           <a-input-number v-model:value="form.sort" :min="0" style="width: 100%" placeholder="默认与等级数值一致，升序排列" />
         </a-form-item>
@@ -59,6 +66,7 @@ import { listTrainerLevels, createTrainerLevel, updateTrainerLevel, removeTraine
 const columns = [
   { title: '等级', dataIndex: 'level', width: 120 },
   { title: '等级名称', dataIndex: 'name' },
+  { title: '默认时薪（元/小时）', dataIndex: 'hourlyRate', width: 180 },
   { title: '排序', dataIndex: 'sort', width: 100 },
   { title: '操作', dataIndex: 'action', width: 140 },
 ]
@@ -69,7 +77,7 @@ const modalVisible = ref(false)
 const editing = ref(false)
 const saving = ref(false)
 const currentId = ref('')
-const form = ref<any>({ level: undefined, name: '', sort: undefined })
+const form = ref<any>({ level: undefined, name: '', hourlyRate: 0, sort: undefined })
 
 async function load() {
   loading.value = true
@@ -86,14 +94,14 @@ async function load() {
 function openAdd() {
   editing.value = false
   currentId.value = ''
-  form.value = { level: undefined, name: '', sort: undefined }
+  form.value = { level: undefined, name: '', hourlyRate: 0, sort: undefined }
   modalVisible.value = true
 }
 
 function openEdit(record: any) {
   editing.value = true
   currentId.value = record.id
-  form.value = { level: record.level, name: record.name, sort: record.sort }
+  form.value = { level: record.level, name: record.name, hourlyRate: Number(record.hourlyRate || 0), sort: record.sort }
   modalVisible.value = true
 }
 
@@ -105,6 +113,7 @@ async function submit() {
     if (editing.value) {
       await updateTrainerLevel(currentId.value, {
         name: form.value.name,
+        hourlyRate: Number(form.value.hourlyRate || 0),
         sort: form.value.sort,
       })
       message.success('等级已更新')
@@ -112,6 +121,7 @@ async function submit() {
       await createTrainerLevel({
         level: form.value.level,
         name: form.value.name,
+        hourlyRate: Number(form.value.hourlyRate || 0),
         sort: form.value.sort,
       })
       message.success('等级已新增')

@@ -2,7 +2,6 @@ import { Test } from '@nestjs/testing'
 import { INestApplication } from '@nestjs/common'
 import { PrismaService } from '../src/common/prisma.service'
 import { CourseService } from '../src/modules/course/course.service'
-import { SettlementService } from '../src/modules/settlement/settlement.service'
 import { TeacherFeesService } from '../src/modules/settlement/teacher-fees.service'
 import { NotificationService } from '../src/common/notification/notification.service'
 import { Seeder, createNotificationMock } from './helpers'
@@ -26,7 +25,6 @@ describe('课程生命周期与场地占用', () => {
       providers: [
         PrismaService,
         CourseService,
-        SettlementService,
         TeacherFeesService,
         { provide: NotificationService, useValue: createNotificationMock() },
       ],

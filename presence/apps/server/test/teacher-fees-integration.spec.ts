@@ -97,7 +97,7 @@ describe('课程结算真实MySQL：按小时/分成、锁定、出账与财务�
     await expect(db.$transaction(tx => bindNewStudent(tx, trainer.userId, invite.code))).rejects.toThrow()
     expect((await db.teacherReferral.findUnique({ where: { studentUserId: student.id } }))?.trainerId).toBe(trainer.id)
   })
-  it('按小时：课程时薪 × 单节课时 × 总节数；重复核算不重复记费，变更留痕', async () => {
+  it('按小时：课程时薪 × 单次时长（总节数不参与计费）；重复核算不重复记费，变更留痕', async () => {
     await service.saveCourseSettlement(course.id, { mode: 'HOURLY', hourlyRateFen: 20000 }, operator)
     const saved = await service.courseSettlement(course.id)
     expect(saved.course.settlementMode).toBe('HOURLY')
@@ -105,23 +105,24 @@ describe('课程结算真实MySQL：按小时/分成、锁定、出账与财务�
     expect(saved.changes[0].operatorName).toBe('合成测试')
     await Promise.all([service.reconcileCourse(course.id), service.reconcileCourse(course.id)])
     const item = await db.teacherFeeItem.findUniqueOrThrow({ where: { businessKey: `course-month:${course.id}:2026-12` } })
-    // 1 小时 × 2 节 × ¥200 = ¥400
+    // 1 小时 × ¥200 = ¥200（totalSessions=2 不再放大课时）
     expect(item.kind).toBe('HOURLY')
-    expect(item.amountFen).toBe(40000)
+    expect(item.amountFen).toBe(20000)
     expect(await db.teacherFeeEntry.count({ where: { itemId: item.id } })).toBe(1)
   })
-  it('分成：成本未确认挂起；确认后按（实收−成本）×比例重算并追加差额', async () => {
+  it('分成：切换时冲回旧口径，成本未确认挂起；确认后按（实收−成本）×比例重算', async () => {
     await service.saveCourseSettlement(course.id, { mode: 'SHARE', shareBps: 6000 }, operator)
     let item = await db.teacherFeeItem.findUniqueOrThrow({ where: { businessKey: `course-month:${course.id}:2026-12` } })
+    expect(item.kind).toBe('SHARE')
     expect(item.heldReason).toBe('COST_UNCONFIRMED')
-    expect(item.amountFen).toBe(40000)
+    expect(item.amountFen).toBe(0)
     await service.saveCourseCost({ courseId: course.id, month: '2026-12', items: [{ name: '材料', amountFen: 20000, note: '合成凭据' }], confirmed: true }, operator)
     item = await db.teacherFeeItem.findUniqueOrThrow({ where: { id: item.id } })
     // (1000 − 200) × 60% = ¥480
     expect(item.heldReason).toBeNull()
     expect(item.amountFen).toBe(48000)
     const entries = await db.teacherFeeEntry.findMany({ where: { itemId: item.id }, orderBy: { createdAt: 'asc' } })
-    expect(entries.map(e => e.amountFen)).toEqual([40000, 8000])
+    expect(entries.map(e => e.amountFen)).toEqual([20000, -20000, 48000])
   })
   it('推荐首单：锁定归因，渠道费按首单实收计提，后续报课不重新计佣', async () => {
     await db.$transaction(tx => lockFirstPaidCourse(tx, `${prefix}-first`))
@@ -173,7 +174,7 @@ describe('课程结算真实MySQL：按小时/分成、锁定、出账与财务�
     const own = { dataScope: 'OWN', orgId: prefix, adminId: 'synthetic' }
     const result = await report.dashboard(own, '2026-12')
     expect(result.revenue.totalFen).toBe(100000)
-    expect(result.feeBreakdown).toEqual({ hourlyFen: 40000, fixedFen: 0, shareFen: 8000, channelFen: 20000, legacyFen: 0 })
+    expect(result.feeBreakdown).toEqual({ hourlyFen: 0, fixedFen: 0, shareFen: 48000, channelFen: 20000, legacyFen: 0 })
     expect(result.netIncomeFen).toBe(32000)
     expect((await report.dashboard({ ...own, orgId: `${prefix}-other` }, '2026-12')).netIncomeFen).toBe(0)
     const outside = await report.dashboard(own, '2026-12', `${prefix}-other`)

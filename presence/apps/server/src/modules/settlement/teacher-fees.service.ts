@@ -154,63 +154,103 @@ export class TeacherFeesService {
     // 与月结生成共享导师行锁：保证核算不会错过刚生成的账单，也不会把差额写进已确认账单。
     await tx.$queryRaw`SELECT id FROM trainer_profiles WHERE id = ${data.trainerId} FOR UPDATE`
     await tx.$queryRaw`SELECT id FROM teacher_fee_items WHERE id = ${initial.id} FOR UPDATE`
-    const item = (await tx.teacherFeeItem.findUnique({ where: { id: initial.id } }))!
+    let item = (await tx.teacherFeeItem.findUnique({ where: { id: initial.id } }))!
     if (item.locked && !data.manual) return item
-    if (data.heldReason) return tx.teacherFeeItem.update({ where: { id: item.id }, data: { heldReason: data.heldReason, snapshot: json(data.snapshot) } })
+
+    const course = data.courseId ? await tx.course.findUnique({ where: { id: data.courseId }, include: { venue: true } }) : null
+    const trainerName = (await tx.trainerProfile.findUnique({ where: { id: data.trainerId } }))?.displayName
+    const writeEntry = async (kind: string, amountFen: number, month: string, batchId: string | null, snapshot: any) => {
+      const revision = item.revision + 1
+      await tx.teacherFeeEntry.create({
+        data: {
+          itemId: item.id,
+          revision,
+          trainerId: data.trainerId,
+          courseId: data.courseId,
+          orgId: course?.venue.orgId,
+          kind,
+          month,
+          serviceMonth: data.serviceMonth,
+          amountFen,
+          dueAt: dueDate(month),
+          batchId,
+          snapshot: json(snapshot),
+        },
+      })
+      if (batchId) await tx.teacherSettlementBatch.update({ where: { id: batchId }, data: { amountFen: { increment: amountFen } } })
+      item = await tx.teacherFeeItem.update({ where: { id: item.id }, data: { revision } })
+    }
+
+    // 结算方式变化时先在旧口径下冲回，再按新口径累计，避免两种口径在入账流水中并存。
+    let reversedFen = 0
+    let reversalMonth = ''
+    if (!data.manual && item.kind !== data.kind && item.amountFen !== 0) {
+      const { month, batchId } = await this.resolveBookingMonth(tx, data.trainerId, data.serviceMonth, now)
+      reversedFen = item.amountFen
+      reversalMonth = month
+      await writeEntry(item.kind, -reversedFen, month, batchId, {
+        ...data.snapshot,
+        priorAmountFen: reversedFen,
+        targetAmountFen: 0,
+        deltaFen: -reversedFen,
+        bookingMonth: month,
+        trainerName,
+        courseName: course?.title,
+        formula: `结算方式由 ${item.kind} 变更为 ${data.kind}，冲回原口径累计`,
+        computedAt: now.toISOString(),
+      })
+      item = await tx.teacherFeeItem.update({ where: { id: item.id }, data: { amountFen: 0 } })
+    }
+    const extra = reversedFen ? { modeChangeReversedFen: reversedFen, bookingMonth: reversalMonth } : {}
+
+    if (data.heldReason) {
+      return tx.teacherFeeItem.update({
+        where: { id: item.id },
+        data: { kind: data.kind, heldReason: data.heldReason, snapshot: json({ ...data.snapshot, ...extra }) },
+      })
+    }
     integer(data.targetFen, '累计费用', -2_000_000_000)
     const delta = integer(data.targetFen - item.amountFen, '差额费用', -2_000_000_000)
-    if (!delta) return tx.teacherFeeItem.update({ where: { id: item.id }, data: { heldReason: null, snapshot: json(data.snapshot) } })
-
-    let month = data.serviceMonth
-    let batchId: string | null = null
-    for (let i = 0; i < 240; i++) {
-      const closed = await tx.presenceFinancePeriod.findUnique({ where: { month } })
-      const batch = await tx.teacherSettlementBatch.findUnique({ where: { trainerId_month: { trainerId: data.trainerId, month } } })
-      // 已关账，或账单已确认：差额顺延到下一个可用月份；未确认账单可继续吸收差额（重新出账）。
-      if (closed?.status !== 'CLOSED' && (!batch || batch.status === 'READY')) {
-        batchId = batch?.id ?? null
-        break
-      }
-      month = month < cstMonth(now) ? cstMonth(now) : nextMonth(month)
-      if (i === 239) fail('没有可用的开放结算月份')
+    if (!delta) {
+      return tx.teacherFeeItem.update({
+        where: { id: item.id },
+        data: { kind: data.kind, heldReason: null, snapshot: json({ ...data.snapshot, ...extra }) },
+      })
     }
-    const course = data.courseId ? await tx.course.findUnique({ where: { id: data.courseId }, include: { venue: true } }) : null
+
+    const { month, batchId } = await this.resolveBookingMonth(tx, data.trainerId, data.serviceMonth, now)
     const snapshot = {
       ...data.snapshot,
       priorAmountFen: item.amountFen,
       targetAmountFen: data.targetFen,
       deltaFen: delta,
       bookingMonth: month,
-      trainerName: (await tx.trainerProfile.findUnique({ where: { id: data.trainerId } }))?.displayName,
+      trainerName,
       courseName: course?.title,
+      ...extra,
       computedAt: now.toISOString(),
     }
-    const revision = item.revision + 1
-    await tx.teacherFeeEntry.create({
-      data: {
-        itemId: item.id,
-        revision,
-        trainerId: data.trainerId,
-        courseId: data.courseId,
-        orgId: course?.venue.orgId,
-        kind: data.kind,
-        month,
-        serviceMonth: data.serviceMonth,
-        amountFen: delta,
-        dueAt: dueDate(month),
-        batchId,
-        snapshot: json(snapshot),
-      },
-    })
-    if (batchId) await tx.teacherSettlementBatch.update({ where: { id: batchId }, data: { amountFen: { increment: delta } } })
-    return tx.teacherFeeItem.update({ where: { id: item.id }, data: { revision, amountFen: data.targetFen, heldReason: null, snapshot: json(snapshot) } })
+    await writeEntry(data.kind, delta, month, batchId, snapshot)
+    return tx.teacherFeeItem.update({ where: { id: item.id }, data: { amountFen: data.targetFen, heldReason: null, kind: data.kind, snapshot: json(snapshot) } })
+  }
+
+  /** 找到可写入差额的月份：跳过已关账月份和已确认账单；未确认账单可继续吸收差额。 */
+  private async resolveBookingMonth(tx: Tx, trainerId: string, serviceMonth: string, now: Date): Promise<{ month: string; batchId: string | null }> {
+    let month = serviceMonth
+    for (let i = 0; i < 240; i++) {
+      const closed = await tx.presenceFinancePeriod.findUnique({ where: { month } })
+      const batch = await tx.teacherSettlementBatch.findUnique({ where: { trainerId_month: { trainerId, month } } })
+      if (closed?.status !== 'CLOSED' && (!batch || batch.status === 'READY')) return { month, batchId: batch?.id ?? null }
+      month = month < cstMonth(now) ? cstMonth(now) : nextMonth(month)
+    }
+    fail('没有可用的开放结算月份')
   }
 
   /**
    * 按课程 + 业务月核算一笔（一堂课一条）。
-   * - 按小时：单节课时 × 总节数 × 课程时薪；
+   * - 按小时：课程单次时长 × 课程时薪（总节数只做档案参考，不参与计费）；
    * - 分成：(实收 − 成功退款 − 确认直接成本) × 分成比例，未确认成本/退款在途时挂起；
-   * - 人工调整锁定过的课程不再重算；已有历史按小时结算或旧课次的课程跳过，避免双算。
+   * - 人工调整锁定过的课程不再重算。
    */
   async reconcileCourse(courseId: string, month?: string, now = new Date()): Promise<{ item?: any; skipped?: string }> {
     if (month) assertMonth(month)
@@ -228,12 +268,7 @@ export class TeacherFeesService {
       const cancelled = ['CANCELLED', 'EXPIRED'].includes(course.status)
       if (!cancelled && course.status !== 'COMPLETED') return { item: item ?? undefined, skipped: course.status === 'PUBLISHED' ? 'NOT_COMPLETED' : 'NOT_ENDED' }
       if (cancelled && !item) return { skipped: 'CANCELLED' }
-      if (!cancelled) {
-        if (await tx.settlement.count({ where: { courseId } })) return { item: item ?? undefined, skipped: 'LEGACY_SETTLEMENT' }
-        if (await tx.teacherSession.count({ where: { courseId } })) return { item: item ?? undefined, skipped: 'LEGACY_SESSION' }
-      }
 
-      const sessions = Math.max(1, course.totalSessions || 1)
       const hoursPerSession = courseDurationHours(course)
       const mode = settlementMode(course.settlementMode)
       const orders = await tx.order.findMany({
@@ -263,7 +298,7 @@ export class TeacherFeesService {
       } else if (mode === 'HOURLY') {
         if (!course.settlementHourlyRateFen || course.settlementHourlyRateFen <= 0) return { item: item ?? undefined, skipped: 'RATE_MISSING' }
         if (!(hoursPerSession > 0)) return { item: item ?? undefined, skipped: 'HOURS_ZERO' }
-        targetFen = hourlyFen(hoursPerSession, sessions, course.settlementHourlyRateFen)
+        targetFen = hourlyFen(hoursPerSession, course.settlementHourlyRateFen)
       } else {
         const cost = await tx.courseSettlementCost.findUnique({ where: { courseId_month: { courseId, month: serviceMonth } } })
         directCostFen = cost?.amountFen ?? 0
@@ -273,11 +308,11 @@ export class TeacherFeesService {
         else if (!costConfirmed) heldReason = 'COST_UNCONFIRMED'
         else targetFen = shareFen(netFen, directCostFen, course.settlementShareBps)
       }
-      const hours = Math.round(hoursPerSession * sessions * 100) / 100
+      const hours = Math.round(hoursPerSession * 100) / 100
       const formula = cancelled
         ? '课程已取消，费用冲回'
         : mode === 'HOURLY'
-          ? '单节课时 × 总节数 × 课程时薪'
+          ? '课程单次时长 × 课程时薪'
           : 'max(0, 实收 − 成功退款 − 确认直接成本) × 分成比例'
       const snapshot = {
         courseId,
@@ -287,7 +322,7 @@ export class TeacherFeesService {
         mode,
         serviceMonth,
         courseEndAt: endAt.toISOString(),
-        totalSessions: sessions,
+        totalSessions: course.totalSessions,
         hoursPerSession,
         hours,
         hourlyRateFen: course.settlementHourlyRateFen,
@@ -670,22 +705,11 @@ export class TeacherFeesService {
     })
     const billedCourseIds = new Set(itemViews.map((item) => item.courseId).filter(Boolean))
     const pendingCourses = courses.filter((course) => !billedCourseIds.has(course.id))
-    const pendingIds = pendingCourses.map((course) => course.id)
-    const [legacyRows, sessionRows] = pendingIds.length
-      ? await Promise.all([
-          this.db.settlement.findMany({ where: { courseId: { in: pendingIds } }, select: { courseId: true }, distinct: ['courseId'] }),
-          this.db.teacherSession.findMany({ where: { courseId: { in: pendingIds } }, select: { courseId: true }, distinct: ['courseId'] }),
-        ])
-      : [[], []]
-    const legacyIds = new Set(legacyRows.map((row) => row.courseId))
-    const sessionIds = new Set(sessionRows.map((row) => row.courseId))
     const unbilled = pendingCourses
       .filter((course) => course.status !== 'CANCELLED' && course.status !== 'EXPIRED')
       .map((course) => {
         let reason = 'PENDING'
         if (course.status !== 'COMPLETED') reason = course.status === 'PUBLISHED' ? 'NOT_COMPLETED' : 'NOT_ENDED'
-        else if (legacyIds.has(course.id)) reason = 'LEGACY_SETTLEMENT'
-        else if (sessionIds.has(course.id)) reason = 'LEGACY_SESSION'
         else if (course.settlementMode === 'HOURLY' && !(course.settlementHourlyRateFen && course.settlementHourlyRateFen > 0)) reason = 'RATE_MISSING'
         else if (!(courseDurationHours(course) > 0)) reason = 'HOURS_ZERO'
         return {
