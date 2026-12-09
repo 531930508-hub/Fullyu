@@ -212,7 +212,7 @@ export const portalApply = (form: Record<string, any>) =>
 
 export const getOptions = () => trainerGet<PortalOptions>('/trainer-portal/options', undefined, { auth: false })
 
-/** 公开：某场地某天的 1 小时时段（申请页未登录时也要用） */
+/** 公开：某场地某天的 1 小时时段（导师维护页使用） */
 export const getVenueSlots = (venueId: string, date: string) =>
   trainerGet<VenueSlots>(`/trainer-portal/venues/${venueId}/slots`, { date }, { auth: false })
 

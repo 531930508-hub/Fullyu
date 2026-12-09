@@ -72,8 +72,6 @@
         </view>
       </view>
 
-      <AvailabilityPicker v-model="form.availability" />
-
       <view class="card">
         <text class="block-title serif">{{ tr('为什么想加入 Full愈', 'Why Full愈') }}</text>
         <textarea v-model="form.motivation" class="field-textarea small" maxlength="300" :placeholder="tr('想和什么样的学员一起练习？', 'Who do you want to practise with?')" placeholder-class="ph" />
@@ -91,11 +89,9 @@
 
 <script setup lang="ts">
 import { reactive, ref } from 'vue'
-import type { TrainerAvailabilityEntry } from '@fullyu/shared'
 import { tr } from '@/locale'
 import { portalApply } from '@/api/trainer-portal'
 import { pickAndUploadImage } from '@/utils/trainer-request'
-import AvailabilityPicker from '@/components/AvailabilityPicker.vue'
 import PortalNav from '@/components/PortalNav.vue'
 
 interface PortfolioItem {
@@ -114,7 +110,6 @@ const form = reactive({
   experienceYears: 0,
   certificates: [] as string[],
   portfolio: [] as PortfolioItem[],
-  availability: [] as TrainerAvailabilityEntry[],
   motivation: '',
 })
 
