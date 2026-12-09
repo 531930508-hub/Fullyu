@@ -528,3 +528,13 @@ tag：`prod-presence-20261208-1106-finance-architecture`（ce1cf07）。回滚�
 实现：`courses` 增 `settlement_mode`（HOURLY/SHARE，默认 HOURLY）/`settlement_hourly_rate_fen`/`settlement_share_bps`（默认 5000）/`settlement_updated_by`，新增 `course_settlement_changes`（设置变更留痕）与 `course_settlement_costs`（课程月度直接成本）；建课自动取导师时薪（资料优先、等级兜底）或复制来源课程设置，改设置写审计；课程列表/详情显示结算标签并可改。服务端 `teacher-fees.rules/service` 重写核算、出账、确认、调整、成本、推荐渠道费逻辑，结课即核算 + 每 10 分钟补算近 45 天，月末关账前先跑当月核算；出账批次确认后不可变，迟到差额顺延下一开放月；人工调整 = 最终金额 + 永久锁定（按 requestId 幂等）。管理端结算页改为「按老师汇总（可展开课程明细）/未出账课程/月度账单/入账流水/推荐归因」，行内可看依据、调整、登记成本；原结算表降级为只读历史 + 单笔调整。同名课程在筛选与明细中带日期、导师与短 ID 区分。
 
 验证：`tsc --noEmit`、`vue-tsc --noEmit`、`nest build`、`vite build` 通过（仅 chunk 体积警告）；Jest `teacher-fees-rules` + `course-list-lifecycle` 16/16 通过；`teacher-fees-integration`（真实 MySQL `fullyu_test`）已按新口径重写但未执行。状态：本记录随分支 `feat/presence-course-settlement-20261209` 提交；additive SQL（`presence/apps/server/prisma/additive-course-settlement.sql`）与测试/生产发布按当次部署授权执行，发布结果另记。
+
+---
+
+**2026-12-09 发布记录：课程结算重构（设置迁入课程管理、统一按月出账）发测试与生产 `459f993`。**
+
+范围：课程结算字段/变更留痕/课程月度成本两表 + 结算服务与后台页面重写；同一 commit 也带上此前已在 `main` 的课程生命周期修复（`e249df4` 跨天课程次日结束与自动结课、`ea6919a` 往期课程包含自动结课）。
+
+测试（test-presence @ 8.133）：DB 为 `fullyu_test`，执行前备份 `/opt/presence-test/backups/presence-before-course-settlement-20261209-101521.sql.gz`（3.2M，含 Dump completed），执行 additive SQL 后 4 列/3 列/2 表齐全，12 节课程时薪全部回填（资料时薪），`teacher_fee_defaults.settlementDay=3`；schema 备份 `/root/backups/schema-before-course-settlement-20261209-101612.prisma` 后同步并 `prisma generate`（DMMF 已含新模型）；`deploy-test-env.sh presence` 发布 `20261209-101636`（server 备份 `/root/backups/test-presence-20261209-101636.tar.gz`），unit active。探针：health 200；`GET /api/v1/courses/probe/settlement` 404→401；后台产物含「课程结算设置」；tag `test-presence-20261209-1028-course-settlement`。该脚本只备份 server dist，admin 回滚需按旧 commit 重新构建。
+
+生产（presence @ 120.55.36.3）：DB 为 RDS `fullyu`，执行前备份 `/root/backups/fullyu-before-course-settlement-20261209-102153.sql.gz`（2.6M，含 Dump completed），additive SQL 执行成功，8 节课程时薪回填；推 `main` `ea6919a..459f993`，CI run `48212527461` 的 build-check 与 deploy 均 success，PM2 `fullyu-api` 重启（uptime 52s，restarts 13），部署后库结构未回退（4 列/3 列/2 表仍在）。探针：health 200；新路由 404→401；admin 公网 `index.html?cb` md5 = 宿主 `ac715003d5ec68a39f92e5e7d89181a6`，产物含「课程结算设置」。tag `prod-presence-20261209-1027-course-settlement`（`459f993`）。回滚：代码回 `ea6919a`；server/admin 用 CI `/tmp/*.bak-*`（或重发旧 commit）；新增列/表保留不影响旧代码。未验证：后台登录后的页面点验、真实 MySQL 集成测试（`teacher-fees-integration`）未执行、旧结算/课次存量未清理。
