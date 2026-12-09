@@ -553,3 +553,15 @@ tag：`prod-presence-20261208-1106-finance-architecture`（ce1cf07）。回滚�
 - 删除旧版 `GET/PATCH /settlements` 后端接口与后台「历史按小时结算」区块；`settlements` 表保留但清空存量，旧财务流水读取逻辑保留（无数据即不影响报表）。
 
 验证（本地 worktree `feat/presence-course-settlement-20261209`）：server `tsc --noEmit`、`nest build`，admin `vue-tsc --noEmit`、`vite build` 均通过；`teacher-fees-rules` 12/12 通过（已改为「单次时长 × 时薪」）。`teacher-fees-integration` 已按新模式更新（小时 ¥200；切换分成时流水为 +200/−200/+480；账单仍 ¥680），待在测试库执行。生产存量两条旧结算记录与错误应计流水待本次发布时按授权清理/重算。状态：本地未提交、未推送、未部署。
+
+---
+
+**2026-12-09 发布记录：结算口径修正（单次时长、模式切换冲回、等级时薪、成本确认、旧结算清理）发测试与生产。**
+
+范围：运行时提交 `9056ae2`，测试修正 `215de7b`。按小时改为单次时长×时薪；课程改结算方式先在旧口径冲回；恢复导师等级默认时薪；分成课程提供成本确认；移除旧结算接口与「历史按小时结算」区块；清理旧 `settlements` 存量。
+
+测试（test-presence @ 8.133，`9056ae2`）：`deploy-test-env.sh presence` 发布 `20261209-112432`（server 备份 `/root/backups/test-presence-20261209-112432.tar.gz`）。测试机 shared 产物缺 `courseDurationHours`，补发并备份 `/root/backups/test-presence-shared-20261209-113304.tar.gz`，重启后探针 200。`fullyu_test` 旧 `settlements` 10 条 + 关联财务分录 10 条，先备份 `/root/backups/fullyu_test-legacy-settlements-20261209033026.sql`（15,867 B）后清零；`teacher-fees-integration` 9/9 通过（小时 20000；切换分成流水 [20000,-20000,48000]；账单 68000；鉴权 401/403；并发确认）。失败用例残留的合成 `fee-test-*` 数据另备份 `/root/backups/fee-test-leftovers-20261209034250.json` 后清理。测试脚本不 `--delete`，旧 chunk 仍在目录中，但入口引用的新产物含新文案、无旧结算区块。tag `test-presence-20261209-1124-course-settlement-fix`（`9056ae2`）。
+
+生产（presence @ 120.55.36.3，`215de7b`）：推 `main` 触发 CI run `48222765538`（build-check + deploy 均 success，11:44 CST）；PM2 `fullyu-api` online；health/admin 200；shared `courseDurationHours`、server 新公式、admin「默认时薪/课程单次时长/直接成本」均在，旧文案 0。生产旧 `settlements` 2 条 + 关联 `settle:` 财务分录 1 条（90,000 分），备份 `/root/backups/fullyu-legacy-settlements-20261209034623.sql`（9,417 B）后清零。11:50 定时核算结果：全感创造 1,440,000→120,000 分（2h×¥600；11 月已关账，差额 -1,320,000 入 12 月）；身心整合 720,000→SHARE/0，挂 `COST_UNCONFIRMED`（冲回 -720,000 入 12 月）；新生成有光正念 30,000、教练对话 90,000；账单 0 条（到期日 2027-01-03）。tag `prod-presence-20261209-1145-course-settlement-fix`（`215de7b`）。CI 备份：server `/tmp/server-dist.bak-20261209-114421.tar.gz`，admin `/tmp/fullyu-dist-admin.bak-20261209-114418.tar.gz`，h5 `/tmp/fullyu-dist-h5.bak-20261209-114418.tar.gz`。
+
+回滚：代码回 `a8dc4fb`；测试/生产 server/admin 解对应备份；旧结算数据解备份 SQL；本次无 schema 变更，无需回滚表结构。未验证：后台登录后的页面点验（仅产物字符串与构建）；财务看板 `ensureThrough` 尚未触发，首次打开报表会按新的老师费用流水生成 `teacher-fee:` 分录；11 月已关账，修正差额在 12 月，手动出账请出 12 月；身心整合疗愈需先在结算管理确认直接成本。
