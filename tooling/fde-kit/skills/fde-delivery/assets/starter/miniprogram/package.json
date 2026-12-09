@@ -1,0 +1,30 @@
+{
+  "name": "fde-mini",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev:h5": "uni -p h5 --host 127.0.0.1 --port 5189",
+    "dev:mp": "uni -p mp-weixin",
+    "build:preview": "uni build -p mp-weixin",
+    "build:h5": "uni build -p h5",
+    "build:mp": "uni build -p mp-weixin && node ../node_modules/tsx/dist/cli.mjs scripts/release-gate.ts"
+  },
+  "dependencies": {
+    "@dcloudio/uni-app": "3.0.0-4020420240722001",
+    "@dcloudio/uni-app-plus": "3.0.0-4020420240722001",
+    "@dcloudio/uni-components": "3.0.0-4020420240722001",
+    "@dcloudio/uni-h5": "3.0.0-4020420240722001",
+    "@dcloudio/uni-mp-weixin": "3.0.0-4020420240722001",
+    "vue": "3.4.38"
+  },
+  "devDependencies": {
+    "@dcloudio/types": "3.4.28",
+    "@dcloudio/uni-cli-shared": "3.0.0-4020420240722001",
+    "@dcloudio/uni-stacktracey": "3.0.0-4020420240722001",
+    "@dcloudio/vite-plugin-uni": "3.0.0-4020420240722001",
+    "@vitejs/plugin-legacy": "5.4.3",
+    "terser": "5.48.0",
+    "typescript": "5.8.3",
+    "vite": "5.4.21"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "name": "fde-starter",
+  "kitVersion": "0.2.0",
+  "capabilities": ["admin", "approvals"],
+  "currency": "CNY",
+  "moneyUnit": "fen",
+  "businessTimeZone": "Asia/Shanghai",
+  "localDatabase": "sqlite",
+  "targetDatabase": "unconfigured",
+  "deliveryScope": "local-reference-only"
+}

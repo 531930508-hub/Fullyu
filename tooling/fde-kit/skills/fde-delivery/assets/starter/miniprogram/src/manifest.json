@@ -1,0 +1,8 @@
+{
+  "name": "FDE 基础小程序",
+  "appid": "",
+  "versionName": "0.1.0",
+  "versionCode": "1",
+  "mp-weixin": { "appid": "", "usingComponents": true, "setting": { "urlCheck": true }, "__usePrivacyCheck__": true },
+  "h5": { "router": { "mode": "hash" } }
+}

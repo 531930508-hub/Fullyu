@@ -1,0 +1,111 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url = env("DATABASE_URL")
+}
+
+model Organization {
+  id String @id @default(cuid())
+  name String
+  users User[]
+  roles Role[]
+  workflows Workflow[]
+  requests BusinessRequest[]
+  audits Audit[]
+}
+
+model Role {
+  id String @id @default(cuid())
+  orgId String
+  organization Organization @relation(fields: [orgId], references: [id])
+  name String
+  permissions String
+  users User[]
+  @@unique([orgId, name])
+}
+
+model User {
+  id String @id @default(cuid())
+  orgId String
+  organization Organization @relation(fields: [orgId], references: [id])
+  roleId String
+  role Role @relation(fields: [roleId], references: [id])
+  login String @unique
+  name String
+  passwordHash String
+  disabled Boolean @default(false)
+  authVersion Int @default(0)
+  sessions Session[]
+  requests BusinessRequest[]
+  tasks Task[]
+  audits Audit[]
+}
+
+model Session {
+  id String @id
+  userId String
+  user User @relation(fields: [userId], references: [id])
+  authVersion Int
+  expiresAt DateTime
+}
+
+model Workflow {
+  id String @id @default(cuid())
+  orgId String
+  organization Organization @relation(fields: [orgId], references: [id])
+  name String
+  version Int @default(1)
+  steps String
+  enabled Boolean @default(true)
+  requests BusinessRequest[]
+}
+
+model BusinessRequest {
+  id String @id @default(cuid())
+  orgId String
+  organization Organization @relation(fields: [orgId], references: [id])
+  creatorId String
+  creator User @relation(fields: [creatorId], references: [id])
+  workflowId String
+  workflow Workflow @relation(fields: [workflowId], references: [id])
+  workflowVersion Int
+  stepsSnapshot String
+  idempotencyKey String
+  title String
+  amountFen Int
+  businessDate String
+  status String @default("PENDING")
+  createdAt DateTime @default(now())
+  tasks Task[]
+  @@unique([orgId, creatorId, idempotencyKey])
+  @@index([orgId, createdAt])
+}
+
+model Task {
+  id String @id @default(cuid())
+  requestId String
+  request BusinessRequest @relation(fields: [requestId], references: [id])
+  assigneeId String
+  assignee User @relation(fields: [assigneeId], references: [id])
+  step Int
+  status String @default("PENDING")
+  decision String?
+  completedAt DateTime?
+  @@unique([requestId, step])
+  @@index([assigneeId, status])
+}
+
+model Audit {
+  id String @id @default(cuid())
+  orgId String
+  organization Organization @relation(fields: [orgId], references: [id])
+  actorId String
+  actor User @relation(fields: [actorId], references: [id])
+  action String
+  resourceId String
+  createdAt DateTime @default(now())
+  @@index([orgId, createdAt])
+}
