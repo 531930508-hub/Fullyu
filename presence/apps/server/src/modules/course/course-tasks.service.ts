@@ -5,11 +5,13 @@ import { PrismaService } from '../../common/prisma.service'
 import { PaymentService } from '../payment/payment.service'
 import { NotificationService } from '../../common/notification/notification.service'
 import { RedisService } from '../../common/redis.service'
-import { orderAmountToYuan, courseStartAt, resolveCourseLifecycle } from '@fullyu/shared'
+import { CourseService } from './course.service'
+import { orderAmountToYuan, courseEndAt, courseStartAt, resolveCourseLifecycle } from '@fullyu/shared'
 
 /**
  * 课程定时任务：
  * - 成团截止到期且报名人数不足 minCapacity → 自动取消 + 全额退款 + 通知学员
+ * - 已发布课程过结束时刻 → 自动结课（COMPLETED）并触发结算
  */
 @Injectable()
 export class CourseTasksService {
@@ -20,6 +22,7 @@ export class CourseTasksService {
     private readonly paymentService: PaymentService,
     private readonly notification: NotificationService,
     private readonly redis: RedisService,
+    private readonly courseService: CourseService,
   ) {}
 
   /**
@@ -116,6 +119,71 @@ export class CourseTasksService {
     }
 
     this.logger.log(`课程「${course.title}」未成团自动取消，退款 ${paidOrders.length} 笔订单、${waitingEntries.length} 条候补`)
+  }
+
+  /**
+   * 每 5 分钟扫描：已发布且结束时刻已过的课程 → 自动结课（COMPLETED）。
+   * - 未达最低人数的课程已由 cancelUnformedCourses 提前取消；能走到结束时刻的已发布课程视为成功开课；
+   * - 结束时刻与小程序/订单共用 courseEndAt 口径，23:00–00:00 等跨天课程按次日结束；
+   * - 复用 CourseService.setStatus：与后台手工结课一样做状态校验并触发课时结算；
+   * - 单门课程失败只记日志，下一轮自动重试。
+   * @param courseId 仅处理指定课程（测试用）
+   */
+  @Cron(CronExpression.EVERY_5_MINUTES)
+  async completeEndedCourses(courseId?: string): Promise<number> {
+    // 双机部署：备用机 TASKS_ENABLED=false，只接请求不跑定时任务（详见 common/tasks-enabled.ts）
+    if (!tasksEnabled()) return 0
+    const now = new Date()
+    const todayEnd = new Date(now)
+    todayEnd.setHours(23, 59, 59, 999)
+    // 先按「结束日期不晚于今天」粗筛，再用 courseEndAt 精筛结束时刻，避免漏掉跨天课程
+    const courses = await this.prisma.course.findMany({
+      where: {
+        status: 'PUBLISHED',
+        endDate: { lte: todayEnd },
+        ...(courseId ? { id: courseId } : {}),
+      },
+      select: {
+        id: true,
+        title: true,
+        status: true,
+        startDate: true,
+        endDate: true,
+        startTime: true,
+        endTime: true,
+        enrollStartAt: true,
+        enrollEndAt: true,
+        groupDeadline: true,
+        currentEnrolled: true,
+        minCapacity: true,
+      },
+      orderBy: { endDate: 'asc' },
+      take: 200,
+    })
+    const ended = courses.filter(
+      (course) =>
+        now.getTime() >= courseEndAt(course).getTime() &&
+        // 已过成团截止仍人数不足的课程先交给 cancelUnformedCourses 取消退款，避免被误判为成功开课
+        !(
+          course.groupDeadline &&
+          course.groupDeadline.getTime() < now.getTime() &&
+          course.currentEnrolled < course.minCapacity
+        ),
+    )
+    let completed = 0
+    for (const course of ended) {
+      try {
+        await this.courseService.setStatus(course.id, 'COMPLETED', {
+          source: 'SYSTEM_AUTO',
+          reason: '课程结束时间已过，系统自动结课',
+        })
+        completed++
+      } catch (e) {
+        this.logger.warn(`自动结课失败 [${course.id}] ${course.title}: ${(e as Error).message}`)
+      }
+    }
+    if (completed > 0) this.logger.log(`课程结束自动结课 ${completed} 门`)
+    return completed
   }
 
   /**

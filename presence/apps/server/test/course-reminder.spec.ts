@@ -46,6 +46,7 @@ describe('CourseTasksService.sendCourseStartReminders 开课提醒', () => {
         refundSuccess: async () => undefined,
       } as any,
       createNxRedisMock(),
+      { setStatus: async () => ({}) } as any,
     )
   })
 

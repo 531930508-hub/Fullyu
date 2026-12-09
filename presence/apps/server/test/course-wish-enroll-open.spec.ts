@@ -34,7 +34,7 @@ describe('报名开放心愿通知', () => {
     const notification: any = {
       courseWishReleased: jest.fn().mockResolvedValue(delivered),
     }
-    const service = new CourseTasksService(prisma, {} as any, notification, {} as any)
+    const service = new CourseTasksService(prisma, {} as any, notification, {} as any, {} as any)
     return { service, prisma, notification }
   }
 

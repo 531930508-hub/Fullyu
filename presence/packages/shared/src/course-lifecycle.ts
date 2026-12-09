@@ -8,6 +8,7 @@
  * 口径：
  * - 课程开始 = startDate + startTime
  * - 课程结束 = endDate（缺省 startDate）+ endTime（缺省 startTime）
+ * - 结束时刻早于开始时刻视为跨天（如 23:00–00:00），结束顺延到次日
  * - 报名截止 = enrollEndAt；未配置时按开始时刻截止
  * - enrollEndAt 晚于开始时刻 = 显式「补报名」，属于后台特批场景
  * - PUBLISHED 且已过结束时刻 = ENDED：小程序发现列表不展示，详情只读，订单历史保留
@@ -118,16 +119,43 @@ export function courseStartAt(course: CourseLifecycleInput): Date {
   return combineCourseDateTime(course.startDate, course.startTime)
 }
 
-/** 课程结束时刻；结束日期缺省时沿用开始日期 */
+/** 课程结束时刻；结束日期缺省时沿用开始日期，结束时刻早于开始时刻视为跨天 */
 export function courseEndAt(course: CourseLifecycleInput): Date {
   const start = courseStartAt(course)
+  const startClock = parseClock(course.startTime)
+  const endClock = parseClock(course.endTime)
   const endDate = parseDate(course.endDate) || parseDate(course.startDate)
   const end = combineCourseDateTime(endDate, course.endTime, start)
   // 仅有日期没有时间时，默认持续到当天结束，避免 00:00 就被判定结束
-  if (!parseClock(course.endTime)) {
+  if (!endClock) {
     end.setHours(23, 59, 59, 999)
+    return end
+  }
+  // 跨天课程（如 23:00–00:00）：未显式排到更晚日期时，结束顺延到次日
+  if (
+    startClock &&
+    endClock.h * 60 + endClock.m < startClock.h * 60 + startClock.m &&
+    end.getTime() <= start.getTime()
+  ) {
+    end.setDate(end.getDate() + 1)
   }
   return end
+}
+
+/**
+ * 单次课程授课时长（小时），用于结算：
+ * - 与 courseEndAt 同一跨天口径，23:00–00:00 记 1 小时，22:00–02:00 记 4 小时；
+ * - 起止时间任一缺失/非法时返回 0，避免把「没填时间」的课程按整天误结算。
+ */
+export function courseDurationHours(course: CourseLifecycleInput): number {
+  const startClock = parseClock(course.startTime)
+  const endClock = parseClock(course.endTime)
+  if (!startClock || !endClock) return 0
+  const startMinutes = startClock.h * 60 + startClock.m
+  let endMinutes = endClock.h * 60 + endClock.m
+  if (endMinutes < startMinutes) endMinutes += 24 * 60
+  const minutes = endMinutes - startMinutes
+  return minutes > 0 ? Math.round((minutes / 60) * 100) / 100 : 0
 }
 
 /** 报名截止时刻：显式 enrollEndAt 优先，否则到课程开始为止 */

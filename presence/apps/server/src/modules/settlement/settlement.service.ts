@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common'
+import { courseDurationHours } from '@fullyu/shared'
 import { PrismaService } from '../../common/prisma.service'
 import { BusinessException } from '../../common/exceptions/business.exception'
 
@@ -72,10 +73,8 @@ export class SettlementService {
     })
     if (existing) return
 
-    // 计算课时
-    const [sh, sm] = (course.startTime || '0:0').split(':').map(Number)
-    const [eh, em] = (course.endTime || '0:0').split(':').map(Number)
-    const hours = Math.max(0, (eh * 60 + em - sh * 60 - sm) / 60)
+    // 计算课时：与课程生命周期同一跨天口径，23:00–00:00 记 1 小时
+    const hours = courseDurationHours(course)
     if (hours <= 0) return
 
     // 取等级时薪
