@@ -1,0 +1,8 @@
+{
+  "pages": [
+    { "path": "pages/home/index", "style": { "navigationStyle": "custom", "navigationBarTitleText": "工作台" } },
+    { "path": "pages/login/index", "style": { "navigationStyle": "custom", "navigationBarTitleText": "登录" } },
+    { "path": "pages/privacy/index", "style": { "navigationStyle": "custom", "navigationBarTitleText": "隐私说明" } }
+  ],
+  "globalStyle": { "backgroundColor": "#f7f4ef", "navigationBarTextStyle": "black" }
+}

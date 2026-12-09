@@ -48,3 +48,6 @@ qingliao/tou-mall-server/logs/
 qingliao/tou-mall-admin-web/node_modules/
 qingliao/**/*.log
 qingliao/**/application-local.yml
+
+# 云端上传包（本地生成）
+tooling/fde-kit/dist/
