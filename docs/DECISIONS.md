@@ -533,7 +533,7 @@ tag：`prod-presence-20261208-1106-finance-architecture`（ce1cf07）。回滚�
 
 **2026-12-09 发布记录：课程结算重构（设置迁入课程管理、统一按月出账）发测试与生产 `459f993`。**
 
-范围：课程结算字段/变更留痕/课程月度成本两表 + 结算服务与后台页面重写；同一 commit 也带上此前已在 `main` 的课程生命周期修复（`e249df4` 跨天课程次日结束与自动结课、`ea6919a` 往期课程包含自动结课）。
+范围：课程结算字段/变更留痕/课程月度成本两表 + 结算服务与后台页面重写。历史中的课程生命周期修复（`e249df4` 跨天课程次日结束与自动结课、`ea6919a` 往期课程包含自动结课）此前已由 CI run `48203832853` / `48204609813` 发过生产，本次不新增。
 
 测试（test-presence @ 8.133）：DB 为 `fullyu_test`，执行前备份 `/opt/presence-test/backups/presence-before-course-settlement-20261209-101521.sql.gz`（3.2M，含 Dump completed），执行 additive SQL 后 4 列/3 列/2 表齐全，12 节课程时薪全部回填（资料时薪），`teacher_fee_defaults.settlementDay=3`；schema 备份 `/root/backups/schema-before-course-settlement-20261209-101612.prisma` 后同步并 `prisma generate`（DMMF 已含新模型）；`deploy-test-env.sh presence` 发布 `20261209-101636`（server 备份 `/root/backups/test-presence-20261209-101636.tar.gz`），unit active。探针：health 200；`GET /api/v1/courses/probe/settlement` 404→401；后台产物含「课程结算设置」；tag `test-presence-20261209-1028-course-settlement`。该脚本只备份 server dist，admin 回滚需按旧 commit 重新构建。
 
