@@ -39,7 +39,11 @@ export class CourseService {
     const now = new Date()
     const history = scope === 'history'
 
-    const where: any = { status: CourseStatus.PUBLISHED }
+    // 自动结课会把结束后的课程置为 COMPLETED；往期回顾必须同时包含它，
+    // 否则课程一结束就从「往期课程」里消失。
+    const where: any = history
+      ? { status: { in: [CourseStatus.PUBLISHED, CourseStatus.COMPLETED] } }
+      : { status: CourseStatus.PUBLISHED }
 
     // 时间筛选（往期回顾不按未来时间窗筛选，否则历史课会被一刀切掉）
     if (!history && timeFilter === 'today') {
@@ -104,7 +108,10 @@ export class CourseService {
       },
     })
     const visible = history
-      ? rows.filter((course) => resolveCourseLifecycle(course, now).phase === 'ENDED')
+      ? rows.filter((course) => {
+          const phase = resolveCourseLifecycle(course, now).phase
+          return phase === 'ENDED' || phase === 'COMPLETED'
+        })
       : rows.filter((course) => isCourseDiscoverable(course, now))
     const total = visible.length
     const items = visible

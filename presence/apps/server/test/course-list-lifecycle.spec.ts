@@ -47,6 +47,18 @@ describe('发现流课程生命周期过滤', () => {
     expect(result.items[0].phase).toBe('ONGOING')
   })
 
+  it('往期回顾同时包含自然结束的发布课程与自动结课的 COMPLETED 课程', async () => {
+    const service = buildService([
+      course({ id: 'auto-completed', status: 'COMPLETED' }),
+      course({ id: 'ended-published', status: 'PUBLISHED' }),
+      course({ id: 'live', startTime: '17:30', endTime: '19:00' }),
+      course({ id: 'cancelled', status: 'CANCELLED' }),
+    ])
+    const result = await service.findPublished({ page: 1, pageSize: 10, scope: 'history' })
+    expect(result.items.map((item) => item.id).sort()).toEqual(['auto-completed', 'ended-published'])
+    expect(result.items.find((item) => item.id === 'auto-completed')?.phase).toBe('COMPLETED')
+  })
+
   it('报名截止的课程仍展示状态，草稿/已完成不进入发现流', async () => {
     const service = buildService([
       course({
