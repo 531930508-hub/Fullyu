@@ -20,7 +20,7 @@ describe('课程结算真实MySQL：按小时/分成、锁定、出账与财务�
   const service = new TeacherFeesService(db)
   const prefix = `fee-test-${Date.now()}`
   const ids: string[] = []
-  let trainer: any, course: any, student: any
+  let trainer: any, course: any, otherCourse: any, student: any
   let correctionMonth = '2027-01'
   const operator = { id: 'synthetic', name: '合成测试' }
   beforeAll(async () => {
@@ -71,21 +71,22 @@ describe('课程结算真实MySQL：按小时/分成、锁定、出账与财务�
   })
   afterAll(async () => {
     if (!trainer || !course) { await db.$disconnect(); return }
+    const courseIds = [course.id, otherCourse?.id].filter(Boolean)
     const referrals = await db.teacherReferral.findMany({ where: { trainerId: trainer.id } })
     const items = await db.teacherFeeItem.findMany({ where: { trainerId: trainer.id } })
-    await db.presenceFinanceEntry.deleteMany({ where: { courseId: course.id } })
+    await db.presenceFinanceEntry.deleteMany({ where: { courseId: { in: courseIds } } })
     await db.teacherFeeEntry.deleteMany({ where: { trainerId: trainer.id } })
     await db.teacherFeeItem.deleteMany({ where: { id: { in: items.map(x => x.id) } } })
     await db.teacherSettlementBatch.deleteMany({ where: { trainerId: trainer.id } })
-    await db.courseSettlementCost.deleteMany({ where: { courseId: course.id } })
-    await db.courseSettlementChange.deleteMany({ where: { courseId: course.id } })
+    await db.courseSettlementCost.deleteMany({ where: { courseId: { in: courseIds } } })
+    await db.courseSettlementChange.deleteMany({ where: { courseId: { in: courseIds } } })
     await db.teacherReferral.deleteMany({ where: { studentUserId: { in: referrals.map(x => x.studentUserId) } } })
     await db.teacherInvite.deleteMany({ where: { trainerId: trainer.id } })
-    await db.teacherFeeRule.deleteMany({ where: { trainerId: trainer.id } })
-    await db.teacherSession.deleteMany({ where: { courseId: course.id } })
-    await db.orderRefund.deleteMany({ where: { order: { courseId: course.id } } })
-    await db.order.deleteMany({ where: { courseId: course.id } })
-    await db.course.delete({ where: { id: course.id } })
+    await db.teacherFeeRule.deleteMany({ where: { scopeKey: { in: [`trainer:${trainer.id}`, ...courseIds.map((id: string) => `course:${id}`)] } } })
+    await db.teacherSession.deleteMany({ where: { courseId: { in: courseIds } } })
+    await db.orderRefund.deleteMany({ where: { order: { courseId: { in: courseIds } } } })
+    await db.order.deleteMany({ where: { courseId: { in: courseIds } } })
+    await db.course.deleteMany({ where: { id: { in: courseIds } } })
     await db.venue.delete({ where: { id: prefix } })
     await db.trainerProfile.delete({ where: { id: trainer.id } })
     await db.user.deleteMany({ where: { id: { in: ids } } })
@@ -131,7 +132,30 @@ describe('课程结算真实MySQL：按小时/分成、锁定、出账与财务�
     const channel = await db.teacherFeeItem.findUniqueOrThrow({ where: { businessKey: `referral:${student.id}` } })
     expect(channel.kind).toBe('CHANNEL')
     expect(channel.amountFen).toBe(20000)
-    await db.order.create({ data: { userId: student.id, courseId: course.id, orderType: 'COURSE', originalPrice: 50000, actualPaid: 50000, status: 'PAID', paymentTime: new Date() } })
+    otherCourse = await db.course.create({
+      data: {
+        title: `${prefix}-other`,
+        coverImage: '',
+        type: 'SINGLE',
+        categories: [],
+        description: prefix,
+        targetAudience: [],
+        startDate: new Date('2026-12-05'),
+        endDate: new Date('2026-12-05'),
+        startTime: '10:00',
+        endTime: '11:00',
+        totalSessions: 1,
+        trainerId: trainer.id,
+        minCapacity: 1,
+        maxCapacity: 10,
+        originalPrice: 50000,
+        venueId: prefix,
+        status: 'COMPLETED',
+        gallery: [],
+        weekdays: [],
+      },
+    })
+    await db.order.create({ data: { userId: student.id, courseId: otherCourse.id, orderType: 'COURSE', originalPrice: 50000, actualPaid: 50000, status: 'PAID', paymentTime: new Date() } })
     await service.reconcileReferral(student.id)
     expect((await db.teacherFeeItem.findUniqueOrThrow({ where: { id: channel.id } })).amountFen).toBe(20000)
     await expect(db.teacherReferral.update({ where: { studentUserId: student.id }, data: { firstOrderId: null } })).rejects.toThrow()
@@ -184,9 +208,11 @@ describe('课程结算真实MySQL：按小时/分成、锁定、出账与财务�
   })
   it('真实HTTP鉴权：无token401、缺权限及非全组织403，老师只读本人且裁剪学员信息', async () => {
     const secret = `synthetic-only-${prefix}`
+    const config = new ConfigService()
+    jest.spyOn(config, 'get').mockReturnValue(secret)
     const module = await Test.createTestingModule({
       imports: [PassportModule], controllers: [TeacherFeesController, TeacherOwnFeesController],
-      providers: [AdminJwtStrategy, TrainerJwtStrategy, { provide: PrismaService, useValue: db }, { provide: TeacherFeesService, useValue: service }, { provide: ConfigService, useValue: new ConfigService({ ADMIN_JWT_SECRET: secret, TRAINER_JWT_SECRET: secret }) }],
+      providers: [AdminJwtStrategy, TrainerJwtStrategy, { provide: PrismaService, useValue: db }, { provide: TeacherFeesService, useValue: service }, { provide: ConfigService, useValue: config }],
     }).compile()
     const app = module.createNestApplication()
     await app.init()
