@@ -99,7 +99,7 @@
 import { reactive, ref } from 'vue'
 import { tr } from '@/locale'
 import { portalApply } from '@/api/trainer-portal'
-import { pickAndUploadImage } from '@/utils/trainer-request'
+import { compressImageToDataUrl } from '@/utils/image'
 import PortalNav from '@/components/PortalNav.vue'
 
 interface PortfolioItem {
@@ -153,10 +153,36 @@ function toggleDay(day: string) {
   else form.availableDays.push(day)
 }
 
+const pickingPortfolio = ref(false)
+
+/**
+ * 申请页是公开页，申请人还没有导师令牌，不能走 /trainer-portal/upload（会 401 被踢回登录页）。
+ * 与会员头像一致：本地压缩成 data URL 随申请表提交，审核通过后再进导师作品集。
+ */
 async function addPortfolio() {
-  const uploaded = await pickAndUploadImage('portfolio')
-  if (!uploaded) return
-  form.portfolio.push({ title: `作品 ${form.portfolio.length + 1}`, image: uploaded.url })
+  if (pickingPortfolio.value) return
+  pickingPortfolio.value = true
+  try {
+    const picked = await new Promise<string | null>((resolve) => {
+      uni.chooseImage({
+        count: 1,
+        sizeType: ['compressed'],
+        sourceType: ['album', 'camera'],
+        success: (res) => resolve((res.tempFilePaths as string[])[0] || null),
+        fail: () => resolve(null),
+      })
+    })
+    if (!picked) return
+    const image = await compressImageToDataUrl(picked)
+    form.portfolio.push({ title: `作品 ${form.portfolio.length + 1}`, image })
+  } catch (e: any) {
+    uni.showToast({
+      title: e?.message || tr('图片读取失败，请重新选择', 'Could not read the image. Please choose another one.'),
+      icon: 'none',
+    })
+  } finally {
+    pickingPortfolio.value = false
+  }
 }
 
 async function submit() {

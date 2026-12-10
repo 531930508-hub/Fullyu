@@ -78,7 +78,20 @@
 
           <a-descriptions :column="1" bordered size="small">
             <a-descriptions-item v-for="f in detail.fields || []" :key="f.key" :label="f.label">
-              <template v-if="Array.isArray(f.value)">
+              <template v-if="f.key === 'portfolio'">
+                <a-space :size="8" wrap>
+                  <a-image
+                    v-for="(p, i) in f.value || []"
+                    :key="i"
+                    :src="p?.image"
+                    :width="88"
+                    :height="88"
+                    style="object-fit: cover; border-radius: 6px;"
+                  />
+                  <span v-if="!(f.value || []).length" class="muted">—</span>
+                </a-space>
+              </template>
+              <template v-else-if="Array.isArray(f.value)">
                 <a-space :size="4" wrap>
                   <a-tag v-for="(v, i) in f.value" :key="i">{{ v }}</a-tag>
                   <span v-if="!f.value.length" class="muted">—</span>
