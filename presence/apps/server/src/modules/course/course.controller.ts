@@ -2,6 +2,7 @@ import { Controller, Get, Post, Put, Delete, Body, Query, Param, Request } from 
 import { ApiTags, ApiOperation } from '@nestjs/swagger'
 import { ConfigService } from '@nestjs/config'
 import { CourseService } from './course.service'
+import { TeacherFeesService } from '../settlement/teacher-fees.service'
 import { AdminAuth } from '../../common/decorators/admin-auth.decorator'
 
 @ApiTags('课程')
@@ -9,6 +10,7 @@ import { AdminAuth } from '../../common/decorators/admin-auth.decorator'
 export class CourseController {
   constructor(
     private readonly courseService: CourseService,
+    private readonly teacherFees: TeacherFeesService,
     private readonly config: ConfigService,
   ) {}
 
@@ -85,8 +87,8 @@ export class CourseController {
   @Post()
   @AdminAuth('course:create')
   @ApiOperation({ summary: '创建课程' })
-  async create(@Body() body: any) {
-    return this.courseService.create(body)
+  async create(@Request() req: any, @Body() body: any) {
+    return this.courseService.create(body, { id: req.user?.adminId, name: req.user?.username })
   }
 
   @Put(':id')
@@ -104,6 +106,27 @@ export class CourseController {
       operatorId: req.user?.adminId,
       operatorName: req.user?.username,
       source: 'COURSE_PAGE',
+    })
+  }
+
+  @Get(':id/settlement')
+  @AdminAuth('settlement:create')
+  @ApiOperation({ summary: '课程结算设置与变更历史' })
+  async settlement(@Param('id') id: string) {
+    return this.teacherFees.courseSettlement(id)
+  }
+
+  @Put(':id/settlement')
+  @AdminAuth('settlement:create')
+  @ApiOperation({ summary: '保存课程结算设置（按小时/分成）' })
+  async saveSettlement(
+    @Request() req: any,
+    @Param('id') id: string,
+    @Body() body: { mode?: string; hourlyRateFen?: number | null; shareBps?: number | null },
+  ) {
+    return this.teacherFees.saveCourseSettlement(id, body ?? {}, {
+      id: req.user?.adminId,
+      name: req.user?.username,
     })
   }
 

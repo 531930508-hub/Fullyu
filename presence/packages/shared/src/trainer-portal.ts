@@ -29,7 +29,8 @@ export const TRAINER_APPLICATION_FIELDS: Array<{ key: string; label: string }> =
   { key: 'experienceYears', label: '从业年限' },
   { key: 'certificates', label: '资质证书' },
   { key: 'portfolio', label: '作品/证明' },
-  { key: 'availableDays', label: '可授课时间' },
+  { key: 'availability', label: '可授课时间（场地/日期）' },
+  { key: 'availableDays', label: '可授课时间（旧：星期）' },
   { key: 'motivation', label: '为什么想加入 Full愈' },
 ]
 
@@ -130,3 +131,102 @@ export const courseProposalStatusText = (status: string) =>
 
 export const trainerApplicationStatusText = (status: string) =>
   TRAINER_APPLICATION_STATUS_META[status as TrainerApplicationStatus]?.text || status
+// ===== 导师可授课时间（场地 / 日期 / 1 小时时段） =====
+
+export interface TrainerAvailabilityEntry {
+  venueId: string
+  /** 服务端按场地档案回填，前端传值不采信 */
+  venueName: string
+  /** YYYY-MM-DD，按字符串存，避免时区漂移 */
+  date: string
+  /** 1 小时时段的起始整点，如 ['09:00','10:00']，排序去重 */
+  slots: string[]
+}
+
+export const AVAILABILITY_LIMITS = {
+  /** 最多可登记的意向日期条数 */
+  maxEntries: 10,
+  /** 只允许登记今天起 90 天内的日期 */
+  daysAhead: 90,
+  /** 单条日期最多时段数（一天最多 24 个整点） */
+  maxSlots: 24,
+} as const
+
+const WEEKDAY_ZH = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
+const WEEKDAY_EN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+const MONTH_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+function parseDateOnly(date: string): Date | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date || '')
+  if (!m) return null
+  const year = Number(m[1])
+  const month = Number(m[2])
+  const day = Number(m[3])
+  const d = new Date(Date.UTC(year, month - 1, day))
+  if (d.getUTCFullYear() !== year || d.getUTCMonth() !== month - 1 || d.getUTCDate() !== day) {
+    return null
+  }
+  return d
+}
+
+/** 日期对应的星期文案（UTC 构造，服务器时区不影响） */
+export function weekdayOfDate(date: string, locale: 'zh' | 'en' = 'zh'): string {
+  const d = parseDateOnly(date)
+  if (!d) return ''
+  return (locale === 'en' ? WEEKDAY_EN : WEEKDAY_ZH)[d.getUTCDay()]
+}
+
+/** 日期文案：中文 12月12日（周六）/ 英文 Dec 12 (Sat) */
+export function formatAvailabilityDate(date: string, locale: 'zh' | 'en' = 'zh'): string {
+  const d = parseDateOnly(date)
+  if (!d) return date
+  const month = d.getUTCMonth() + 1
+  const day = d.getUTCDate()
+  const weekday = weekdayOfDate(date, locale)
+  if (locale === 'en') return `${MONTH_EN[month - 1]} ${day} (${weekday})`
+  return `${month}月${day}日（${weekday}）`
+}
+
+function slotToMinutes(slot: string): number | null {
+  const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(slot || '')
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null
+}
+
+function minutesToSlot(value: number): string {
+  return `${String(Math.floor(value / 60)).padStart(2, '0')}:${String(value % 60).padStart(2, '0')}`
+}
+
+/**
+ * 把 1 小时时段起始合并成连续区间，用于后台/门户展示。
+ * ['09:00','10:00','11:00','14:00'] → ['09:00–12:00','14:00–15:00']
+ */
+export function groupSlotRanges(slots: string[]): string[] {
+  const minutes = Array.from(
+    new Set((slots || []).map(slotToMinutes).filter((v): v is number => v !== null)),
+  ).sort((a, b) => a - b)
+  const ranges: string[] = []
+  let start: number | null = null
+  let prev: number | null = null
+  for (const current of minutes) {
+    if (start === null) {
+      start = current
+    } else if (prev !== null && current !== prev + 60) {
+      ranges.push(`${minutesToSlot(start)}–${minutesToSlot(prev + 60)}`)
+      start = current
+    }
+    prev = current
+  }
+  if (start !== null && prev !== null) ranges.push(`${minutesToSlot(start)}–${minutesToSlot(prev + 60)}`)
+  return ranges
+}
+
+/** 一条意向时间的中文/英文可读文案：场地 · 日期（周X） 09:00–12:00、14:00–15:00 */
+export function formatAvailabilityEntry(
+  entry: Pick<TrainerAvailabilityEntry, 'venueName' | 'date' | 'slots'>,
+  locale: 'zh' | 'en' = 'zh',
+): string {
+  const ranges = groupSlotRanges(entry.slots || [])
+  if (!ranges.length) return ''
+  const separator = locale === 'en' ? ', ' : '、'
+  return `${entry.venueName || ''} · ${formatAvailabilityDate(entry.date, locale)} ${ranges.join(separator)}`
+}

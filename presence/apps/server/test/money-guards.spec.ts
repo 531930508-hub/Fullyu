@@ -39,6 +39,7 @@ describe('资金安全边界：课程与候补', () => {
       ctx.payment,
       createNotificationMock() as any,
       redis,
+      { setStatus: async () => ({}) } as any,
     )
   })
 

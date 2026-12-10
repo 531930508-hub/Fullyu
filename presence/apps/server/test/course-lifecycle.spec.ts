@@ -1,4 +1,5 @@
 import {
+  courseDurationHours,
   courseEndAt,
   coursePhaseLabel,
   resolveCourseLifecycle,
@@ -98,5 +99,46 @@ describe('课程生命周期推导', () => {
     expect(coursePhaseLabel('LATE_ENROLLING', 'zh')).toBe('补报名中')
     expect(coursePhaseLabel('LATE_ENROLLING', 'en')).toBe('Late enrollment')
     expect(coursePhaseLabel('ENDED', 'en')).toBe('Ended')
+  })
+
+  it('跨天课程 23:00–00:00：结束时刻顺延到次日 00:00，不提前判为已结束', () => {
+    const overnight = { ...published, startTime: '23:00', endTime: '00:00' }
+    const end = courseEndAt(overnight)
+    expect(end.getDate()).toBe(27)
+    expect(end.getHours()).toBe(0)
+    expect(end.getMinutes()).toBe(0)
+    // 当天 23:30 仍在进行中，次日 00:01 才结束
+    expect(resolveCourseLifecycle(overnight, at(23, 30)).phase).toBe('ONGOING')
+    expect(
+      resolveCourseLifecycle(overnight, new Date(2026, 9, 27, 0, 1)).phase,
+    ).toBe('ENDED')
+  })
+
+  it('跨天课程 22:00–02:00 按 4 小时计算，不因结束时间早于开始时间归零', () => {
+    const overnight = { ...published, startTime: '22:00', endTime: '02:00' }
+    expect(courseDurationHours(overnight)).toBe(4)
+    const end = courseEndAt(overnight)
+    expect(end.getDate()).toBe(27)
+    expect(end.getHours()).toBe(2)
+  })
+
+  it('显式把结束日期排到次日的跨天课程不会重复顺延', () => {
+    const overnight = {
+      ...published,
+      startDate: new Date(2026, 9, 26),
+      endDate: new Date(2026, 9, 27),
+      startTime: '22:00',
+      endTime: '02:00',
+    }
+    const end = courseEndAt(overnight)
+    expect(end.getDate()).toBe(27)
+    expect(end.getHours()).toBe(2)
+  })
+
+  it('结算课时与跨天口径一致；缺结束时间返回 0，避免按整天误结算', () => {
+    expect(courseDurationHours({ ...published, startTime: '23:00', endTime: '00:00' })).toBe(1)
+    expect(courseDurationHours({ ...published, startTime: '16:00', endTime: '17:30' })).toBe(1.5)
+    expect(courseDurationHours({ ...published, startTime: '', endTime: '' })).toBe(0)
+    expect(courseDurationHours({ ...published, startTime: '16:00', endTime: '' })).toBe(0)
   })
 })

@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { api, ApiError } from '../lib/api';
 import { useApi } from '../lib/hooks';
 import { useStaffAuth } from '../lib/auth';
-import { dateTimeText, todayText } from '../lib/format';
+import { csvCell, csvLocked, dateTimeText, downloadText, todayText } from '../lib/format';
 import { qrDataUrl } from '../lib/qr';
 import { Icon } from '../components/Icons';
 import {
@@ -58,10 +58,12 @@ type EmployeeEditBody = {
   idNumber?: string;
   bankAccount?: string;
   uniformSize?: string;
+  shoeSize?: string;
   storeIds?: string[];
 };
 
 const UNIFORM_SIZES = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'];
+const SHOE_SIZES = ['34', '35', '36', '37', '38', '39', '40', '41', '42', '43', '44', '45', '46', '47'];
 
 export function EmployeesPage() {
   const { can } = useStaffAuth();
@@ -76,6 +78,7 @@ export function EmployeesPage() {
   const [keyword, setKeyword] = useState('');
   const [selected, setSelected] = useState<string | null>(null);
   const [inviteOpen, setInviteOpen] = useState(false);
+  const [exporting, setExporting] = useState(false);
 
   const storesQ = useApi(() => api.customerStores(), []);
   const query = useApi(
@@ -92,6 +95,54 @@ export function EmployeesPage() {
   if (query.error && !query.data) return <InlineError message={query.error} />;
   const data = query.data;
   if (!data) return null;
+
+  const exportCsv = async () => {
+    setExporting(true);
+    try {
+      const result = await api.adminEmployeesExport({
+        status: status === 'all' ? undefined : status,
+        storeId: storeId || undefined,
+        keyword: keyword || undefined
+      });
+      const header = [
+        '姓名', '花名', '花名英文', '手机号', '性别', '生日', '工服尺码', '鞋码', '合作门店',
+        '登录账号', '账号状态', '合作状态', '加入日期', '结束日期', '暂停原因', '结束原因',
+        '身份证号', '银行卡号', '登记时间'
+      ];
+      const lines = [header.map(csvCell).join(',')];
+      for (const row of result.rows) {
+        lines.push(
+          [
+            csvCell(row.realName),
+            csvCell(row.nickname),
+            csvCell(row.nicknameEn),
+            csvLocked(row.phone),
+            csvCell(row.gender === 1 ? '男' : row.gender === 2 ? '女' : ''),
+            csvCell(row.birthday || ''),
+            csvCell(row.uniformSize),
+            csvCell(row.shoeSize),
+            csvCell(row.stores.map((store) => store.name).join('、')),
+            csvCell(row.account?.username || ''),
+            csvCell(row.account ? (row.account.active ? '启用' : '已停用') : '未绑定'),
+            csvCell(STATUS_META[row.status].label),
+            csvCell(row.hireDate || ''),
+            csvCell(row.leaveDate || ''),
+            csvCell(row.suspendReason),
+            csvCell(row.leaveReason),
+            csvLocked(row.sensitive.idNumber),
+            csvLocked(row.sensitive.bankAccount),
+            csvCell(dateTimeText(row.createdAt))
+          ].join(',')
+        );
+      }
+      downloadText(`时叙合作者名册_${todayText().replace(/-/g, '')}.csv`, lines.join('\n'));
+      notify(`已导出 ${result.rows.length} 位合作者`);
+    } catch (err) {
+      notify(err instanceof ApiError ? err.message : '导出失败，请稍后重试', 'danger');
+    } finally {
+      setExporting(false);
+    }
+  };
 
   const remove = async (row: EmployeeRow) => {
     const ok = await confirm({
@@ -126,11 +177,16 @@ export function EmployeesPage() {
         description="合作者是排班、工时与结算的主数据；登录账号只负责登录，可以一对一绑定。只有「合作中」的合作者参与排班与到店确认。"
         meta={<span>{data.summary.total} 位合作者 · 合作中 {data.summary.active} 人</span>}
         actions={
-          canEdit ? (
-            <button type="button" className="btn btn-sm btn-primary" onClick={() => setInviteOpen(true)}>
-              <Icon name="qr" size={14} /> 生成合作邀请
+          <>
+            <button type="button" className="btn btn-sm" disabled={exporting} onClick={exportCsv}>
+              <Icon name="download" size={14} /> {exporting ? '导出中…' : '导出 Excel'}
             </button>
-          ) : null
+            {canEdit ? (
+              <button type="button" className="btn btn-sm btn-primary" onClick={() => setInviteOpen(true)}>
+                <Icon name="qr" size={14} /> 生成合作邀请
+              </button>
+            ) : null}
+          </>
         }
       />
 
@@ -155,7 +211,7 @@ export function EmployeesPage() {
 
       <Panel
         title="合作者名册"
-        description="敏感信息只显示脱敏值；查看明文与证件照会写操作日志。"
+        description="手机号、身份证号、银行卡号为明文；导出名册与查看证件照会写操作日志。"
         flush
       >
         <div className="row-gap" style={{ padding: '0 16px 12px', flexWrap: 'wrap' }}>
@@ -758,8 +814,6 @@ function ProfileSection({
   onLeave: () => void;
 }) {
   const [accountId, setAccountId] = useState(detail.account?.id || '');
-  const [revealed, setRevealed] = useState<{ idNumber?: string; bankAccount?: string }>({});
-  const [revealError, setRevealError] = useState<string | null>(null);
   const [docs, setDocs] = useState<{ idFront?: string; idBack?: string }>({});
   const [docsError, setDocsError] = useState<string | null>(null);
   const [docsBusy, setDocsBusy] = useState(false);
@@ -777,20 +831,9 @@ function ProfileSection({
 
   useEffect(() => {
     setAccountId(detail.account?.id || '');
-    setRevealed({});
     setDocs({});
     setDocsError(null);
   }, [detail.id, detail.account?.id]);
-
-  const reveal = async (field: 'idNumber' | 'bankAccount') => {
-    setRevealError(null);
-    try {
-      const result = await api.adminRevealEmployee(detail.id, field);
-      setRevealed((current) => ({ ...current, [field]: result.value }));
-    } catch (err) {
-      setRevealError(err instanceof ApiError ? err.message : '查看失败');
-    }
-  };
 
   const loadDocs = async () => {
     setDocsBusy(true);
@@ -836,6 +879,9 @@ function ProfileSection({
         <Field label="衣服尺码">
           <input value={detail.uniformSize || '—'} readOnly />
         </Field>
+        <Field label="鞋码">
+          <input value={detail.shoeSize || '—'} readOnly />
+        </Field>
         <Field label="加入日期">
           <input value={detail.hireDate || '—'} readOnly />
         </Field>
@@ -856,59 +902,46 @@ function ProfileSection({
         ) : null}
       </div>
 
-      <h4 className="drawer-sub">敏感信息</h4>
-      {!canSensitive ? (
-        <p className="muted small">当前账号没有查看身份证号/银行卡与证件照的权限。脱敏值：{detail.sensitive.idNumberMasked || '—'}｜{detail.sensitive.bankAccountMasked || '—'}</p>
-      ) : (
-        <div className="form-grid">
-          <Field
-            label="身份证号"
-            hint={
-              <button type="button" className="btn btn-sm btn-ghost" onClick={() => reveal('idNumber')}>
-                查看明文（写日志）
-              </button>
-            }
-          >
-            <input value={revealed.idNumber || detail.sensitive.idNumberMasked || '—'} readOnly />
-          </Field>
-          <Field
-            label="银行卡号"
-            hint={
-              <button type="button" className="btn btn-sm btn-ghost" onClick={() => reveal('bankAccount')}>
-                查看明文（写日志）
-              </button>
-            }
-          >
-            <input value={revealed.bankAccount || detail.sensitive.bankAccountMasked || '—'} readOnly />
-          </Field>
-          <div className="span-2">
-            <div className="flex" style={{ alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-              <span className="cust-sheet-label">证件照</span>
-              <button type="button" className="btn btn-sm btn-ghost" onClick={loadDocs} disabled={docsBusy}>
-                {docsBusy ? '加载中…' : docs.idFront ? '重新加载' : '加载证件照（写日志）'}
-              </button>
-            </div>
-            {docsError ? <InlineError message={docsError} /> : null}
-            {docs.idFront || docs.idBack ? (
-              <div className="flex" style={{ gap: 12, marginTop: 8, flexWrap: 'wrap' }}>
-                {docs.idFront ? (
-                  <a href={docs.idFront} target="_blank" rel="noreferrer">
-                    <img src={docs.idFront} alt="身份证正面" style={{ width: 200, borderRadius: 8, display: 'block' }} />
-                    <span className="tiny muted">身份证正面</span>
-                  </a>
-                ) : null}
-                {docs.idBack ? (
-                  <a href={docs.idBack} target="_blank" rel="noreferrer">
-                    <img src={docs.idBack} alt="身份证反面" style={{ width: 200, borderRadius: 8, display: 'block' }} />
-                    <span className="tiny muted">身份证反面</span>
-                  </a>
-                ) : null}
+      <h4 className="drawer-sub">证件与银行卡</h4>
+      <div className="form-grid">
+        <Field label="身份证号">
+          <input value={detail.sensitive.idNumber || '—'} readOnly />
+        </Field>
+        <Field label="银行卡号">
+          <input value={detail.sensitive.bankAccount || '—'} readOnly />
+        </Field>
+        <div className="span-2">
+          {canSensitive ? (
+            <>
+              <div className="flex" style={{ alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                <span className="cust-sheet-label">证件照</span>
+                <button type="button" className="btn btn-sm btn-ghost" onClick={loadDocs} disabled={docsBusy}>
+                  {docsBusy ? '加载中…' : docs.idFront ? '重新加载' : '加载证件照（写日志）'}
+                </button>
               </div>
-            ) : null}
-          </div>
+              {docsError ? <InlineError message={docsError} /> : null}
+              {docs.idFront || docs.idBack ? (
+                <div className="flex" style={{ gap: 12, marginTop: 8, flexWrap: 'wrap' }}>
+                  {docs.idFront ? (
+                    <a href={docs.idFront} target="_blank" rel="noreferrer">
+                      <img src={docs.idFront} alt="身份证正面" style={{ width: 200, borderRadius: 8, display: 'block' }} />
+                      <span className="tiny muted">身份证正面</span>
+                    </a>
+                  ) : null}
+                  {docs.idBack ? (
+                    <a href={docs.idBack} target="_blank" rel="noreferrer">
+                      <img src={docs.idBack} alt="身份证反面" style={{ width: 200, borderRadius: 8, display: 'block' }} />
+                      <span className="tiny muted">身份证反面</span>
+                    </a>
+                  ) : null}
+                </div>
+              ) : null}
+            </>
+          ) : (
+            <p className="muted small">证件照需要「敏感信息查看」权限。</p>
+          )}
         </div>
-      )}
-      {revealError ? <InlineError message={revealError} /> : null}
+      </div>
 
       <h4 className="drawer-sub">登录账号</h4>
       {canEdit && detail.status !== 'left' ? (
@@ -979,8 +1012,6 @@ function ReviewForm({
   const [hireDate, setHireDate] = useState(todayText());
   const [storeIds, setStoreIds] = useState<string[]>(detail.stores.map((store) => store.id));
   const [accountId, setAccountId] = useState('');
-  const [revealed, setRevealed] = useState<{ idNumber?: string; bankAccount?: string }>({});
-  const [revealError, setRevealError] = useState<string | null>(null);
   const [docs, setDocs] = useState<{ idFront?: string; idBack?: string }>({});
   const [docsError, setDocsError] = useState<string | null>(null);
   const [docsBusy, setDocsBusy] = useState(false);
@@ -999,20 +1030,9 @@ function ReviewForm({
   useEffect(() => {
     setStoreIds(detail.stores.map((store) => store.id));
     setAccountId('');
-    setRevealed({});
     setDocs({});
     setDocsError(null);
   }, [detail.id]);
-
-  const reveal = async (field: 'idNumber' | 'bankAccount') => {
-    setRevealError(null);
-    try {
-      const result = await api.adminRevealEmployee(detail.id, field);
-      setRevealed((current) => ({ ...current, [field]: result.value }));
-    } catch (err) {
-      setRevealError(err instanceof ApiError ? err.message : '查看失败');
-    }
-  };
 
   const loadDocs = async () => {
     setDocsBusy(true);
@@ -1063,35 +1083,19 @@ function ReviewForm({
         <Field label="衣服尺码">
           <input value={detail.uniformSize || '—'} readOnly />
         </Field>
+        <Field label="鞋码">
+          <input value={detail.shoeSize || '—'} readOnly />
+        </Field>
       </div>
 
-      {canSensitive ? (
-        <div className="form-grid">
-          <Field
-            label="身份证号"
-            hint={
-              <button type="button" className="btn btn-sm btn-ghost" onClick={() => reveal('idNumber')}>
-                查看明文（写日志）
-              </button>
-            }
-          >
-            <input value={revealed.idNumber || detail.sensitive.idNumberMasked || '—'} readOnly />
-          </Field>
-          <Field
-            label="银行卡号"
-            hint={
-              <button type="button" className="btn btn-sm btn-ghost" onClick={() => reveal('bankAccount')}>
-                查看明文（写日志）
-              </button>
-            }
-          >
-            <input value={revealed.bankAccount || detail.sensitive.bankAccountMasked || '—'} readOnly />
-          </Field>
-        </div>
-      ) : (
-        <p className="muted small">审核需要「敏感信息查看」权限；当前只能看到脱敏值。</p>
-      )}
-      {revealError ? <InlineError message={revealError} /> : null}
+      <div className="form-grid">
+        <Field label="身份证号">
+          <input value={detail.sensitive.idNumber || '—'} readOnly />
+        </Field>
+        <Field label="银行卡号">
+          <input value={detail.sensitive.bankAccount || '—'} readOnly />
+        </Field>
+      </div>
 
       {canSensitive ? (
         <>
@@ -1280,6 +1284,7 @@ function EmployeeEditModal({
     gender: detail.gender === 1 || detail.gender === 2 ? String(detail.gender) : '',
     birthday: detail.birthday || '',
     uniformSize: detail.uniformSize || '',
+    shoeSize: detail.shoeSize || '',
     idNumber: '',
     bankAccount: '',
     storeIds: detail.stores.map((store) => store.id)
@@ -1314,6 +1319,7 @@ function EmployeeEditModal({
     if ((gender === 1 || gender === 2) && gender !== detail.gender) body.gender = gender as 1 | 2;
     if (form.birthday && form.birthday !== (detail.birthday || '')) body.birthday = form.birthday;
     if (form.uniformSize && form.uniformSize !== detail.uniformSize) body.uniformSize = form.uniformSize;
+    if (form.shoeSize && form.shoeSize !== detail.shoeSize) body.shoeSize = form.shoeSize;
     if (form.idNumber.trim()) body.idNumber = form.idNumber.trim().toUpperCase();
     if (form.bankAccount.trim()) body.bankAccount = form.bankAccount.trim();
     const current = detail.stores.map((store) => store.id).sort().join(',');
@@ -1384,6 +1390,16 @@ function EmployeeEditModal({
             ))}
           </select>
         </Field>
+        <Field label="鞋码">
+          <select value={form.shoeSize} onChange={(event) => patch({ shoeSize: event.target.value })}>
+            <option value="">不修改</option>
+            {SHOE_SIZES.map((size) => (
+              <option key={size} value={size}>
+                {size}
+              </option>
+            ))}
+          </select>
+        </Field>
         <div className="span-2">
           <div className="cust-sheet-label">合作门店</div>
           <div className="perm-list">
@@ -1415,7 +1431,7 @@ function EmployeeEditModal({
               value={form.idNumber}
               maxLength={18}
               onChange={(event) => patch({ idNumber: event.target.value.toUpperCase() })}
-              placeholder={detail.sensitive.idNumberMasked || '留空不修改'}
+              placeholder={detail.sensitive.idNumber || '留空不修改'}
             />
           </Field>
           <Field label="银行卡号" hint="留空不修改；16–19 位数字">
@@ -1424,7 +1440,7 @@ function EmployeeEditModal({
               maxLength={23}
               inputMode="numeric"
               onChange={(event) => patch({ bankAccount: event.target.value.replace(/[^\d\s]/g, '') })}
-              placeholder={detail.sensitive.bankAccountMasked || '留空不修改'}
+              placeholder={detail.sensitive.bankAccount || '留空不修改'}
             />
           </Field>
         </div>

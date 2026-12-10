@@ -488,3 +488,88 @@ tag：`prod-presence-20261208-1106-finance-architecture`（ce1cf07）。回滚�
 **2026-12-08 决定：删除场地前先统计预约记录，存在预约时返回业务提示，不再透出 `venue_id` 外键报错。**
 
 原因：`venues` 有两条 `ON DELETE RESTRICT` 外键（`courses.venue_id`、`venue_reservations.venue_id`），`VenueService.remove()` 只拦截了课程；纯租赁/内部预约占用的场地会直接触发 Prisma P2003（用户报错 `Foreign key constraint violated: venue_id`）。现删除前统计预约数并拦截「该场地存在 N 条预约记录，请先取消预约后再删除」，保留合同/收款等财务追溯数据（方案经用户确认：友好拦截，不级联删除）。验证：新增 `presence/apps/server/test/venue-remove.spec.ts`，旧实现复现同款外键报错（红），修复后 3/3 通过；`course-venue-lifecycle` 8/8 回归通过；`tsc --noEmit` 与 `nest build` 通过。当前仅本地提交，未推送、未部署。
+
+**2026-12-08 开发记录：导师可授课时间改为「场地+日期+1 小时时段」，测试已生效，生产未动，分支未推送 `39f62e8`。**
+
+决定：导师申请与已入驻维护共用一套「可授课时间」——先选场地（单选）与日期，公开接口按场地营业时间返回 1 小时格子并扣除预约/当天已过，导师多选时段后加入意向日期列表；选填，最多 10 条、今天~+90 天；仅作排课参考，不占场地、不做导师互斥（用户确认）。首页保留「入驻资料」卡并新增「可授课时间」卡。旧 `availableDays` 字段保留展示但前端不再发送。
+
+实现：server 新增 `availability.ts` 纯函数（营业时间/切格/占用/过期/校验）与 18 条单测；`trainer_profiles.availability JSON NULL`（additive SQL）；公开 `GET trainer-portal/venues/:id/slots`；`me/updateMe/apply/审批通过` 全链路读写；admin 审核详情按区间格式化展示；小程序新增 `AvailabilityPicker` 与已入驻维护页，申请页替换星期选择。
+
+修复：预约表 `date` 存在两种写入口径（课程=本地零点、后台手填=UTC 零点），原精确相等查询会漏掉后台预约；改为 `localDayRange` 本地日区间查询，补单测钉死。
+
+测试（test-presence @ 8.133）：备份 `/opt/presence-test/backups/presence-before-trainer-availability-20261208-180606.sql.gz`（3.2M，sha256 `f14c6549…`）；DDL 后 `availability json YES NULL`。部署 `20261208-180634`、`20261208-181544`（备份 `/root/backups/test-presence-20261208-181544.tar.gz`；回滚解此包覆盖 `apps/server/dist` 后重启 `presence-test`）。**注意**：`deploy-test-env.sh` 只传 server/admin dist，本批新增了 shared 导出与 Prisma schema 字段，手工补了：schema 备份 `/root/backups/schema-before-trainer-availability-*.prisma` 后同步并 `prisma generate`；shared dist 备份 `/root/backups/test-presence-shared-20261208-182213.tar.gz` 后同步。探针：health 200；`/options` 4 场地；`/venues/cmwen…/slots` 2026-12-29 的 19:00/20:00 因课程预约占用=false、18:00/21:00=true；当天 18:19 时 ≤18:00 全 false；过去日期 400。导师登录：`me` 200 且 `availability=[]` → `PUT me` 合法条目 200，读回含场地名 → 占用时段 400「已被占用或已过时间」→ +175 天 400「最多只能登记 90 天内的日期」→ 恢复为空。小程序：`build:mp-weixin` + `mp-release-gate` OK；开发版 `1.0.20261208.1` 已上传（`__FULL__` 1,022,523 B）。
+
+未做/遗留：生产零接触（未推 `main`、未触发 CI）；admin 审核详情未造测试申请点开验证（构建通过、格式化单测覆盖）；H5 未构建；体验版设置/提审/发布人工；工作树与本分支（含上一批 `presence-trainer-portal-20261208`）待确认后清理。回滚：测试 server 解 `/root/backups/test-presence-20261208-181544.tar.gz` 覆盖 dist 并重启；schema/shared 解对应备份；代码 `git revert 39f62e8 5d4cee3 c85dd81 fb5a4a2`；`availability` 列为可空新增列，保留不影响旧代码。
+
+---
+
+**2026-12-08 决定：时叙合作者管理对 `hr:view` 明文展示手机号/身份证/银行卡并支持名册 CSV 导出；入职新增鞋码（34–47 必填）；店长与财务角色收回 `hr:*` 权限。**
+
+原因：合作者页面原本打码且需逐条解锁，总部无法核对也无法导出；权限只放给超管与总部运营（用户确认：店长、财务都移除）。实现口径：证件照与审核仍限 `hr:sensitive`；导出 `GET /admin/employees/export` 复用列表筛选与数据范围，写「导出合作者名册」日志且不落证件号；CSV 带 UTF-8 BOM，长数字加 `="…"` 文本锁；`employees.shoe_size` 只增列（空串=存量未填）。验证：`employees.spec.ts` 11/11，server/admin `tsc --noEmit` 通过，`release-check --project shixu` 通过；测试 18:40、生产 18:43 部署，tag `prod-shixu-20261208-1843`。不要再讨论「是否打码/是否需要解锁/导出格式选型」。
+
+---
+
+**2026-12-08 发布记录：导师可授课时间（场地/日期/1 小时时段）+ 删除场地前拦截预约，测试+生产 `1a97ae9`。**
+
+范围：本批三部分——① 导师可授课时间全链路（server 纯函数/公开 slots/me/updateMe/审批写读、admin 审核详情格式化、小程序 AvailabilityPicker/维护页/申请页/首页新卡）；② 此前本地 main 两条未发布提交（`c08790b` 删除场地前统计预约并友好拦截、`b3b749d` 决策文档），经用户确认「一起发布」；③ 合并 `origin/main`（时叙 `f7a76eb`、`393f594`）。DB 仅新增可空列 `trainer_profiles.availability JSON NULL`。小程序开发版 `1.0.20261208.2` 已上传（`__FULL__` 1,022,523 B，release gate OK），体验版/提审/发布人工。
+
+测试（test-presence @ 8.133）：`release-check.sh --project presence` 9/9；部署 `20261208-183835`（dist 备份 `/root/backups/test-presence-20261208-183835.tar.gz`）；手工补 schema + `prisma generate`、shared dist（备份 `/root/backups/test-presence-shared-20261208-182213.tar.gz`）与 DDL；DB 备份 `/opt/presence-test/backups/presence-before-trainer-availability-20261208-180606.sql.gz`。探针：health 200；slots 2026-12-29 19:00/20:00=false、18:00/21:00=true；登录态 `me/updateMe` 合法保存、占用拒绝、超 90 天拒绝、恢复为空；`venue.service.js` md5 本地=ECS 且含「预约记录」。
+
+生产（presence @ 120.55.36.3）：`393f594..1a97ae9` 推 `main`；`CI/CD` run `48043177157` build-check 全绿，deploy 在「Deploy server over SSH」失败——生产库历史漂移使非交互 `prisma db push` 被跳过，缺列兜底检出 `ADD COLUMN availability` 后按设计中止。此时为半部署：admin/H5 已换新（18:48），`apps/server/dist` 已清空，PM2 旧进程靠内存运行。经用户授权（先选「补列+重跑 CI」，后改「手工收尾」）：生产库执行 `ALTER TABLE trainer_profiles ADD COLUMN availability JSON NULL`（前 `[]` → 后 `json/YES`，复核 `no_additive_gap`；遗留 17 处 DROP 漂移不拦）；ECS 上按 CI 同款顺序补跑 shared build → `prisma generate` → `npx tsc` → `pm2 restart fullyu-api`（restart_time=9，health attempt 2 通过）。探针：公网 health 200；slots 200（09:00–21:00 共 12 格全 true，该场地当日无预约）；admin index md5 `2dbf76aa…`（基线 `16d11647…`），chunk `index-legacy-B0ft2ZUK.js` 含 `availability` 审核渲染分支；H5 目录含 `pages-trainer-portal-availability-index.*`，默认站 80 200；DB 列已存在。tag `prod-presence-20261208-1923-trainer-availability`（`1a97ae9`）。注意：该次 CI run 仍为红（未重跑），后续触碰 `presence/**` 的 main push 会正常触发新 run。
+
+回滚：代码回 `393f594`；server 解 `/tmp/server-dist.bak-20261208-184918.tar.gz` 覆盖 `apps/server/dist` 后 `pm2 restart fullyu-api`；admin/h5 解 `/tmp/fullyu-dist-admin.bak-20261208-184915.tar.gz`、`/tmp/fullyu-dist-h5.bak-20261208-184915.tar.gz` 覆盖（纯静态）；DB 可 `ALTER TABLE trainer_profiles DROP COLUMN availability`（新增可空列，旧代码不读）。遗留：生产未用真实导师账号走 `me/updateMe`（公开 slots 与 admin 产物已核）；体验版/提审/发布人工；工作树 `presence-trainer-availability-20261208`、`presence-trainer-portal-20261208` 与对应分支待确认后清理。
+
+---
+
+**2026-12-09 决定：课程结算设置迁入课程管理（默认按小时，可改分成），全局统一次月 3 号出账，结算管理按老师汇总、明细按课程，手动出账按最新设置整体重算，人工调整即锁定；取代 2026-12-07 结算规则的「设置页配置出账日、按节计费」部分。**
+
+原因：原结算管理设置页的分成规则不直观、无操作留痕，选择课程时同名课程无法区分；用户要求出账日全局固定、默认按小时、分成可选，结算单可追溯。口径经用户确认：① 按小时 = 课程时薪（默认取导师资料/等级时薪，可改）× 单节课时 × 总节数；② 分成 = max(0, 实收 − 成功退款 − 已确认直接成本) × 比例，成本按课程每月登记一次，未确认则该课程分成挂起（COST_UNCONFIRMED）；③ 渠道费保留，全局默认 20%，并入老师月度账单；④ 出账日固定次月 3 号 00:00（北京时间），不再按规则/课程单独配置。
+
+实现：`courses` 增 `settlement_mode`（HOURLY/SHARE，默认 HOURLY）/`settlement_hourly_rate_fen`/`settlement_share_bps`（默认 5000）/`settlement_updated_by`，新增 `course_settlement_changes`（设置变更留痕）与 `course_settlement_costs`（课程月度直接成本）；建课自动取导师时薪（资料优先、等级兜底）或复制来源课程设置，改设置写审计；课程列表/详情显示结算标签并可改。服务端 `teacher-fees.rules/service` 重写核算、出账、确认、调整、成本、推荐渠道费逻辑，结课即核算 + 每 10 分钟补算近 45 天，月末关账前先跑当月核算；出账批次确认后不可变，迟到差额顺延下一开放月；人工调整 = 最终金额 + 永久锁定（按 requestId 幂等）。管理端结算页改为「按老师汇总（可展开课程明细）/未出账课程/月度账单/入账流水/推荐归因」，行内可看依据、调整、登记成本；原结算表降级为只读历史 + 单笔调整。同名课程在筛选与明细中带日期、导师与短 ID 区分。
+
+验证：`tsc --noEmit`、`vue-tsc --noEmit`、`nest build`、`vite build` 通过（仅 chunk 体积警告）；Jest `teacher-fees-rules` + `course-list-lifecycle` 16/16 通过；`teacher-fees-integration`（真实 MySQL `fullyu_test`）已按新口径重写但未执行。状态：本记录随分支 `feat/presence-course-settlement-20261209` 提交；additive SQL（`presence/apps/server/prisma/additive-course-settlement.sql`）与测试/生产发布按当次部署授权执行，发布结果另记。
+
+---
+
+**2026-12-09 发布记录：课程结算重构（设置迁入课程管理、统一按月出账）发测试与生产 `459f993`。**
+
+范围：课程结算字段/变更留痕/课程月度成本两表 + 结算服务与后台页面重写。历史中的课程生命周期修复（`e249df4` 跨天课程次日结束与自动结课、`ea6919a` 往期课程包含自动结课）此前已由 CI run `48203832853` / `48204609813` 发过生产，本次不新增。
+
+测试（test-presence @ 8.133）：DB 为 `fullyu_test`，执行前备份 `/opt/presence-test/backups/presence-before-course-settlement-20261209-101521.sql.gz`（3.2M，含 Dump completed），执行 additive SQL 后 4 列/3 列/2 表齐全，12 节课程时薪全部回填（资料时薪），`teacher_fee_defaults.settlementDay=3`；schema 备份 `/root/backups/schema-before-course-settlement-20261209-101612.prisma` 后同步并 `prisma generate`（DMMF 已含新模型）；`deploy-test-env.sh presence` 发布 `20261209-101636`（server 备份 `/root/backups/test-presence-20261209-101636.tar.gz`），unit active。探针：health 200；`GET /api/v1/courses/probe/settlement` 404→401；后台产物含「课程结算设置」；tag `test-presence-20261209-1028-course-settlement`。该脚本只备份 server dist，admin 回滚需按旧 commit 重新构建。
+
+生产（presence @ 120.55.36.3）：DB 为 RDS `fullyu`，执行前备份 `/root/backups/fullyu-before-course-settlement-20261209-102153.sql.gz`（2.6M，含 Dump completed），additive SQL 执行成功，8 节课程时薪回填；推 `main` `ea6919a..459f993`，CI run `48212527461` 的 build-check 与 deploy 均 success，PM2 `fullyu-api` 重启（uptime 52s，restarts 13），部署后库结构未回退（4 列/3 列/2 表仍在）。探针：health 200；新路由 404→401；admin 公网 `index.html?cb` md5 = 宿主 `ac715003d5ec68a39f92e5e7d89181a6`，产物含「课程结算设置」。tag `prod-presence-20261209-1027-course-settlement`（`459f993`）。回滚：代码回 `ea6919a`；server/admin 用 CI `/tmp/*.bak-*`（或重发旧 commit）；新增列/表保留不影响旧代码。未验证：后台登录后的页面点验、真实 MySQL 集成测试（`teacher-fees-integration`）未执行、旧结算/课次存量未清理。
+
+---
+
+**2026-12-09 决定：修正课程结算口径——按小时只乘课程单次时长；切换结算方式先冲回旧口径；恢复导师等级默认时薪；移除旧版结算入口与数据。**
+
+原因：课程结算重构上线后用户核对发现三处问题：① 导师等级页没有默认时薪入口；② 分成课程没有成本确认入口，且历史错误金额（¥7200/¥14400）在切换后仍残留；③ 按小时把课程总节数（默认 12）乘进课时，单次课程被放大成 12/24 小时。另确认旧「历史按小时结算（存量，只读）」不再需要，视为无历史数据并清理。
+
+口径（用户确认）：
+- 按小时 = 课程单次时长（开始/结束时间，跨天按次日）× 课程时薪；`totalSessions` 只作课程档案，不参与计费。
+- 课程改结算方式时，先在旧口径下冲回该课程累计（写负向流水），再按新口径重新累计；切换后旧口径不得在入账流水中残留正数。
+- 导师等级恢复「默认时薪（元/小时）」；新建课程沿用“导师资料时薪优先、等级时薪兜底”，单门课程仍可单独覆盖。
+- 分成课程在「未出账课程」与已核算明细都提供「直接成本」登记/确认；确认后才计算分成，未确认继续挂起。
+- 删除旧版 `GET/PATCH /settlements` 后端接口与后台「历史按小时结算」区块；`settlements` 表保留但清空存量，旧财务流水读取逻辑保留（无数据即不影响报表）。
+
+验证（本地 worktree `feat/presence-course-settlement-20261209`）：server `tsc --noEmit`、`nest build`，admin `vue-tsc --noEmit`、`vite build` 均通过；`teacher-fees-rules` 12/12 通过（已改为「单次时长 × 时薪」）。`teacher-fees-integration` 已按新模式更新（小时 ¥200；切换分成时流水为 +200/−200/+480；账单仍 ¥680），待在测试库执行。生产存量两条旧结算记录与错误应计流水待本次发布时按授权清理/重算。状态：本地未提交、未推送、未部署。
+
+---
+
+**2026-12-09 发布记录：结算口径修正（单次时长、模式切换冲回、等级时薪、成本确认、旧结算清理）发测试与生产。**
+
+范围：运行时提交 `9056ae2`，测试修正 `215de7b`。按小时改为单次时长×时薪；课程改结算方式先在旧口径冲回；恢复导师等级默认时薪；分成课程提供成本确认；移除旧结算接口与「历史按小时结算」区块；清理旧 `settlements` 存量。
+
+测试（test-presence @ 8.133，`9056ae2`）：`deploy-test-env.sh presence` 发布 `20261209-112432`（server 备份 `/root/backups/test-presence-20261209-112432.tar.gz`）。测试机 shared 产物缺 `courseDurationHours`，补发并备份 `/root/backups/test-presence-shared-20261209-113304.tar.gz`，重启后探针 200。`fullyu_test` 旧 `settlements` 10 条 + 关联财务分录 10 条，先备份 `/root/backups/fullyu_test-legacy-settlements-20261209033026.sql`（15,867 B）后清零；`teacher-fees-integration` 9/9 通过（小时 20000；切换分成流水 [20000,-20000,48000]；账单 68000；鉴权 401/403；并发确认）。失败用例残留的合成 `fee-test-*` 数据另备份 `/root/backups/fee-test-leftovers-20261209034250.json` 后清理。测试脚本不 `--delete`，旧 chunk 仍在目录中，但入口引用的新产物含新文案、无旧结算区块。tag `test-presence-20261209-1124-course-settlement-fix`（`9056ae2`）。
+
+生产（presence @ 120.55.36.3，`215de7b`）：推 `main` 触发 CI run `48222765538`（build-check + deploy 均 success，11:44 CST）；PM2 `fullyu-api` online；health/admin 200；shared `courseDurationHours`、server 新公式、admin「默认时薪/课程单次时长/直接成本」均在，旧文案 0。生产旧 `settlements` 2 条 + 关联 `settle:` 财务分录 1 条（90,000 分），备份 `/root/backups/fullyu-legacy-settlements-20261209034623.sql`（9,417 B）后清零。11:50 定时核算结果：全感创造 1,440,000→120,000 分（2h×¥600；11 月已关账，差额 -1,320,000 入 12 月）；身心整合 720,000→SHARE/0，挂 `COST_UNCONFIRMED`（冲回 -720,000 入 12 月）；新生成有光正念 30,000、教练对话 90,000；账单 0 条（到期日 2027-01-03）。tag `prod-presence-20261209-1145-course-settlement-fix`（`215de7b`）。CI 备份：server `/tmp/server-dist.bak-20261209-114421.tar.gz`，admin `/tmp/fullyu-dist-admin.bak-20261209-114418.tar.gz`，h5 `/tmp/fullyu-dist-h5.bak-20261209-114418.tar.gz`。
+
+回滚：代码回 `a8dc4fb`；测试/生产 server/admin 解对应备份；旧结算数据解备份 SQL；本次无 schema 变更，无需回滚表结构。未验证：后台登录后的页面点验（仅产物字符串与构建）；财务看板 `ensureThrough` 尚未触发，首次打开报表会按新的老师费用流水生成 `teacher-fee:` 分录；11 月已关账，修正差额在 12 月，手动出账请出 12 月；身心整合疗愈需先在结算管理确认直接成本。
+
+---
+
+**2026-12-09 决定：fde-kit 结构对齐为 `tooling/fde-kit/skills/` 复数版，合入 main 供云端任务直接读取。**
+
+原因：两条并行分支各自产出了 `tooling/fde-kit/` 结构——`feat/fde-kit-20261209`（`5c27970`，单数 `skill/` + 根 `starter/` + `package_skill.py` + `verification/` 验收日志）与 `fix/presence-venue-delete-20261208`（`986952a`，复数 `skills/` 6 个 Skill + `pack-skills.mjs` + `README.md`）。核对确认 `skills/fde-delivery/` 是旧结构的完整超集：7 个同名文件一致，starter 收入 `assets/starter/`，`package-manifest.json` 完全一致；`986952a` 的 AGENTS.md 重写已覆盖 `5c27970` 的同名重写，feat 独有内容仅为 `docs/前端技术规范.md` 的锁文件规则，已一并带入。
+
+执行：main 只保留 `skills/` 复数结构；不带入旧 `package_skill.py`（被 `pack-skills.mjs` 取代且引用旧路径）、根 `starter/`（已收为 `assets/starter/`）、`verification/` 验收日志（一次性证据，留在本地 feat 分支存档）、`starter/tests/tooling.test.py`（打包器按设计排除）。`feat/fde-kit-20261209` 视为被完全吸收，删除需另行授权。对齐后推送 main，云端任务 clone 默认分支即可读到全部 6 个 Skill。

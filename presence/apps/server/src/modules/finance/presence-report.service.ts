@@ -177,6 +177,7 @@ export class PresenceReportService {
       },
       netIncomeFen: revenueTotal - trainerCost,
       feeBreakdown: {
+        hourlyFen: sumRows(m, r => r.account === 'TRAINER_COST' && r.teacherFeeKind === 'HOURLY'),
         fixedFen: sumRows(m, r => r.account === 'TRAINER_COST' && r.teacherFeeKind === 'FIXED'),
         shareFen: sumRows(m, r => r.account === 'TRAINER_COST' && r.teacherFeeKind === 'SHARE'),
         channelFen: sumRows(m, r => r.account === 'TRAINER_COST' && r.teacherFeeKind === 'CHANNEL'),

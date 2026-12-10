@@ -4,7 +4,7 @@ import { ConfigService } from '@nestjs/config'
 import { PrismaService } from '../src/common/prisma.service'
 import { VenueService } from '../src/modules/venue/venue.service'
 import { CourseService } from '../src/modules/course/course.service'
-import { SettlementService } from '../src/modules/settlement/settlement.service'
+import { TeacherFeesService } from '../src/modules/settlement/teacher-fees.service'
 import { NotificationService } from '../src/common/notification/notification.service'
 import { StorageService } from '../src/common/storage/storage.service'
 import { Seeder, createNotificationMock } from './helpers'
@@ -27,7 +27,7 @@ describe('场地删除', () => {
         PrismaService,
         VenueService,
         CourseService,
-        SettlementService,
+        TeacherFeesService,
         StorageService,
         ConfigService,
         { provide: NotificationService, useValue: createNotificationMock() },

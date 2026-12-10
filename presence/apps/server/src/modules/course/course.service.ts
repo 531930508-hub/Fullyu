@@ -10,7 +10,8 @@ import {
   isCourseDiscoverable,
   resolveCourseLifecycle,
 } from '@fullyu/shared'
-import { SettlementService } from '../settlement/settlement.service'
+import { TeacherFeesService } from '../settlement/teacher-fees.service'
+import { DEFAULT_SHARE_BPS } from '../settlement/teacher-fees.rules'
 
 @Injectable()
 export class CourseService {
@@ -18,7 +19,7 @@ export class CourseService {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly settlementService: SettlementService,
+    private readonly teacherFees: TeacherFeesService,
     private readonly notification: NotificationService,
   ) {}
 
@@ -39,7 +40,11 @@ export class CourseService {
     const now = new Date()
     const history = scope === 'history'
 
-    const where: any = { status: CourseStatus.PUBLISHED }
+    // 自动结课会把结束后的课程置为 COMPLETED；往期回顾必须同时包含它，
+    // 否则课程一结束就从「往期课程」里消失。
+    const where: any = history
+      ? { status: { in: [CourseStatus.PUBLISHED, CourseStatus.COMPLETED] } }
+      : { status: CourseStatus.PUBLISHED }
 
     // 时间筛选（往期回顾不按未来时间窗筛选，否则历史课会被一刀切掉）
     if (!history && timeFilter === 'today') {
@@ -104,7 +109,10 @@ export class CourseService {
       },
     })
     const visible = history
-      ? rows.filter((course) => resolveCourseLifecycle(course, now).phase === 'ENDED')
+      ? rows.filter((course) => {
+          const phase = resolveCourseLifecycle(course, now).phase
+          return phase === 'ENDED' || phase === 'COMPLETED'
+        })
       : rows.filter((course) => isCourseDiscoverable(course, now))
     const total = visible.length
     const items = visible
@@ -199,7 +207,7 @@ export class CourseService {
    * 创建课程（管理后台）
    * 兜底填充 Prisma 必填字段并规范化类型，避免草稿/发布因缺字段或类型不符报错
    */
-  async create(data: any) {
+  async create(data: any, operator?: { id?: string; name?: string }) {
     const start = data.startDate ? new Date(data.startDate) : new Date()
     const end = data.endDate ? new Date(data.endDate) : start
     const payload: any = {
@@ -234,7 +242,56 @@ export class CourseService {
     if (data.memberWaitlistSeats !== undefined) payload.memberWaitlistSeats = Number(data.memberWaitlistSeats)
     this.applyExtraFields(payload, data)
     this.assertCapacityAndPrice(payload)
-    return this.prisma.course.create({ data: payload })
+    const settlement = await this.resolveInitialSettlement(payload.trainerId, data.sourceCourseId)
+    payload.settlementMode = settlement.mode
+    payload.settlementHourlyRateFen = settlement.hourlyRateFen
+    payload.settlementShareBps = settlement.shareBps
+    payload.settlementUpdatedBy = operator?.name ?? '系统'
+    return this.prisma.$transaction(async (tx) => {
+      const created = await tx.course.create({ data: payload })
+      await tx.courseSettlementChange.create({
+        data: {
+          courseId: created.id,
+          mode: settlement.mode,
+          hourlyRateFen: settlement.hourlyRateFen,
+          shareBps: settlement.shareBps,
+          operatorId: operator?.id ?? 'SYSTEM',
+          operatorName: operator?.name ?? '系统',
+        },
+      })
+      return created
+    })
+  }
+
+  /** 新课程默认按小时结算：复制课程沿用来源设置，否则取导师资料/等级时薪（元→分） */
+  private async resolveInitialSettlement(trainerId?: string | null, sourceCourseId?: string | null) {
+    if (sourceCourseId) {
+      const source = await this.prisma.course.findUnique({
+        where: { id: String(sourceCourseId) },
+        select: { settlementMode: true, settlementHourlyRateFen: true, settlementShareBps: true },
+      })
+      if (source) {
+        return {
+          mode: source.settlementMode,
+          hourlyRateFen: source.settlementHourlyRateFen,
+          shareBps: source.settlementShareBps,
+        }
+      }
+    }
+    let hourlyRateFen: number | null = null
+    if (trainerId) {
+      const trainer = await this.prisma.trainerProfile.findUnique({
+        where: { id: trainerId },
+        select: { level: true, hourlyRate: true },
+      })
+      let yuan = Number(trainer?.hourlyRate ?? 0)
+      if (trainer && !(yuan > 0)) {
+        const level = await this.prisma.trainerLevel.findUnique({ where: { level: trainer.level } })
+        yuan = Number(level?.hourlyRate ?? 0)
+      }
+      if (yuan > 0) hourlyRateFen = Math.round(yuan * 100)
+    }
+    return { mode: 'HOURLY', hourlyRateFen, shareBps: DEFAULT_SHARE_BPS }
   }
 
   /**
@@ -515,12 +572,14 @@ export class CourseService {
           },
         })
       }
-      // 课程结束后自动生成结算
-      if (next === CourseStatus.COMPLETED) {
-        await this.settlementService.autoSettle(id).catch(() => {})
-      }
       return updated
     })
+    // 结课后按课程最新结算设置核算老师费用（事务外执行，失败由定时任务补算）
+    if (next === CourseStatus.COMPLETED) {
+      this.teacherFees
+        .reconcileCourse(id)
+        .catch((e) => this.logger.warn(`结课费用核算失败 [${id}] ${(e as Error)?.message ?? e}`))
+    }
     // 发布后：若本课是某节往期课程的副本，通知那节课的心愿用户（事务外，失败不回滚发布）
     if (next === CourseStatus.PUBLISHED) {
       this.notifyWishers(updatedCourse).catch(() => {})

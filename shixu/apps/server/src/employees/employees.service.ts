@@ -3,7 +3,7 @@
  *
  * 边界：
  * - 合作者是主数据，账号只是登录方式；排班/工时/结算都引用 employeeId；
- * - 身份证号/银行卡号只在库里存密文，列表只出脱敏值，明文必须 hr:sensitive 且写日志；
+ * - 身份证号/银行卡号只在库里存密文，能进名册（hr:view）即返回明文；证件照与审核仍限 hr:sensitive；
  * - 证件照落私有目录，只经鉴权接口流式返回，绝不静态托管。
  */
 import { Injectable } from '@nestjs/common';
@@ -24,8 +24,6 @@ import {
   encryptPii,
   hashPii,
   isValidIdNumber,
-  maskBankAccount,
-  maskIdNumber,
   maskPhone
 } from '../common/pii';
 import { shanghaiDate } from '../attendance/attendance.time';
@@ -33,12 +31,12 @@ import {
   EMPLOYEE_STATUS,
   EMPLOYEE_STATUS_VALUES,
   employeeDisplayName,
-  sensitiveFieldLabel,
   statusRank,
   type EmployeeStatus
 } from './employees.util';
 
 const UNIFORM_SIZES = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'];
+const SHOE_SIZES = ['34', '35', '36', '37', '38', '39', '40', '41', '42', '43', '44', '45', '46', '47'];
 const PHONE_RE = /^1[3-9]\d{9}$/;
 const NICKNAME_RE = /^[\u4e00-\u9fa5]{2}$/;
 const NICKNAME_EN_RE = /^[A-Za-z][A-Za-z .'-]{0,29}$/;
@@ -70,6 +68,7 @@ export type OnboardSubmitInput = {
   idNumber: string;
   bankAccount: string;
   uniformSize: string;
+  shoeSize: string;
   idFront: PhotoInput;
   idBack: PhotoInput;
   consent: true;
@@ -96,6 +95,7 @@ export type EmployeeUpdateInput = {
   idNumber?: string;
   bankAccount?: string;
   uniformSize?: string;
+  shoeSize?: string;
   storeIds?: string[];
 };
 
@@ -170,6 +170,18 @@ export class EmployeesService {
     };
   }
 
+  async exportRows(staff: StaffContext, input: { status?: string; storeId?: string; keyword?: string }) {
+    const result = await this.list(staff, input);
+    const keyword = (input.keyword || '').trim();
+    await logAction(this.prisma, {
+      actorId: staff.id,
+      actorName: staff.name,
+      action: '导出合作者名册',
+      detail: `共 ${result.rows.length} 人｜状态=${input.status || '全部'}｜门店=${input.storeId || '全部'}｜关键词=${keyword || '无'}`
+    });
+    return { rows: result.rows, exportedAt: Date.now() };
+  }
+
   async detail(staff: StaffContext, id: string) {
     const row = await this.accessibleEmployee(staff, id);
     const today = shanghaiDate();
@@ -212,10 +224,11 @@ export class EmployeesService {
       nickname: row.nickname,
       displayName: employeeDisplayName(row),
       nicknameEn: row.nicknameEn,
-      phone: maskPhone(row.phone),
+      phone: row.phone,
       gender: row.gender,
       birthday: row.birthday,
       uniformSize: row.uniformSize,
+      shoeSize: row.shoeSize,
       status: row.status,
       hireDate: row.hireDate,
       leaveDate: row.leaveDate,
@@ -234,8 +247,8 @@ export class EmployeesService {
         createdAt: doc.createdAt.getTime()
       })),
       sensitive: {
-        idNumberMasked: maskIdNumber(idNumber),
-        bankAccountMasked: maskBankAccount(bankAccount),
+        idNumber,
+        bankAccount,
         canView: hasPerm(staff, 'hr:sensitive')
       }
     };
@@ -288,7 +301,7 @@ export class EmployeesService {
       id: invite.id,
       token,
       path: `/onboard/${token}`,
-      phone: maskPhone(phone),
+      phone,
       stores: stores.map((store) => ({ id: store.id, name: store.name })),
       expiresAt: expiresAt.getTime()
     };
@@ -323,7 +336,7 @@ export class EmployeesService {
                 : 'pending';
           return {
             id: row.id,
-            phone: maskPhone(row.phone),
+            phone: row.phone,
             stores: ids.map((id) => ({ id, name: storeNameOf.get(id) || id })),
             status,
             expiresAt: row.expiresAt.getTime(),
@@ -408,6 +421,8 @@ export class EmployeesService {
     if (!/^\d{16,19}$/.test(bankAccount)) throw badRequest('银行卡号应为 16–19 位数字');
     const uniformSize = input.uniformSize.trim().toUpperCase();
     if (!UNIFORM_SIZES.includes(uniformSize)) throw badRequest('请选择衣服尺码');
+    const shoeSize = input.shoeSize.trim();
+    if (!SHOE_SIZES.includes(shoeSize)) throw badRequest('请选择鞋码');
 
     const nicknameTaken = await this.prisma.employee.findUnique({ where: { nicknameKey: nickname } });
     if (nicknameTaken) throw conflict('这个花名已经被使用，请换一个');
@@ -454,6 +469,7 @@ export class EmployeesService {
             gender: input.gender,
             birthday,
             uniformSize,
+            shoeSize,
             status: EMPLOYEE_STATUS.review,
             stores: { create: storeIds.map((storeId) => ({ storeId })) }
           }
@@ -666,6 +682,15 @@ export class EmployeesService {
       if (uniformSize !== row.uniformSize) {
         data.uniformSize = uniformSize;
         changes.push('衣服尺码');
+      }
+    }
+
+    const shoeSize = input.shoeSize?.trim();
+    if (shoeSize !== undefined) {
+      if (!SHOE_SIZES.includes(shoeSize)) throw badRequest('请选择鞋码');
+      if (shoeSize !== row.shoeSize) {
+        data.shoeSize = shoeSize;
+        changes.push('鞋码');
       }
     }
 
@@ -889,21 +914,7 @@ export class EmployeesService {
     };
   }
 
-  /* -------------------------------- 敏感信息 -------------------------------- */
-
-  async reveal(staff: StaffContext, id: string, field: 'idNumber' | 'bankAccount') {
-    if (!hasPerm(staff, 'hr:sensitive')) throw forbidden('当前账号没有查看敏感信息的权限');
-    const row = await this.accessibleEmployee(staff, id);
-    if (!row.privacy) throw notFound('该合作者没有证件资料');
-    const value = field === 'bankAccount' ? decryptPii(row.privacy.bankAccountEnc) : decryptPii(row.privacy.idNumberEnc);
-    await logAction(this.prisma, {
-      actorId: staff.id,
-      actorName: staff.name,
-      action: '查看合作者敏感信息',
-      detail: `${employeeDisplayName(row)}｜${sensitiveFieldLabel(field)}`
-    });
-    return { field, value };
-  }
+  /* -------------------------------- 证件照 -------------------------------- */
 
   async document(staff: StaffContext, id: string, kind: string) {
     if (!hasPerm(staff, 'hr:sensitive')) throw forbidden('当前账号没有查看证件照的权限');

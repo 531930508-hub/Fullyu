@@ -55,10 +55,9 @@ const updateSchema = z.object({
   idNumber: z.string().trim().optional(),
   bankAccount: z.string().trim().optional(),
   uniformSize: z.string().trim().optional(),
+  shoeSize: z.string().trim().optional(),
   storeIds: z.array(z.string().min(1)).min(1).optional()
 });
-
-const revealSchema = z.object({ field: z.enum(['idNumber', 'bankAccount']) });
 
 @Controller('admin/employees')
 @UseGuards(StaffGuard, PermissionsGuard)
@@ -81,6 +80,13 @@ export class EmployeesController {
   @RequirePerm('hr:view')
   invites(@Staff() staff: StaffContext) {
     return this.employees.listInvites(staff);
+  }
+
+  // 必须声明在 @Get(':id') 之前，否则 export 会被当成员工 id。
+  @Get('export')
+  @RequirePerm('hr:view')
+  exportRows(@Staff() staff: StaffContext, @Query() query: unknown) {
+    return this.employees.exportRows(staff, parseInput(listSchema, query));
   }
 
   @Post('invites')
@@ -149,12 +155,5 @@ export class EmployeesController {
   @RequirePerm('hr:edit')
   binding(@Staff() staff: StaffContext, @Param('id') id: string, @Body() body: unknown) {
     return this.employees.bind(staff, id, parseInput(bindingSchema, body).userId ?? null);
-  }
-
-  @Post(':id/reveal')
-  @RequirePerm('hr:sensitive')
-  reveal(@Staff() staff: StaffContext, @Param('id') id: string, @Body() body: unknown) {
-    const input = parseInput(revealSchema, body);
-    return this.employees.reveal(staff, id, input.field);
   }
 }

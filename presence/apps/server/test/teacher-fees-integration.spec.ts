@@ -10,16 +10,19 @@ import { PassportModule } from '@nestjs/passport'
 import { AdminJwtStrategy } from '../src/modules/auth/admin-jwt.strategy'
 import { TrainerJwtStrategy } from '../src/modules/trainer-portal/trainer-jwt.strategy'
 import { TeacherFeesController, TeacherOwnFeesController } from '../src/modules/settlement/teacher-fees.controller'
+import { cstMonth } from '../src/modules/settlement/teacher-fees.rules'
 import request from 'supertest'
 
 // 真实 MySQL；仅本套带前缀的合成数据，无支付/CRM/微信调用。
-describe('老师费用真实MySQL：推荐、冲回、幂等、月结', () => {
+// 运行前提：fullyu_test 已执行 additive-course-settlement.sql（需单独授权）。
+describe('课程结算真实MySQL：按小时/分成、锁定、出账与财务口径', () => {
   const db = new PrismaService()
   const service = new TeacherFeesService(db)
   const prefix = `fee-test-${Date.now()}`
   const ids: string[] = []
-  let trainer: any, course: any, student: any
-  const config = { feeMode: 'SHARE', fixedFen: 25000, shareBps: 5000, channelBps: 2000, settlementDay: 15 }
+  let trainer: any, course: any, otherCourse: any, student: any
+  let correctionMonth = '2027-01'
+  const operator = { id: 'synthetic', name: '合成测试' }
   beforeAll(async () => {
     await db.$connect()
     const name = await db.$queryRawUnsafe<Array<{ db: string }>>('SELECT DATABASE() AS db')
@@ -28,26 +31,62 @@ describe('老师费用真实MySQL：推荐、冲回、幂等、月结', () => {
     ids.push(user.id)
     trainer = await db.trainerProfile.create({ data: { userId: user.id, displayName: prefix, specialties: [] } })
     const venue = await db.venue.create({ data: { id: prefix, name: prefix, address: '合成测试场地', images: [], businessHours: '{}' } })
-    course = await db.course.create({ data: { title: prefix, coverImage: '', type: 'SINGLE', categories: [], description: prefix, targetAudience: [], startDate: new Date('2026-12-01'), endDate: new Date('2026-12-01'), startTime: '10:00', endTime: '11:00', trainerId: trainer.id, minCapacity: 1, maxCapacity: 10, originalPrice: 100000, venueId: venue.id, status: 'COMPLETED', gallery: [], weekdays: [] } })
+    course = await db.course.create({
+      data: {
+        title: prefix,
+        coverImage: '',
+        type: 'SINGLE',
+        categories: [],
+        description: prefix,
+        targetAudience: [],
+        startDate: new Date('2026-12-01'),
+        endDate: new Date('2026-12-01'),
+        startTime: '10:00',
+        endTime: '11:00',
+        totalSessions: 2,
+        trainerId: trainer.id,
+        minCapacity: 1,
+        maxCapacity: 10,
+        originalPrice: 100000,
+        venueId: venue.id,
+        status: 'COMPLETED',
+        gallery: [],
+        weekdays: [],
+      },
+    })
     student = await db.user.create({ data: { phone: `${prefix}-student`, nickname: prefix } })
     ids.push(student.id)
+    await db.order.create({
+      data: {
+        id: `${prefix}-first`,
+        userId: student.id,
+        courseId: course.id,
+        orderType: 'COURSE',
+        originalPrice: 100000,
+        actualPaid: 100000,
+        status: 'PAID',
+        paymentTime: new Date('2026-12-02T10:00:00+08:00'),
+      },
+    })
   })
   afterAll(async () => {
     if (!trainer || !course) { await db.$disconnect(); return }
+    const courseIds = [course.id, otherCourse?.id].filter(Boolean)
     const referrals = await db.teacherReferral.findMany({ where: { trainerId: trainer.id } })
     const items = await db.teacherFeeItem.findMany({ where: { trainerId: trainer.id } })
-    await db.presenceFinanceEntry.deleteMany({ where: { courseId: course.id } })
+    await db.presenceFinanceEntry.deleteMany({ where: { courseId: { in: courseIds } } })
     await db.teacherFeeEntry.deleteMany({ where: { trainerId: trainer.id } })
     await db.teacherFeeItem.deleteMany({ where: { id: { in: items.map(x => x.id) } } })
     await db.teacherSettlementBatch.deleteMany({ where: { trainerId: trainer.id } })
-    await db.teacherOrderAllocation.deleteMany({ where: { sessionId: { in: (await db.teacherSession.findMany({ where: { courseId: course.id } })).map(x => x.id) } } })
-    await db.teacherSession.deleteMany({ where: { courseId: course.id } })
+    await db.courseSettlementCost.deleteMany({ where: { courseId: { in: courseIds } } })
+    await db.courseSettlementChange.deleteMany({ where: { courseId: { in: courseIds } } })
     await db.teacherReferral.deleteMany({ where: { studentUserId: { in: referrals.map(x => x.studentUserId) } } })
     await db.teacherInvite.deleteMany({ where: { trainerId: trainer.id } })
-    await db.teacherFeeRule.deleteMany({ where: { scopeKey: { in: [`trainer:${trainer.id}`, `course:${course.id}`] } } })
-    await db.orderRefund.deleteMany({ where: { order: { courseId: course.id } } })
-    await db.order.deleteMany({ where: { courseId: course.id } })
-    await db.course.delete({ where: { id: course.id } })
+    await db.teacherFeeRule.deleteMany({ where: { scopeKey: { in: [`trainer:${trainer.id}`, ...courseIds.map((id: string) => `course:${id}`)] } } })
+    await db.teacherSession.deleteMany({ where: { courseId: { in: courseIds } } })
+    await db.orderRefund.deleteMany({ where: { order: { courseId: { in: courseIds } } } })
+    await db.order.deleteMany({ where: { courseId: { in: courseIds } } })
+    await db.course.deleteMany({ where: { id: { in: courseIds } } })
     await db.venue.delete({ where: { id: prefix } })
     await db.trainerProfile.delete({ where: { id: trainer.id } })
     await db.user.deleteMany({ where: { id: { in: ids } } })
@@ -59,69 +98,109 @@ describe('老师费用真实MySQL：推荐、冲回、幂等、月结', () => {
     await expect(db.$transaction(tx => bindNewStudent(tx, trainer.userId, invite.code))).rejects.toThrow()
     expect((await db.teacherReferral.findUnique({ where: { studentUserId: student.id } }))?.trainerId).toBe(trainer.id)
   })
-  it('课程规则优先并锁快照，零成本必须明确确认，重复重算不重复记费', async () => {
-    await service.saveRule(`trainer:${trainer.id}`, { ...config, feeMode: 'FIXED' }, 'test')
-    await service.saveRule(`course:${course.id}`, config, 'test')
-    const sessions = await service.createSessions(course.id, [{ startAt: '2026-12-01T10:00:00+08:00', endAt: '2026-12-01T11:00:00+08:00' }], 'test')
-    await db.order.create({ data: { id: `${prefix}-first`, userId: student.id, courseId: course.id, orderType: 'COURSE', originalPrice: 100000, actualPaid: 100000, status: 'PAID', paymentTime: new Date('2026-12-02T10:00:00+08:00') } })
-    await service.reconcileCourse(course.id)
-    expect((await db.teacherFeeItem.findFirst({ where: { sessionId: sessions[0].id } }))?.heldReason).toBe('SESSION_UNCONFIRMED')
-    await service.updateSession(sessions[0].id, { status: 'COMPLETED' }, 'test')
-    await service.reconcileCourse(course.id)
-    const held = await db.teacherFeeItem.findFirst({ where: { sessionId: sessions[0].id } })
-    expect(held?.heldReason).toBe('COST_UNCONFIRMED')
-    await service.updateSession(sessions[0].id, { costs: [{ name: '材料', amountFen: 20000, note: '合成凭据' }], costsConfirmed: true }, 'test')
+  it('按小时：课程时薪 × 单次时长（总节数不参与计费）；重复核算不重复记费，变更留痕', async () => {
+    await service.saveCourseSettlement(course.id, { mode: 'HOURLY', hourlyRateFen: 20000 }, operator)
+    const saved = await service.courseSettlement(course.id)
+    expect(saved.course.settlementMode).toBe('HOURLY')
+    expect(saved.changes).toHaveLength(1)
+    expect(saved.changes[0].operatorName).toBe('合成测试')
     await Promise.all([service.reconcileCourse(course.id), service.reconcileCourse(course.id)])
-    const entries = await db.teacherFeeEntry.findMany({ where: { trainerId: trainer.id, kind: 'SHARE' } })
-    expect(entries.reduce((s, e) => s + e.amountFen, 0)).toBe(40000)
-    expect(entries).toHaveLength(1)
-    await service.saveRule(`course:${course.id}`, { ...config, shareBps: 9000 }, 'test')
-    await service.reconcileCourse(course.id)
-    expect((await db.teacherFeeItem.findUnique({ where: { businessKey: `session:${sessions[0].id}` } }))?.amountFen).toBe(40000)
+    const item = await db.teacherFeeItem.findUniqueOrThrow({ where: { businessKey: `course-month:${course.id}:2026-12` } })
+    // 1 小时 × ¥200 = ¥200（totalSessions=2 不再放大课时）
+    expect(item.kind).toBe('HOURLY')
+    expect(item.amountFen).toBe(20000)
+    expect(await db.teacherFeeEntry.count({ where: { itemId: item.id } })).toBe(1)
   })
-  it('首单永久锁定；成功全退负向冲回，后续报课不得重新计佣', async () => {
+  it('分成：切换时冲回旧口径，成本未确认挂起；确认后按（实收−成本）×比例重算', async () => {
+    await service.saveCourseSettlement(course.id, { mode: 'SHARE', shareBps: 6000 }, operator)
+    let item = await db.teacherFeeItem.findUniqueOrThrow({ where: { businessKey: `course-month:${course.id}:2026-12` } })
+    expect(item.kind).toBe('SHARE')
+    expect(item.heldReason).toBe('COST_UNCONFIRMED')
+    expect(item.amountFen).toBe(0)
+    await service.saveCourseCost({ courseId: course.id, month: '2026-12', items: [{ name: '材料', amountFen: 20000, note: '合成凭据' }], confirmed: true }, operator)
+    item = await db.teacherFeeItem.findUniqueOrThrow({ where: { id: item.id } })
+    // (1000 − 200) × 60% = ¥480
+    expect(item.heldReason).toBeNull()
+    expect(item.amountFen).toBe(48000)
+    const entries = await db.teacherFeeEntry.findMany({ where: { itemId: item.id }, orderBy: { createdAt: 'asc' } })
+    expect(entries.map(e => e.amountFen)).toEqual([20000, -20000, 48000])
+  })
+  it('推荐首单：锁定归因，渠道费按首单实收计提，后续报课不重新计佣', async () => {
     await db.$transaction(tx => lockFirstPaidCourse(tx, `${prefix}-first`))
     await service.reconcileReferral(student.id)
     expect((await db.teacherReferral.findUnique({ where: { studentUserId: student.id } }))?.firstOrderId).toBe(`${prefix}-first`)
-    expect((await db.teacherFeeItem.findUnique({ where: { businessKey: `referral:${student.id}` } }))?.amountFen).toBe(20000)
-    await db.orderRefund.create({ data: { orderId: `${prefix}-first`, outRefundNo: `${prefix}-refund`, amountFen: 100000, status: 'PROCESSING', settledAt: null } })
+    const channel = await db.teacherFeeItem.findUniqueOrThrow({ where: { businessKey: `referral:${student.id}` } })
+    expect(channel.kind).toBe('CHANNEL')
+    expect(channel.amountFen).toBe(20000)
+    otherCourse = await db.course.create({
+      data: {
+        title: `${prefix}-other`,
+        coverImage: '',
+        type: 'SINGLE',
+        categories: [],
+        description: prefix,
+        targetAudience: [],
+        startDate: new Date('2026-12-05'),
+        endDate: new Date('2026-12-05'),
+        startTime: '10:00',
+        endTime: '11:00',
+        totalSessions: 1,
+        trainerId: trainer.id,
+        minCapacity: 1,
+        maxCapacity: 10,
+        originalPrice: 50000,
+        venueId: prefix,
+        status: 'COMPLETED',
+        gallery: [],
+        weekdays: [],
+      },
+    })
+    await db.order.create({ data: { userId: student.id, courseId: otherCourse.id, orderType: 'COURSE', originalPrice: 50000, actualPaid: 50000, status: 'PAID', paymentTime: new Date() } })
     await service.reconcileReferral(student.id)
-    expect((await db.teacherFeeItem.findUnique({ where: { businessKey: `referral:${student.id}` } }))?.heldReason).toBe('REFUND_PENDING')
-    expect(await service.generateBatches('2026-12', new Date('2027-01-15T00:00:00+08:00'), trainer.id)).toEqual([])
-    await db.orderRefund.update({ where: { outRefundNo: `${prefix}-refund` }, data: { status: 'SUCCESS', settledAt: new Date() } })
-    await db.order.update({ where: { id: `${prefix}-first` }, data: { status: 'REFUNDED', refundAmount: 100000, refundTime: new Date() } })
-    await service.reconcileReferral(student.id)
-    await db.order.create({ data: { userId: student.id, courseId: course.id, orderType: 'COURSE', originalPrice: 50000, actualPaid: 50000, status: 'PAID', paymentTime: new Date() } })
-    await Promise.all([service.reconcileReferral(student.id), service.reconcileReferral(student.id)])
-    const rows = await db.teacherFeeEntry.findMany({ where: { trainerId: trainer.id, kind: 'CHANNEL' }, orderBy: { createdAt: 'asc' } })
-    expect(rows.map(r => r.amountFen)).toEqual([20000, -20000])
-    expect((await db.teacherReferral.findUnique({ where: { studentUserId: student.id } }))?.firstOrderId).toBe(`${prefix}-first`)
-  })
-  it('首单归因由数据库禁止释放或转移', async () => {
+    expect((await db.teacherFeeItem.findUniqueOrThrow({ where: { id: channel.id } })).amountFen).toBe(20000)
     await expect(db.teacherReferral.update({ where: { studentUserId: student.id }, data: { firstOrderId: null } })).rejects.toThrow()
-    expect((await db.teacherReferral.findUnique({ where: { studentUserId: student.id } }))?.firstOrderId).toBe(`${prefix}-first`)
   })
-  it('同月老师账单唯一，重复出账金额和条目不变', async () => {
-    await service.reconcileCourse(course.id)
-    const before = await service.generateBatches('2026-12', new Date('2027-01-15T00:00:00+08:00'), trainer.id)
-    const again = await service.generateBatches('2026-12', new Date('2027-01-15T00:00:00+08:00'), trainer.id)
-    expect(before.length).toBe(1)
-    expect(again[0].id).toBe(before[0].id)
-    expect(again[0].amountFen).toBe(before[0].amountFen)
+  it('手动出账按老师生成月度账单，确认后金额与流水一致', async () => {
+    const billed = await service.billMonth('2026-12', trainer.id, new Date('2027-01-03T01:00:00+08:00'))
+    expect(billed.errors).toEqual([])
+    expect(billed.batches).toHaveLength(1)
+    const batch = billed.batches[0]
+    // 课程 480 + 渠道费 200 = ¥680
+    expect(batch.amountFen).toBe(68000)
+    const confirmed = await service.confirmBatch(batch.id, '合成财务')
+    expect(confirmed.status).toBe('CONFIRMED')
+    expect(confirmed.confirmedBy).toBe('合成财务')
   })
-  it('真实财务流水：收入500元减分成150元等于净收入350元，不再次扣200元成本；组织隔离', async () => {
-    // 只读生成器，不调用全库重建/关账；仅写本套课程的快照，清理也按课程ID。
+  it('确认后人工调整课程结算：锁定最终金额，差额顺延下月，已确认账单不变', async () => {
+    const item = await db.teacherFeeItem.findUniqueOrThrow({ where: { businessKey: `course-month:${course.id}:2026-12` } })
+    const batchBefore = await db.teacherSettlementBatch.findUniqueOrThrow({ where: { trainerId_month: { trainerId: trainer.id, month: '2026-12' } } })
+    const requestId = `${prefix}-adj`
+    const adjusted = await service.adjustment({ itemId: item.id, amountFen: 50000, reason: '合成调整', requestId }, operator.name)
+    expect(adjusted.locked).toBe(true)
+    expect(adjusted.amountFen).toBe(50000)
+    const again = await service.adjustment({ itemId: item.id, amountFen: 50000, reason: '合成调整', requestId }, operator.name)
+    expect(again.amountFen).toBe(50000)
+    // 差额入账月取决于实际时间：账单已确认，故顺延到当前可用的开放月份
+    correctionMonth = cstMonth(new Date()) > '2026-12' ? cstMonth(new Date()) : '2027-01'
+    const correction = await db.teacherFeeEntry.findFirstOrThrow({ where: { itemId: item.id, month: correctionMonth } })
+    expect(correction.amountFen).toBe(2000)
+    expect(correction.batchId).toBeNull()
+    expect((await db.teacherSettlementBatch.findUniqueOrThrow({ where: { id: batchBefore.id } })).amountFen).toBe(68000)
+    // 锁定后改设置不再重算
+    await service.saveCourseSettlement(course.id, { mode: 'HOURLY', hourlyRateFen: 99900 }, operator)
+    expect((await db.teacherFeeItem.findUniqueOrThrow({ where: { id: item.id } })).amountFen).toBe(50000)
+  })
+  it('真实财务流水：按费用类型拆分课时/分成/渠道，净收入不重复扣成本；组织隔离', async () => {
     const ledger = new PresenceLedgerService(db, service)
     const drafts = (await (ledger as any).buildMonthEntries('2026-12')).filter((e: any) => e.courseId === course.id)
     await db.presenceFinanceEntry.createMany({ data: drafts.map((e: any) => ({ ...e, orgId: prefix })) })
     const report = new PresenceReportService(db, { ensureThrough: async () => {} } as any)
     const own = { dataScope: 'OWN', orgId: prefix, adminId: 'synthetic' }
     const result = await report.dashboard(own, '2026-12')
-    expect(result.revenue.totalFen).toBe(50000)
-    expect(result.feeBreakdown).toEqual({ fixedFen: 0, shareFen: 15000, channelFen: 0, legacyFen: 0 })
-    expect(result.netIncomeFen).toBe(35000)
+    expect(result.revenue.totalFen).toBe(100000)
+    expect(result.feeBreakdown).toEqual({ hourlyFen: 0, fixedFen: 0, shareFen: 48000, channelFen: 20000, legacyFen: 0 })
+    expect(result.netIncomeFen).toBe(32000)
     expect((await report.dashboard({ ...own, orgId: `${prefix}-other` }, '2026-12')).netIncomeFen).toBe(0)
-    // 存量财务接口对越权筛选返回空集，不返回403；不得泄露其他组织金额。
     const outside = await report.dashboard(own, '2026-12', `${prefix}-other`)
     expect(outside.revenue.totalFen).toBe(0)
     expect(outside.netIncomeFen).toBe(0)
@@ -129,9 +208,11 @@ describe('老师费用真实MySQL：推荐、冲回、幂等、月结', () => {
   })
   it('真实HTTP鉴权：无token401、缺权限及非全组织403，老师只读本人且裁剪学员信息', async () => {
     const secret = `synthetic-only-${prefix}`
+    const config = new ConfigService()
+    jest.spyOn(config, 'get').mockReturnValue(secret)
     const module = await Test.createTestingModule({
       imports: [PassportModule], controllers: [TeacherFeesController, TeacherOwnFeesController],
-      providers: [AdminJwtStrategy, TrainerJwtStrategy, { provide: PrismaService, useValue: db }, { provide: TeacherFeesService, useValue: service }, { provide: ConfigService, useValue: new ConfigService({ ADMIN_JWT_SECRET: secret, TRAINER_JWT_SECRET: secret }) }],
+      providers: [AdminJwtStrategy, TrainerJwtStrategy, { provide: PrismaService, useValue: db }, { provide: TeacherFeesService, useValue: service }, { provide: ConfigService, useValue: config }],
     }).compile()
     const app = module.createNestApplication()
     await app.init()
@@ -141,46 +222,37 @@ describe('老师费用真实MySQL：推荐、冲回、幂等、月结', () => {
       await request(app.getHttpServer()).get('/teacher-fees').expect(401)
       await request(app.getHttpServer()).get('/teacher-fees').set('Authorization', `Bearer ${admin([])}`).expect(403)
       await request(app.getHttpServer()).get('/teacher-fees').set('Authorization', `Bearer ${admin(['settlement:view'], 'OWN')}`).expect(403)
-      await request(app.getHttpServer()).post('/teacher-fees/rules').set('Authorization', `Bearer ${admin(['settlement:view'])}`).send({}).expect(403)
+      await request(app.getHttpServer()).post('/teacher-fees/batches').set('Authorization', `Bearer ${admin(['settlement:view'])}`).send({ month: '2026-12' }).expect(403)
       await request(app.getHttpServer()).get(`/teacher-fees?month=2026-12&trainerId=${trainer.id}`).set('Authorization', `Bearer ${admin(['settlement:view'])}`).expect(200)
       const trainerToken = jwt.sign({ sub: trainer.userId, type: 'trainer', trainerId: 'forged-other-id' }, { expiresIn: '1m' })
       const result = await request(app.getHttpServer()).get('/trainer-portal/fees?month=2026-12&trainerId=other').set('Authorization', `Bearer ${trainerToken}`).expect(200)
-      expect(result.body.amountFen).toBe(15000)
+      expect(result.body.amountFen).toBe(68000)
       expect(result.body.referralCount).toBe(1)
       expect(JSON.stringify(result.body)).not.toContain(student.id)
       expect(result.body.entries.every((e: any) => !('snapshot' in e) && !('orderId' in e))).toBe(true)
       await request(app.getHttpServer()).get('/teacher-fees').set('Authorization', `Bearer ${trainerToken}`).expect(401)
     } finally { await app.close() }
   })
-  it('并发确认同一账单只保留一次确认人和时间', async () => {
-    const batch = await db.teacherSettlementBatch.findUniqueOrThrow({ where: { trainerId_month: { trainerId: trainer.id, month: '2026-12' } } })
+  it('未确认账单可继续吸收补录差额；确认动作并发幂等', async () => {
+    // 人工调整差额所在月份；生成待核对账单后再确认
+    const billed = await service.billMonth(correctionMonth, trainer.id)
+    expect(billed.errors).toEqual([])
+    const batch = billed.batches.find((b: any) => b.month === correctionMonth)
+    expect(batch.amountFen).toBe(2000)
     let arrivals = 0
     let release!: () => void
     const barrier = new Promise<void>(resolve => { release = resolve })
     // 只控制核算结束的时序；落库、锁与确认逻辑仍使用真实MySQL。
-    const reconcile = jest.spyOn(service, 'reconcileAll').mockImplementation(async () => {
+    const reconcile = jest.spyOn(service, 'reconcileMonth').mockImplementation(async () => {
       if (++arrivals === 2) release()
       await barrier
-      return { courses: 1, referrals: 1, errors: [] }
+      return { month: correctionMonth, items: [], skipped: [], errors: [] }
     })
     try {
-      const [a, b] = await Promise.all([service.confirmBatch(batch.id, 'synthetic-a'), service.confirmBatch(batch.id, 'synthetic-b')])
+      const [a, b] = await Promise.all([service.confirmBatch(batch.id, '合成甲'), service.confirmBatch(batch.id, '合成乙')])
       expect(a.status).toBe('CONFIRMED')
       expect(a.confirmedBy).toBe(b.confirmedBy)
       expect(a.confirmedAt?.toISOString()).toBe(b.confirmedAt?.toISOString())
     } finally { reconcile.mockRestore() }
-  })
-  it('已出账课次取消仅追加下月冲减，历史账单不回写', async () => {
-    const batch = await db.teacherSettlementBatch.findUniqueOrThrow({ where: { trainerId_month: { trainerId: trainer.id, month: '2026-12' } } })
-    const session = await db.teacherSession.findFirstOrThrow({ where: { courseId: course.id } })
-    const prior = await db.teacherFeeItem.findUniqueOrThrow({ where: { businessKey: `session:${session.id}` } })
-    expect(prior.amountFen).toBeGreaterThan(0)
-    await service.updateSession(session.id, { status: 'CANCELLED' }, 'test')
-    await service.reconcileCourse(course.id, new Date('2027-01-20T00:00:00+08:00'))
-    const correction = await db.teacherFeeEntry.findFirstOrThrow({ where: { itemId: prior.id, month: '2027-01' } })
-    expect(correction.amountFen).toBe(-prior.amountFen)
-    expect((await db.teacherSettlementBatch.findUniqueOrThrow({ where: { id: batch.id } })).amountFen).toBe(batch.amountFen)
-    await service.reconcileCourse(course.id, new Date('2027-01-20T00:00:00+08:00'))
-    expect(await db.teacherFeeEntry.count({ where: { itemId: prior.id, month: '2027-01' } })).toBe(1)
   })
 })

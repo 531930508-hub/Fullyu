@@ -176,7 +176,7 @@ export class PresenceLedgerService {
       return { month, status: 'CLOSED', entries: 0 }
     }
 
-    const reconciled = await this.teacherFees?.reconcileAll()
+    const reconciled = await this.teacherFees?.reconcileMonth(month)
     if (reconciled?.errors.length) throw new BadRequestException('老师费用核算失败，请先核对结算异常，暂不生成财务报告')
     const shouldClose = !!closeBy || month < currentCstMonth()
     let written = 0

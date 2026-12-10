@@ -55,4 +55,17 @@ export function savePriceTiers(id: string, tiers: any[]) {
   return put(`/courses/${id}/price-tiers`, { tiers })
 }
 
+/** 课程结算设置与变更历史 */
+export function getCourseSettlement(id: string) {
+  return get(`/courses/${id}/settlement`)
+}
+
+/** 保存课程结算设置（按小时/分成） */
+export function saveCourseSettlement(
+  id: string,
+  body: { mode: 'HOURLY' | 'SHARE'; hourlyRateFen?: number | null; shareBps?: number | null },
+) {
+  return put(`/courses/${id}/settlement`, body)
+}
+
 /** 保存课程会员折扣 */

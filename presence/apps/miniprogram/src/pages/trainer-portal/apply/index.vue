@@ -73,16 +73,8 @@
       </view>
 
       <view class="card">
-        <text class="block-title serif">{{ tr('可授课时间', 'Availability') }}</text>
-        <view class="chip-wrap">
-          <view v-for="d in days" :key="d" class="chip" :class="form.availableDays.includes(d) ? 'chip-olive' : 'chip-idle'" @tap="toggleDay(d)">
-            {{ d }}
-          </view>
-        </view>
-        <view class="field">
-          <text class="field-label">{{ tr('为什么想加入 Full愈', 'Why Full愈') }}</text>
-          <textarea v-model="form.motivation" class="field-textarea small" maxlength="300" :placeholder="tr('想和什么样的学员一起练习？', 'Who do you want to practise with?')" placeholder-class="ph" />
-        </view>
+        <text class="block-title serif">{{ tr('为什么想加入 Full愈', 'Why Full愈') }}</text>
+        <textarea v-model="form.motivation" class="field-textarea small" maxlength="300" :placeholder="tr('想和什么样的学员一起练习？', 'Who do you want to practise with?')" placeholder-class="ph" />
       </view>
 
       <view v-if="error" class="error-box">{{ error }}</view>
@@ -118,11 +110,9 @@ const form = reactive({
   experienceYears: 0,
   certificates: [] as string[],
   portfolio: [] as PortfolioItem[],
-  availableDays: [] as string[],
   motivation: '',
 })
 
-const days = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
 const specialtyInput = ref('')
 const certInput = ref('')
 const yearsInput = ref('')
@@ -145,12 +135,6 @@ function addCert() {
 
 function removeFrom(list: string[], index: number) {
   list.splice(index, 1)
-}
-
-function toggleDay(day: string) {
-  const i = form.availableDays.indexOf(day)
-  if (i >= 0) form.availableDays.splice(i, 1)
-  else form.availableDays.push(day)
 }
 
 const pickingPortfolio = ref(false)

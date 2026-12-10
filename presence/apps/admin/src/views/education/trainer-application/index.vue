@@ -91,6 +91,12 @@
                   <span v-if="!(f.value || []).length" class="muted">—</span>
                 </a-space>
               </template>
+              <template v-else-if="f.key === 'availability' && Array.isArray(f.value)">
+                <a-space direction="vertical" :size="2">
+                  <span v-for="(v, i) in f.value" :key="i">{{ formatAvailability(v) }}</span>
+                  <span v-if="!f.value.length" class="muted">—</span>
+                </a-space>
+              </template>
               <template v-else-if="Array.isArray(f.value)">
                 <a-space :size="4" wrap>
                   <a-tag v-for="(v, i) in f.value" :key="i">{{ v }}</a-tag>
@@ -204,7 +210,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { message } from 'ant-design-vue'
-import { TRAINER_APPLICATION_STATUS_META } from '@fullyu/shared'
+import { TRAINER_APPLICATION_STATUS_META, formatAvailabilityEntry } from '@fullyu/shared'
 import {
   approveTrainerApplication,
   getTrainerApplication,
@@ -221,6 +227,8 @@ const router = useRouter()
 const keyword = ref('')
 const status = ref('')
 const loading = ref(false)
+const formatAvailability = (entry: any) =>
+  entry && typeof entry === 'object' ? formatAvailabilityEntry(entry) || JSON.stringify(entry) : String(entry)
 const list = ref<any[]>([])
 const page = ref(1)
 const pageSize = ref(10)

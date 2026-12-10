@@ -36,6 +36,7 @@ describe('综合：报名 / 候补 / 退款六大场景', () => {
       ctx.payment,
       createNotificationMock() as any,
       ctx.moduleRef.get(RedisService),
+      { setStatus: async () => ({}) } as any,
     )
     waitlistTasks = new WaitlistTasksService(ctx.prisma, ctx.payment)
   })
