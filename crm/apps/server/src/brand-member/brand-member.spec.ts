@@ -620,6 +620,76 @@ describe('CRM 1C：品牌会员签名接口、卡期与愈行之旅', () => {
     ).toBeGreaterThan(0);
   });
 
+  it('联合权益撤卡：只撤卡 0 退款、幂等重放、跨业务与未知订单拒绝', async () => {
+    const quote = await signed('post', '/v1/brand-member/quote', {
+      key: 'ql-test',
+      body: { business: 'retreat', localUserId: 'local-m-tang', productCode: 'FY_MONTH' }
+    });
+    expect(quote.status).toBe(201);
+    const orderRef = 'retreat:order:bundle-1';
+    const issued = await signed('post', '/v1/brand-member/issue', {
+      key: 'ql-test',
+      body: {
+        quoteId: quote.body.quoteId,
+        orderRef,
+        paidCents: 9900,
+        paidAt: new Date().toISOString()
+      }
+    });
+    expect(issued.status).toBe(201);
+    const cardId = issued.body.card.cardId as string;
+
+    const revoked = await signed('post', '/v1/brand-member/bundle-revoke', {
+      key: 'ql-test',
+      headers: { 'Idempotency-Key': 'idem-bundle-revoke-1' },
+      body: { orderRef, reason: '联合权益整单退款' }
+    });
+    expect(revoked.status).toBe(201);
+    expect(revoked.body.replayed).toBe(false);
+    expect(revoked.body.card.state).toBe('REFUNDED');
+    const row = await h.prisma.memberBrandCard.findUnique({ where: { id: cardId } });
+    expect(row).toMatchObject({
+      state: 'REFUNDED',
+      refundType: 'BUNDLE_REVOKED',
+      refundCents: 0
+    });
+
+    // 同一幂等键：返回首次结果
+    const sameKey = await signed('post', '/v1/brand-member/bundle-revoke', {
+      key: 'ql-test',
+      headers: { 'Idempotency-Key': 'idem-bundle-revoke-1' },
+      body: { orderRef, reason: '联合权益整单退款' }
+    });
+    expect(sameKey.status).toBe(201);
+    expect(sameKey.body.card.cardId).toBe(cardId);
+
+    // 不同幂等键：按卡状态重放
+    const replay = await signed('post', '/v1/brand-member/bundle-revoke', {
+      key: 'ql-test',
+      headers: { 'Idempotency-Key': 'idem-bundle-revoke-2' },
+      body: { orderRef, reason: '联合权益整单退款' }
+    });
+    expect(replay.status).toBe(201);
+    expect(replay.body.replayed).toBe(true);
+    expect(replay.body.card.cardId).toBe(cardId);
+
+    const crossBusiness = await signed('post', '/v1/brand-member/bundle-revoke', {
+      key: 'zc-test',
+      body: { orderRef }
+    });
+    expect(crossBusiness.status).toBe(404);
+    expect(crossBusiness.body.error).toBe('CARD_NOT_FOUND');
+
+    const unknown = await signed('post', '/v1/brand-member/bundle-revoke', {
+      key: 'ql-test',
+      body: { orderRef: 'retreat:order:none' }
+    });
+    expect(unknown.status).toBe(404);
+
+    const audit = await h.api('get', '/audit?action=' + encodeURIComponent('联合权益撤卡'), admin);
+    expect(audit.body.logs.length).toBeGreaterThan(0);
+  });
+
   it('退卡：超过 7 天按实付 − 已享优惠退，金额须与 CRM 报价一致；PRORATED 兼容为 AFTER_7D', async () => {
     const quote = await signed('post', '/v1/brand-member/quote', {
       key: 'zc-test',

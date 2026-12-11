@@ -76,6 +76,11 @@ export type RefundInput = {
   reason?: string;
   refundedAt?: string;
 };
+/** 联合权益整单退款：只撤卡（0 退款），资金由销售方原路退回。 */
+export type RevokeBundleInput = {
+  orderRef?: string;
+  reason?: string;
+};
 export type TicketInput = { business?: string; localUserId?: string };
 
 type BenefitRow = { business: string; title: string; desc: string };
@@ -719,6 +724,114 @@ export class BrandMemberService {
         })
     );
     return result;
+  }
+
+  /**
+   * 联合权益整单退款：撤卡不退款（资金由销售方原路退回）。
+   * 只按订单号定位本业务卖出的卡；已撤过按重放返回；REFUND_LOCKED 拒绝。
+   * 联名卡不发提货券，这里仍统一作废未核销提货券，防止配置遗留。
+   */
+  async revokeBundle(
+    body: RevokeBundleInput,
+    ctx: BrandMemberContext,
+    idempotencyKey?: string | null
+  ) {
+    const input = parseBody(body);
+    const orderRef = typeof input.orderRef === 'string' ? input.orderRef.trim() : '';
+    if (!ORDER_REF.test(orderRef)) throw badRequest('orderRef 缺失或格式不正确');
+    const reason = typeof input.reason === 'string' ? input.reason.trim().slice(0, 200) : '';
+    const now = new Date();
+    const key =
+      (idempotencyKey || '').trim() ||
+      `ext:${ctx.business}:brand-card:bundle-revoke:${orderRef}`;
+
+    return runIdempotent(
+      this.prisma,
+      key,
+      { business: ctx.business, orderRef },
+      async () =>
+        this.prisma.$transaction(async (tx) => {
+          const card = await tx.memberBrandCard.findUnique({
+            where: { soldBy_orderRef: { soldBy: ctx.business, orderRef } }
+          });
+          if (!card) {
+            throw new ApiError(404, '未找到对应的品牌会员卡，请联系工作人员核对', {
+              code: 'CARD_NOT_FOUND'
+            });
+          }
+          if (card.state === 'REFUNDED') {
+            if ((card.refundType || '') !== 'BUNDLE_REVOKED') {
+              throw new ApiError(409, '该卡已按其他方式退款', {
+                code: 'IDEMPOTENCY_CONFLICT'
+              });
+            }
+            return { card: this.cardView(card, now), replayed: true };
+          }
+          if (card.state === 'REFUND_LOCKED') {
+            throw new ApiError(409, '该会员卡当前不能撤销，请联系工作人员核对', {
+              code: 'CARD_NOT_REFUNDABLE'
+            });
+          }
+
+          const updated = await tx.memberBrandCard.update({
+            where: { id: card.id },
+            data: {
+              state: 'REFUNDED',
+              refundType: 'BUNDLE_REVOKED',
+              refundCents: 0,
+              refundedAt: now,
+              refundReason: reason || '联合权益整单退款'
+            }
+          });
+          await tx.pickupVoucher.updateMany({
+            where: { cardId: card.id, status: 'ISSUED' },
+            data: { status: 'VOID', voidReason: '联合权益整单退款' }
+          });
+          const member = await tx.member.findUnique({ where: { id: card.memberId } });
+          if (!member) {
+            throw new ApiError(404, '会员不存在', { code: 'MEMBER_NOT_FOUND' });
+          }
+          await audit(tx, {
+            actor: {
+              id: `ext:${ctx.business}:${ctx.keyId}`,
+              name: `${businessName(ctx.business)} 外部接口`
+            },
+            action: '联合权益撤卡',
+            target: member.memberNo,
+            detail: `${card.productName} · ${card.orderRef} · 0 退款${reason ? ` · ${reason}` : ''}`
+          });
+
+          const payload = JSON.stringify({
+            topic: 'brand_card.refunded',
+            cardId: card.id,
+            memberNo: member.memberNo,
+            productCode: card.productCode,
+            productName: card.productName,
+            orderRef: card.orderRef,
+            state: 'REFUNDED',
+            refundType: 'BUNDLE_REVOKED',
+            refundCents: 0,
+            paidCents: card.paidCents,
+            soldBy: toExternalBusiness(ctx.business)
+          });
+          const identities = await tx.memberIdentity.findMany({
+            where: { memberId: card.memberId }
+          });
+          for (const identity of identities) {
+            await tx.outboxEvent.create({
+              data: {
+                id: newId('OB'),
+                topic: 'brand_card.refunded',
+                business: identity.business,
+                memberId: card.memberId,
+                payloadJson: payload,
+                nextAttemptAt: now
+              }
+            });
+          }
+          return { card: this.cardView(updated, now), replayed: false };
+        })
+    );
   }
 
   /**

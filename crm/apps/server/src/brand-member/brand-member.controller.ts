@@ -22,6 +22,7 @@ import {
   type ProfileInput,
   type QuoteInput,
   type RefundInput,
+  type RevokeBundleInput,
   type TicketInput
 } from './brand-member.service';
 
@@ -80,6 +81,17 @@ export class BrandMemberController {
     @Req() req: BrandMemberRequest
   ) {
     return this.service.refund(body, req.fy!, idempotencyKey);
+  }
+
+  /** 联合权益整单退款：撤卡不退款（资金由销售方原路退回）。 */
+  @Post('bundle-revoke')
+  @HttpCode(201)
+  revokeBundle(
+    @Body() body: RevokeBundleInput,
+    @Headers('idempotency-key') idempotencyKey: string | undefined,
+    @Req() req: BrandMemberRequest
+  ) {
+    return this.service.revokeBundle(body, req.fy!, idempotencyKey);
   }
 
   @Post('game/ticket')
