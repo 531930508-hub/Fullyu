@@ -573,3 +573,15 @@ tag：`prod-presence-20261208-1106-finance-architecture`（ce1cf07）。回滚�
 原因：两条并行分支各自产出了 `tooling/fde-kit/` 结构——`feat/fde-kit-20261209`（`5c27970`，单数 `skill/` + 根 `starter/` + `package_skill.py` + `verification/` 验收日志）与 `fix/presence-venue-delete-20261208`（`986952a`，复数 `skills/` 6 个 Skill + `pack-skills.mjs` + `README.md`）。核对确认 `skills/fde-delivery/` 是旧结构的完整超集：7 个同名文件一致，starter 收入 `assets/starter/`，`package-manifest.json` 完全一致；`986952a` 的 AGENTS.md 重写已覆盖 `5c27970` 的同名重写，feat 独有内容仅为 `docs/前端技术规范.md` 的锁文件规则，已一并带入。
 
 执行：main 只保留 `skills/` 复数结构；不带入旧 `package_skill.py`（被 `pack-skills.mjs` 取代且引用旧路径）、根 `starter/`（已收为 `assets/starter/`）、`verification/` 验收日志（一次性证据，留在本地 feat 分支存档）、`starter/tests/tooling.test.py`（打包器按设计排除）。`feat/fde-kit-20261209` 视为被完全吸收，删除需另行授权。对齐后推送 main，云端任务 clone 默认分支即可读到全部 6 个 Skill。
+
+---
+
+**2026-12-11 发布记录：员工报销拆分与批量结算登记发测试与生产 `97743c1`。**
+
+范围：报销台账拆为「员工报销 / 对公及其他 / 结算批次」；员工报销按垫资人+付款主体汇总未付，批量登记真实银行支付日期后置为已支付，支持撤销与审计；新增两张结算表与结算接口。运行时代码 `f3b14cb`，外键补充 `97743c1`。
+
+测试（test-presence @ 8.133）：DB `fullyu_test`，发布前备份 `/opt/presence-test/backups/presence-before-employee-reimbursement-20261211-171936.sql.gz`（3.2M，sha256 `eadec526e82e0dcc7bc271a926812120bea363b91aec3fdd6f4094dcaa1e6bc1`）；执行 `additive-finance-group-v4.sql` 后 134→136 表，唯一索引与外键齐全；schema 备份 `/root/backups/schema-before-employee-reimbursement-20261211-171936.prisma`，`prisma generate` 后重启。发布 `20261211-172026`（server 备份 `/root/backups/test-presence-20261211-172026.tar.gz`，admin 备份 `/root/backups/test-presence-admin-20261211-171936.tar.gz`），`presence-test` 自 17:21:10 active。探针：health 200，`employee-summary`/`settlements` 401，journal 无错误；server 产物含 `REIMB_SETTLEMENT_CREATE`，admin 产物含「员工报销批量结算登记」；公网/宿主/本地 index md5 均为 `130e78160cbe20e7490d0c73f7ba7eb5`。tag `test-presence-20261211-1721-employee-reimbursement`（`97743c1`）。
+
+生产（presence @ 120.55.36.3）：DB RDS `fullyu`，发布前备份 `/root/backups/pre-release/employee-reimbursement-20261211-172258/fullyu-before-employee-reimbursement.sql.gz`（2.6M，dump/live 均 134 表，sha256 `b181808d5bdcfde9f65c862c79801248d3756ffcf6ceaef5aaae95557737af66`），同目录保留 `dist-server.tgz`/`dist-admin.tgz`。执行 additive SQL 后 134→136 表，`fg_reimbursement` 行数 2425 不变，唯一键/索引/FK CASCADE 齐全；预演 CI `prisma migrate diff` 无 `ADD COLUMN|CREATE TABLE` 缺口（遗留 DROP 漂移不拦）。推 `main` `4ab6216..97743c1`，CI run `48753746308` build-check 17:26:17、deploy 17:27:52 均 success。探针：PM2 `fullyu-api` 17:27:44 重启，health 200，`employee-summary`/`settlements` 401；admin 于 17:25:42 切换，公网 index md5 `434cef325e0734b9e72e8cdd86997504`，入口 `index-legacy-INj8Mq7a.js` 动态引用 `index-legacy-C2rHl9o1.js`，该 chunk 含「员工报销/对公及其他/结算批次/垫资」。用户端在 17:25–17:27 窗口内仍看到旧页，产物与接口已核新，需硬刷新或重新进入页面。tag `prod-presence-20261211-1727-employee-reimbursement`（`97743c1`）。
+
+回滚：代码回 `4ab6216` 并重发；或解 `pre-release/.../dist-server.tgz` 到 `/root/fullyu/apps/server/dist`、`dist-admin.tgz` 到 `/opt/fullyu/apps/admin/dist` 后 `pm2 restart fullyu-api`（admin 纯静态）。DB 新增两表旧代码不读取，可保留；确需回滚结构则先确认无结算数据后 `DROP TABLE fg_reimbursement_settlement_item; DROP TABLE fg_reimbursement_settlement;`；数据恢复用 pre-release 全量 dump。未验证：生产登录态页面点验与真实批量结算操作（本次仅单测 12/12、构建与匿名探针）；测试库未跑该功能的真实 MySQL 集成测试。另：本地 main 的未合并提交 `6aa42a3`（支付回调金额校验）不在本次范围，未推送未部署。
