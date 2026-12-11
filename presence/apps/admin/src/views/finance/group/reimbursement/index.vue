@@ -3,51 +3,203 @@
     <div class="page-header" style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap">
       <div>
         <h2 class="page-title">报销管理</h2>
-        <div class="subtle">每笔报销的入账科目、支付状态、银行流水与发票比对，支持多对多勾稽</div>
+        <div class="subtle">{{ subtitle }}</div>
       </div>
       <a-space>
-        <a-date-picker v-model:value="monthDate" picker="month" allow-clear @change="search" />
-        <a-button v-if="canImport" type="primary" @click="openEntry()">手工录入</a-button>
-        <a-button @click="load">刷新</a-button>
+        <a-date-picker v-if="viewTab !== 'settlements'" v-model:value="monthDate" picker="month" placeholder="筛选月份" allow-clear @change="search" />
+        <a-button v-if="viewTab === 'employee' && canMatch" type="primary" @click="openSettle()">批量结算登记</a-button>
+        <a-button v-if="canImport" @click="openEntry()">手工录入</a-button>
+        <a-button @click="refreshCurrent">刷新</a-button>
       </a-space>
     </div>
 
-    <a-row :gutter="16" style="margin-bottom: 16px">
-      <a-col :xs="12" :md="6">
-        <a-card size="small"><a-statistic title="筛选月份支出" :value="summary.expenseAmount" :precision="2" prefix="¥" /></a-card>
-      </a-col>
-      <a-col :xs="12" :md="6">
-        <a-card size="small"><a-statistic title="已支付" :value="summary.paid" suffix="笔" /></a-card>
-      </a-col>
-      <a-col :xs="12" :md="6">
-        <a-card size="small"><a-statistic title="未支付 / 待确认" :value="summary.unpaid + summary.toConfirm" suffix="笔" :value-style="{ color: '#c47b27' }" /></a-card>
-      </a-col>
-      <a-col :xs="12" :md="6">
-        <a-card size="small"><a-statistic title="缺发票" :value="summary.missingInvoice" suffix="笔" :value-style="{ color: '#b03a2e' }" /></a-card>
-      </a-col>
-    </a-row>
+    <a-tabs v-model:activeKey="viewTab" @change="onTabChange">
+      <a-tab-pane key="employee" tab="员工报销">
+        <a-row :gutter="16" style="margin-bottom: 16px">
+          <a-col :xs="12" :md="6">
+            <a-card size="small"><a-statistic title="待付垫资款" :value="employeeSummary.totalAmount" :precision="2" prefix="¥" :value-style="{ color: '#b03a2e' }" /></a-card>
+          </a-col>
+          <a-col :xs="12" :md="6">
+            <a-card size="small"><a-statistic title="待付笔数" :value="employeeSummary.totalCount" suffix="笔" /></a-card>
+          </a-col>
+          <a-col :xs="12" :md="6">
+            <a-card size="small"><a-statistic title="其中缺发票" :value="employeeSummary.missingInvoice" suffix="笔" :value-style="{ color: '#c47b27' }" /></a-card>
+          </a-col>
+          <a-col :xs="12" :md="6">
+            <a-card size="small"><a-statistic title="待付垫资人" :value="employeeSummary.employeeCount" suffix="人" /></a-card>
+          </a-col>
+        </a-row>
 
-    <a-card>
+        <a-card size="small" title="按垫资人汇总待付" style="margin-bottom: 16px">
+          <template #extra>
+            <span class="muted">点击行进入批量结算；只统计未支付且未结算的支出</span>
+          </template>
+          <a-table
+            :data-source="employeeSummary.employees"
+            :columns="groupColumns"
+            row-key="name"
+            size="small"
+            :loading="loading"
+            :pagination="false"
+            :custom-row="groupRow"
+            :locale="{ emptyText: '当前没有待结算的员工报销' }"
+          >
+            <template #bodyCell="{ column, record }">
+              <template v-if="column.key === 'name'">
+                <div class="strong">{{ record.name }}</div>
+                <div class="muted">{{ record.payerNames?.join('、') || record.payerCodes?.join('、') || '付款主体未登记' }}</div>
+              </template>
+              <template v-else-if="column.key === 'amount'">
+                <b class="pending-amount">{{ money(record.amount) }}</b>
+              </template>
+              <template v-else-if="column.key === 'count'">
+                {{ record.count }} 笔
+              </template>
+              <template v-else-if="column.key === 'missingInvoice'">
+                <a-tag v-if="record.missingInvoice" color="red">{{ record.missingInvoice }} 笔</a-tag>
+                <span v-else class="muted">—</span>
+              </template>
+              <template v-else-if="column.key === 'range'">
+                <span class="muted">{{ record.oldestDate ? `${day(record.oldestDate)} ~ ${day(record.latestDate)}` : '—' }}</span>
+              </template>
+              <template v-else-if="column.key === 'action'">
+                <a-button type="link" size="small" :disabled="!canMatch" @click.stop="openSettle(record.name, record.payerCodes.length === 1 ? record.payerCodes[0] : undefined)">
+                  结算
+                </a-button>
+              </template>
+            </template>
+          </a-table>
+        </a-card>
+      </a-tab-pane>
+
+      <a-tab-pane key="other" tab="对公及其他">
+        <a-row :gutter="16" style="margin-bottom: 16px">
+          <a-col :xs="12" :md="6">
+            <a-card size="small"><a-statistic title="筛选月份支出" :value="summary.expenseAmount" :precision="2" prefix="¥" /></a-card>
+          </a-col>
+          <a-col :xs="12" :md="6">
+            <a-card size="small"><a-statistic title="已支付" :value="summary.paid" suffix="笔" /></a-card>
+          </a-col>
+          <a-col :xs="12" :md="6">
+            <a-card size="small"><a-statistic title="未支付 / 待确认" :value="summary.unpaid + summary.toConfirm" suffix="笔" :value-style="{ color: '#c47b27' }" /></a-card>
+          </a-col>
+          <a-col :xs="12" :md="6">
+            <a-card size="small"><a-statistic title="缺发票" :value="summary.missingInvoice" suffix="笔" :value-style="{ color: '#b03a2e' }" /></a-card>
+          </a-col>
+        </a-row>
+      </a-tab-pane>
+
+      <a-tab-pane key="settlements" tab="结算记录">
+        <a-card>
+          <a-space wrap style="margin-bottom: 12px">
+            <a-date-picker v-model:value="settlementMonthDate" picker="month" allow-clear placeholder="全部月份" @change="searchSettlements" />
+            <a-input-search v-model:value="settlementPayee" placeholder="垫资人" allow-clear style="width: 200px" @search="searchSettlements" />
+            <a-button @click="loadSettlements">刷新</a-button>
+          </a-space>
+          <a-table
+            :data-source="settlementItems"
+            :columns="settlementColumns"
+            row-key="id"
+            size="small"
+            :loading="settlementLoading"
+            :pagination="{
+              current: settlementPage,
+              pageSize: settlementPageSize,
+              total: settlementTotal,
+              showSizeChanger: true,
+              showTotal: (t: number) => `共 ${t} 批`,
+              onChange: onSettlementPageChange,
+            }"
+            :locale="{ emptyText: '暂无结算批次' }"
+          >
+            <template #bodyCell="{ column, record }">
+              <template v-if="column.key === 'date'">
+                <div>{{ day(record.date) }}</div>
+                <div class="muted">{{ record.month }}</div>
+              </template>
+              <template v-else-if="column.key === 'payee'">
+                <div class="strong">{{ record.payeeName }}</div>
+                <div class="muted">{{ record.payerCode || '—' }} · {{ record.payerName || '—' }}</div>
+              </template>
+              <template v-else-if="column.key === 'count'">
+                {{ record.items.length }} 笔
+              </template>
+              <template v-else-if="column.key === 'amount'">
+                <b>{{ money(record.amount) }}</b>
+              </template>
+              <template v-else-if="column.key === 'serial'">
+                <span>{{ record.bankSerialNo || '—' }}</span>
+              </template>
+              <template v-else-if="column.key === 'remark'">
+                <span>{{ record.remark || '—' }}</span>
+              </template>
+              <template v-else-if="column.key === 'created'">
+                <div>{{ record.createdBy }}</div>
+                <div class="muted">{{ dayjs(record.createdAt).format('MM-DD HH:mm') }}</div>
+              </template>
+              <template v-else-if="column.key === 'action'">
+                <a v-if="canMatch" class="danger-link" @click="voidSettlement(record)">撤销</a>
+                <span v-else class="muted">—</span>
+              </template>
+            </template>
+            <template #expandedRowRender="{ record }">
+              <a-table
+                :data-source="record.items"
+                :columns="settlementItemColumns"
+                row-key="id"
+                size="small"
+                :pagination="false"
+              >
+                <template #bodyCell="{ column, record: item }">
+                  <template v-if="column.key === 'date'">{{ item.reimbursement ? day(item.reimbursement.date) : '—' }}</template>
+                  <template v-else-if="column.key === 'item'">
+                    <div>{{ item.reimbursement?.item || '（报销记录不可用）' }}</div>
+                    <div class="muted">{{ item.reimbursement?.sourceTable }} · {{ item.reimbursement?.sourceNo }}</div>
+                  </template>
+                  <template v-else-if="column.key === 'amount'">{{ money(item.amount) }}</template>
+                  <template v-else-if="column.key === 'invoice'">
+                    <span>{{ item.reimbursement ? INVOICE_STATUS_NAMES[item.reimbursement.invoiceStatus] || item.reimbursement.invoiceStatus : '—' }}</span>
+                  </template>
+                </template>
+              </a-table>
+            </template>
+          </a-table>
+        </a-card>
+      </a-tab-pane>
+    </a-tabs>
+
+    <a-card v-if="viewTab !== 'settlements'">
       <a-space wrap style="margin-bottom: 16px">
-        <a-select v-model:value="filters.entityCode" placeholder="全部主体" allow-clear style="width: 150px" :options="entityOptions" @change="search" />
-        <a-select v-model:value="filters.paymentStatus" placeholder="支付状态" allow-clear style="width: 130px" @change="search">
-          <a-select-option v-for="(label, key) in PAYMENT_STATUS_NAMES" :key="key" :value="key">{{ label }}</a-select-option>
-        </a-select>
-        <a-select v-model:value="filters.invoiceStatus" placeholder="发票状态" allow-clear style="width: 120px" @change="search">
-          <a-select-option v-for="(label, key) in INVOICE_STATUS_NAMES" :key="key" :value="key">{{ label }}</a-select-option>
-        </a-select>
-        <a-select v-model:value="filters.direction" placeholder="收支类型" allow-clear style="width: 120px" @change="search">
-          <a-select-option v-for="(label, key) in REIMB_DIRECTION_NAMES" :key="key" :value="key">{{ label }}</a-select-option>
-        </a-select>
-        <a-select v-model:value="filters.origin" placeholder="来源" allow-clear style="width: 100px" @change="search">
-          <a-select-option v-for="(label, key) in ORIGIN_NAMES" :key="key" :value="key">{{ label }}</a-select-option>
-        </a-select>
-        <a-select v-model:value="filters.payeeType" placeholder="支付对象" allow-clear style="width: 130px" @change="search">
-          <a-select-option v-for="(label, key) in PAYEE_TYPE_NAMES" :key="key" :value="key">{{ label }}</a-select-option>
-        </a-select>
-        <a-select v-model:value="filters.expenseNature" placeholder="费用性质" allow-clear style="width: 120px" @change="search">
-          <a-select-option v-for="(label, key) in EXPENSE_NATURE_NAMES" :key="key" :value="key">{{ label }}</a-select-option>
-        </a-select>
+        <template v-if="viewTab === 'employee'">
+          <a-select v-model:value="filters.advanceName" placeholder="垫资人" allow-clear show-search style="width: 150px" :options="advanceOptions" @change="search" />
+          <a-select v-model:value="filters.paymentStatus" placeholder="支付状态" allow-clear style="width: 130px" @change="search">
+            <a-select-option v-for="(label, key) in PAYMENT_STATUS_NAMES" :key="key" :value="key">{{ label }}</a-select-option>
+          </a-select>
+          <a-select v-model:value="filters.invoiceStatus" placeholder="发票状态" allow-clear style="width: 120px" @change="search">
+            <a-select-option v-for="(label, key) in INVOICE_STATUS_NAMES" :key="key" :value="key">{{ label }}</a-select-option>
+          </a-select>
+        </template>
+        <template v-else>
+          <a-select v-model:value="filters.entityCode" placeholder="全部主体" allow-clear style="width: 150px" :options="entityOptions" @change="search" />
+          <a-select v-model:value="filters.paymentStatus" placeholder="支付状态" allow-clear style="width: 130px" @change="search">
+            <a-select-option v-for="(label, key) in PAYMENT_STATUS_NAMES" :key="key" :value="key">{{ label }}</a-select-option>
+          </a-select>
+          <a-select v-model:value="filters.invoiceStatus" placeholder="发票状态" allow-clear style="width: 120px" @change="search">
+            <a-select-option v-for="(label, key) in INVOICE_STATUS_NAMES" :key="key" :value="key">{{ label }}</a-select-option>
+          </a-select>
+          <a-select v-model:value="filters.direction" placeholder="收支类型" allow-clear style="width: 120px" @change="search">
+            <a-select-option v-for="(label, key) in REIMB_DIRECTION_NAMES" :key="key" :value="key">{{ label }}</a-select-option>
+          </a-select>
+          <a-select v-model:value="filters.origin" placeholder="来源" allow-clear style="width: 100px" @change="search">
+            <a-select-option v-for="(label, key) in ORIGIN_NAMES" :key="key" :value="key">{{ label }}</a-select-option>
+          </a-select>
+          <a-select v-model:value="filters.payeeType" placeholder="支付对象" allow-clear style="width: 130px" @change="search">
+            <a-select-option v-for="(label, key) in PAYEE_TYPE_NAMES" :key="key" :value="key">{{ label }}</a-select-option>
+          </a-select>
+          <a-select v-model:value="filters.expenseNature" placeholder="费用性质" allow-clear style="width: 120px" @change="search">
+            <a-select-option v-for="(label, key) in EXPENSE_NATURE_NAMES" :key="key" :value="key">{{ label }}</a-select-option>
+          </a-select>
+        </template>
         <a-input-search v-model:value="filters.keyword" placeholder="事由 / 经手人 / 发票号" style="width: 240px" allow-clear @search="search" />
         <a-checkbox v-model:checked="filters.problemOnly" @change="search">只看有问题</a-checkbox>
       </a-space>
@@ -93,7 +245,7 @@
             <div v-if="Math.abs(record.amountOriginal) !== record.amountAbs" class="muted">原始 {{ money(record.amountOriginal) }}</div>
           </template>
           <template v-else-if="column.key === 'payee'">
-            <div>{{ record.payeeName || '—' }}</div>
+            <div>{{ record.payeeType === 'SUPPLIER' ? record.payeeName || '—' : record.advanceName || record.payeeName || '—' }}</div>
             <a-tag v-if="record.payeeType !== 'UNKNOWN'" :color="record.payeeType === 'EMPLOYEE' ? 'cyan' : 'purple'" style="margin-top: 2px">
               {{ PAYEE_TYPE_NAMES[record.payeeType] }}
             </a-tag>
@@ -110,6 +262,7 @@
           </template>
           <template v-else-if="column.key === 'payment'">
             <a-tag :color="paymentColor(record.paymentStatus)">{{ PAYMENT_STATUS_NAMES[record.paymentStatus] || record.paymentStatus }}</a-tag>
+            <div v-if="record.bankTime" class="muted">付 {{ day(record.bankTime) }}</div>
           </template>
           <template v-else-if="column.key === 'invoice'">
             <a-tag :color="record.invoiceStatus === 'MATCHED' ? 'green' : record.invoiceStatus === 'MISSING' ? 'red' : 'orange'">
@@ -123,6 +276,8 @@
           </template>
           <template v-else-if="column.key === 'action'">
             <a @click="openDetail(record)">详情</a>
+            <a-divider v-if="canMatch && viewTab === 'employee'" type="vertical" />
+            <a v-if="canMatch && viewTab === 'employee'" @click="openInvoiceMatch(record)">配票</a>
           </template>
         </template>
       </a-table>
@@ -136,6 +291,7 @@
             <a-descriptions-item label="来源">{{ detail.sourceTable }} · {{ detail.sourceNo }}</a-descriptions-item>
             <a-descriptions-item label="日期">{{ day(detail.date) }}</a-descriptions-item>
             <a-descriptions-item label="经手人">{{ detail.handler || '—' }}</a-descriptions-item>
+            <a-descriptions-item v-if="detail.payeeType === 'EMPLOYEE'" label="垫资人">{{ detail.advanceName || '—' }}</a-descriptions-item>
             <a-descriptions-item label="付款主体">{{ detail.payerName || '—' }}（{{ detail.payerCode || '—' }}）</a-descriptions-item>
             <a-descriptions-item label="费用主体">{{ detail.expenseEntityName || '—' }}</a-descriptions-item>
             <a-descriptions-item label="归属主体">{{ detail.attributionEntityCode || '—' }} · {{ detail.attributionBasis || '按付款主体' }}</a-descriptions-item>
@@ -152,6 +308,12 @@
               <a-tag v-if="detail.payeeType !== 'UNKNOWN'" style="margin-left: 6px">{{ PAYEE_TYPE_NAMES[detail.payeeType] }}</a-tag>
             </a-descriptions-item>
             <a-descriptions-item label="费用性质">{{ EXPENSE_NATURE_NAMES[detail.expenseNature] }}</a-descriptions-item>
+            <a-descriptions-item label="结算批次">
+              <template v-if="detail.settlement">
+                {{ day(detail.settlement.date) }} · {{ money(detail.settlement.amount) }} · {{ detail.settlement.bankSerialNo || '无流水号' }}
+              </template>
+              <span v-else class="muted">未登记结算</span>
+            </a-descriptions-item>
             <a-descriptions-item label="备注">{{ detail.remark || '—' }}</a-descriptions-item>
           </a-descriptions>
 
@@ -383,6 +545,16 @@
       </a-form>
     </a-modal>
 
+    <SettleModal
+      v-if="settleState.open"
+      v-model:open="settleState.open"
+      :groups="employeeSummary.employees"
+      :entities="entities"
+      :initial-payee="settleState.payee"
+      :initial-payer="settleState.payer"
+      @changed="onSettled"
+    />
+
     <MatchDrawer
       v-if="matchState.open"
       v-model:open="matchState.open"
@@ -413,13 +585,17 @@ import {
   type FgSupplier,
   type Reimbursement,
   type ReimbursementDetail,
+  type ReimbursementEmployeeSummary,
+  type ReimbursementSettlementBatch,
 } from '@/api/finance-group'
 import { useAuthStore } from '@/stores/auth'
 import MatchDrawer from '../components/MatchDrawer.vue'
+import SettleModal from './components/SettleModal.vue'
 
 const auth = useAuthStore()
 const canMatch = computed(() => auth.hasPerm('finance:group:match'))
 const canImport = computed(() => auth.hasPerm('finance:group:import'))
+const viewTab = ref<'employee' | 'other' | 'settlements'>('employee')
 const loading = ref(false)
 const detailLoading = ref(false)
 const items = ref<Reimbursement[]>([])
@@ -427,6 +603,13 @@ const total = ref(0)
 const page = ref(1)
 const pageSize = ref(20)
 const summary = ref({ total: 0, expenseAmount: 0, paid: 0, unpaid: 0, toConfirm: 0, missingInvoice: 0 })
+const employeeSummary = ref<ReimbursementEmployeeSummary>({
+  totalCount: 0,
+  totalAmount: 0,
+  missingInvoice: 0,
+  employeeCount: 0,
+  employees: [],
+})
 const entities = ref<FgEntity[]>([])
 const monthDate = ref<Dayjs | null>(null)
 const filters = reactive<{
@@ -437,6 +620,7 @@ const filters = reactive<{
   origin?: string
   payeeType?: string
   expenseNature?: string
+  advanceName?: string
   keyword?: string
   problemOnly: boolean
 }>({ problemOnly: false })
@@ -445,6 +629,7 @@ const detail = ref<ReimbursementDetail | null>(null)
 const accounts = ref<FgAccount[]>([])
 const accountCode = ref<string>()
 const matchState = reactive<{ open: boolean; type: string }>({ open: false, type: 'REIMB_BANK' })
+const settleState = reactive<{ open: boolean; payee?: string; payer?: string }>({ open: false })
 const employees = ref<FgEmployee[]>([])
 const suppliers = ref<FgSupplier[]>([])
 const entryOpen = ref(false)
@@ -455,6 +640,19 @@ const payeeOpen = ref(false)
 const payeeSaving = ref(false)
 const payeeTargetId = ref<string>()
 const payeeForm = reactive<any>({})
+const settlementLoading = ref(false)
+const settlementItems = ref<ReimbursementSettlementBatch[]>([])
+const settlementTotal = ref(0)
+const settlementPage = ref(1)
+const settlementPageSize = ref(20)
+const settlementMonthDate = ref<Dayjs | null>(null)
+const settlementPayee = ref('')
+
+const subtitle = computed(() => {
+  if (viewTab.value === 'employee') return '员工垫资报销：按垫资人汇总待付，批量登记真实银行付款，发票单独勾对'
+  if (viewTab.value === 'settlements') return '每次批量付款的批次记录，可展开核对明细并撤销'
+  return '对公及其他报销：入账科目、支付状态、银行流水与发票比对'
+})
 
 const columns = [
   { title: '日期', key: 'date', width: 100, fixed: 'left' as const },
@@ -464,13 +662,40 @@ const columns = [
   { title: '金额', key: 'amount', width: 140, align: 'right' as const },
   { title: '支付对象', key: 'payee', width: 150 },
   { title: '入账科目', key: 'account', width: 190 },
-  { title: '支付', key: 'payment', width: 95 },
+  { title: '支付', key: 'payment', width: 110 },
   { title: '发票', key: 'invoice', width: 110 },
   { title: '勾稽', key: 'match', width: 105 },
-  { title: '操作', key: 'action', width: 70, fixed: 'right' as const },
+  { title: '操作', key: 'action', width: 110, fixed: 'right' as const },
+]
+const groupColumns = [
+  { title: '垫资人', key: 'name', width: 190 },
+  { title: '待付金额', key: 'amount', width: 140, align: 'right' as const },
+  { title: '笔数', key: 'count', width: 90 },
+  { title: '缺发票', key: 'missingInvoice', width: 100 },
+  { title: '未付区间', key: 'range', width: 210 },
+  { title: '操作', key: 'action', width: 90, fixed: 'right' as const },
+]
+const settlementColumns = [
+  { title: '支付日期', key: 'date', width: 110 },
+  { title: '垫资人 / 付款主体', key: 'payee', width: 200 },
+  { title: '笔数', key: 'count', width: 80 },
+  { title: '实付金额', key: 'amount', width: 140, align: 'right' as const },
+  { title: '银行流水号', key: 'serial', width: 170 },
+  { title: '备注', key: 'remark', width: 200 },
+  { title: '登记', key: 'created', width: 110 },
+  { title: '操作', key: 'action', width: 80, fixed: 'right' as const },
+]
+const settlementItemColumns = [
+  { title: '日期', key: 'date', width: 110 },
+  { title: '事由 / 来源', key: 'item', width: 330 },
+  { title: '金额', key: 'amount', width: 130, align: 'right' as const },
+  { title: '发票', key: 'invoice', width: 100 },
 ]
 
 const entityOptions = computed(() => entities.value.map((e) => ({ value: e.code, label: `${e.code} · ${e.name}` })))
+const advanceOptions = computed(() =>
+  employeeSummary.value.employees.map((group) => ({ value: group.name, label: `${group.name} · ${money(group.amount)}` })),
+)
 const accountOptions = computed(() =>
   accounts.value.map((a) => ({ value: a.code, label: `${a.code} ${a.name}`, name: a.name })),
 )
@@ -478,6 +703,12 @@ const employeeOptions = computed(() =>
   employees.value.map((e) => ({ value: e.id, label: `${e.name}（${e.username}）${e.phoneMasked ? ' · ' + e.phoneMasked : ''}` })),
 )
 const supplierOptions = computed(() => suppliers.value.map((s) => ({ value: s.id, label: s.name })))
+const groupRow = (record: ReimbursementEmployeeSummary['employees'][number]) => ({
+  style: { cursor: canMatch.value ? 'pointer' : 'default' },
+  onClick: () => {
+    if (canMatch.value) openSettle(record.name, record.payerCodes.length === 1 ? record.payerCodes[0] : undefined)
+  },
+})
 
 function money(v: number | null | undefined) {
   return `¥${Number(v || 0).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
@@ -499,23 +730,47 @@ async function load() {
   loading.value = true
   try {
     const month = monthDate.value?.format('YYYY-MM')
-    const [list, sum] = await Promise.all([
-      financeGroupApi.reimbursements({
-        page: page.value,
-        pageSize: pageSize.value,
-        month,
-        entityCode: filters.entityCode,
-        paymentStatus: filters.paymentStatus,
-        invoiceStatus: filters.invoiceStatus,
-        direction: filters.direction,
-        keyword: filters.keyword,
-        problemOnly: filters.problemOnly ? 'true' : undefined,
-      }),
-      financeGroupApi.reimbursementSummary(month),
-    ])
-    items.value = list.items
-    total.value = list.total
-    summary.value = sum
+    if (viewTab.value === 'employee') {
+      const [list, emp] = await Promise.all([
+        financeGroupApi.reimbursements({
+          page: page.value,
+          pageSize: pageSize.value,
+          month,
+          scope: 'EMPLOYEE',
+          advanceName: filters.advanceName,
+          paymentStatus: filters.paymentStatus,
+          invoiceStatus: filters.invoiceStatus,
+          keyword: filters.keyword,
+          problemOnly: filters.problemOnly ? 'true' : undefined,
+        }),
+        financeGroupApi.reimbursementEmployeeSummary(),
+      ])
+      items.value = list.items
+      total.value = list.total
+      employeeSummary.value = emp
+    } else {
+      const [list, sum] = await Promise.all([
+        financeGroupApi.reimbursements({
+          page: page.value,
+          pageSize: pageSize.value,
+          month,
+          scope: 'OTHER',
+          entityCode: filters.entityCode,
+          paymentStatus: filters.paymentStatus,
+          invoiceStatus: filters.invoiceStatus,
+          direction: filters.direction,
+          origin: filters.origin,
+          payeeType: filters.payeeType,
+          expenseNature: filters.expenseNature,
+          keyword: filters.keyword,
+          problemOnly: filters.problemOnly ? 'true' : undefined,
+        }),
+        financeGroupApi.reimbursementSummary(month, 'OTHER'),
+      ])
+      items.value = list.items
+      total.value = list.total
+      summary.value = sum
+    }
   } finally {
     loading.value = false
   }
@@ -529,9 +784,71 @@ function onPageChange(p: number, ps: number) {
   pageSize.value = ps
   load()
 }
+function onTabChange(key: string | number) {
+  viewTab.value = String(key) as typeof viewTab.value
+  if (viewTab.value === 'settlements') {
+    loadSettlements()
+    return
+  }
+  if (viewTab.value === 'other') filters.advanceName = undefined
+  search()
+}
+function refreshCurrent() {
+  if (viewTab.value === 'settlements') loadSettlements()
+  else load()
+}
 
-async function openDetail(row: Reimbursement) {
-  detailOpen.value = true
+async function loadSettlements() {
+  settlementLoading.value = true
+  try {
+    const result = await financeGroupApi.reimbursementSettlements({
+      page: settlementPage.value,
+      pageSize: settlementPageSize.value,
+      month: settlementMonthDate.value?.format('YYYY-MM'),
+      payeeName: settlementPayee.value.trim() || undefined,
+    })
+    settlementItems.value = result.items
+    settlementTotal.value = result.total
+  } finally {
+    settlementLoading.value = false
+  }
+}
+function searchSettlements() {
+  settlementPage.value = 1
+  loadSettlements()
+}
+function onSettlementPageChange(p: number, ps: number) {
+  settlementPage.value = p
+  settlementPageSize.value = ps
+  loadSettlements()
+}
+function voidSettlement(row: ReimbursementSettlementBatch) {
+  Modal.confirm({
+    title: '撤销结算批次',
+    content: `将把「${row.payeeName}」${row.items.length} 笔报销还原为结算前状态，并删除 ${day(row.date)} · ${money(row.amount)} 的批次记录。`,
+    okText: '撤销批次',
+    cancelText: '取消',
+    okType: 'danger',
+    async onOk() {
+      await financeGroupApi.voidReimbursementSettlement(row.id)
+      message.success('结算批次已撤销，报销状态已还原')
+      await loadSettlements()
+    },
+  })
+}
+
+function openSettle(payee?: string, payer?: string) {
+  settleState.payee = payee
+  settleState.payer = payer
+  settleState.open = true
+}
+async function onSettled() {
+  if (viewTab.value === 'settlements') await loadSettlements()
+  else await load()
+}
+
+async function openDetail(row: Reimbursement, open = true) {
+  if (open) detailOpen.value = true
   detail.value = null
   detailLoading.value = true
   try {
@@ -545,6 +862,10 @@ async function openDetail(row: Reimbursement) {
   } finally {
     detailLoading.value = false
   }
+}
+async function openInvoiceMatch(row: Reimbursement) {
+  await openDetail(row, false)
+  openMatch('INVOICE_REIMB')
 }
 
 async function saveAccount(code: string) {
@@ -708,6 +1029,8 @@ onMounted(async () => {
 .subtle { color: #8c7a68; font-size: 13px; margin-top: 4px; }
 .strong { color: #4b3621; font-weight: 500; }
 .muted { color: #9a8a78; font-size: 12px; }
+.pending-amount { color: #b03a2e; }
+.danger-link { color: #b03a2e; }
 .account { color: #4b3621; font-size: 12px; }
 .account-editor {
   margin-top: 16px;

@@ -14,6 +14,7 @@ import { MetaService } from './services/meta.service'
 import { OverviewService } from './services/overview.service'
 import { BankService } from './services/bank.service'
 import { ReimbursementService } from './services/reimbursement.service'
+import { ReimbursementSettlementService } from './services/reimbursement-settlement.service'
 import { SupplierService } from './services/supplier.service'
 import { AccountSuggestService } from './services/account-suggest.service'
 import { AutoMatchService } from './services/auto-match.service'
@@ -45,6 +46,7 @@ import { ScenarioVoucherService } from './scenario/scenario-voucher.service'
     OverviewService,
     BankService,
     ReimbursementService,
+    ReimbursementSettlementService,
     SupplierService,
     AccountSuggestService,
     AutoMatchService,
