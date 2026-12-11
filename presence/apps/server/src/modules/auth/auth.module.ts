@@ -6,10 +6,12 @@ import { AuthService } from './auth.service'
 import { AuthController } from './auth.controller'
 import { JwtStrategy } from './jwt.strategy'
 import { AdminJwtStrategy } from './admin-jwt.strategy'
+import { JointBenefitModule } from '../joint-benefit/joint-benefit.module'
 
 @Module({
   imports: [
     PassportModule,
+    JointBenefitModule,
     JwtModule.registerAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService) => ({

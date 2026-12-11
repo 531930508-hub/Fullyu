@@ -741,6 +741,32 @@ enum VoucherMode {
   BOGO
 }
 
+// ========== 联合权益（轻疗 499）待领取 ==========
+
+/// 轻疗 499 联合权益推送到在场的待领取记录。
+/// 以联合订单号幂等；用户登录时按 unionId 优先、手机号兜底领取，
+/// 落成一张 REDUCE_TO 0 的免费上课券。状态：PENDING 待领取 / CLAIMED 已发券 / VOID 已撤销。
+model JointBenefitClaim {
+  id                  String    @id @default(cuid())
+  jointOrderNo        String    @unique @map("joint_order_no")
+  phone               String
+  unionId             String?   @map("union_id")
+  kind                String    @default("PRESENCE_FREE_CLASS")
+  applicableAll       Boolean   @default(true) @map("applicable_all")
+  applicableCourseIds Json      @map("applicable_course_ids")
+  expiresAt           DateTime  @map("expires_at")
+  status              String    @default("PENDING")
+  userId              String?   @map("user_id")
+  voucherId           String?   @map("voucher_id")
+  claimedAt           DateTime? @map("claimed_at")
+  createdAt           DateTime  @default(now()) @map("created_at")
+  updatedAt           DateTime  @updatedAt @map("updated_at")
+
+  @@index([phone, status])
+  @@index([unionId, status])
+  @@map("joint_benefit_claims")
+}
+
 // ========== 任务系统 ==========
 
 model Task {

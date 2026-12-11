@@ -8,6 +8,10 @@ export interface LoginResult {
    * 页面据此显示「同步中」，不要把读不到渲染成 0 分、未开通。
    */
   memberSync?: 'live' | 'degraded'
+  /** 登录时自动领取的联合权益（轻疗 499）条数；失败为 0，不影响登录。 */
+  jointBenefit?: {
+    claimed?: number
+  }
   user: {
     id: string
     phone: string

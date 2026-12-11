@@ -53,10 +53,16 @@ export function usePhoneLogin() {
     loggingIn.value = true
     loginError.value = ''
     try {
-      await action()
+      const result = (await action()) as { jointBenefit?: { claimed?: number } } | undefined
       agreed.value = false
       loginPhone.value = ''
-      uni.showToast({ title: tr('登录成功', 'Logged in'), icon: 'success' })
+      // 联合权益（轻疗 499）在登录时自动入账：有领取就提示到哪看，替代普通「登录成功」。
+      const claimed = Number(result?.jointBenefit?.claimed) || 0
+      if (claimed > 0) {
+        uni.showToast({ title: tr('已领取联合权益，可在「我的资产」查看', 'Joint benefits collected — find them in My Assets'), icon: 'none' })
+      } else {
+        uni.showToast({ title: tr('登录成功', 'Logged in'), icon: 'success' })
+      }
       return true
     } catch (error: any) {
       // 服务端已按微信 errcode 归类（微信登录失败 / 获取手机号失败 / 会员身份冲突），

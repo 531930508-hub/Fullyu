@@ -10,6 +10,7 @@ import { resolveVisibleOrgIds } from '../../common/utils/data-scope.util'
 import { CrmClient } from '../../common/crm/crm.client'
 import { defaultNickname } from '../../common/nickname'
 import { bindNewStudent } from '../settlement/teacher-referral.service'
+import { JointBenefitService } from '../joint-benefit/joint-benefit.service'
 
 @Injectable()
 export class AuthService {
@@ -22,6 +23,7 @@ export class AuthService {
     private readonly wechat: WechatService,
     private readonly passwordPolicy: PasswordPolicyService,
     private readonly crm: CrmClient,
+    private readonly jointBenefit: JointBenefitService,
   ) {
     // 仅本地开发：开关开启时打印醒目警告。
     // 注意：本项目本地与 ECS 共用 .env.local（均 NODE_ENV=production），故不能靠 NODE_ENV 区分；
@@ -73,6 +75,9 @@ export class AuthService {
     // CRM 故障不阻断登录（memberSync=degraded，前端显示「同步中」）；身份冲突仍直接报错。
     const memberSyncDegraded = await this.syncCrmIdentity(user)
 
+    // 4.1 联合权益（轻疗 499）自动领取：失败不阻断登录
+    const jointBenefitClaimed = await this.claimJointBenefits(user)
+
     // 5. 生成 JWT token
     const token = this.jwtService.sign({
       sub: user.id,
@@ -83,6 +88,7 @@ export class AuthService {
     return {
       token,
       memberSync: memberSyncDegraded ? 'degraded' : 'live',
+      jointBenefit: { claimed: jointBenefitClaimed },
       user: {
         id: user.id,
         phone: user.phone,
@@ -120,6 +126,7 @@ export class AuthService {
     }
     // 本地快捷登录与真实微信登录走同一套会员解析，避免出现「只在微信入口同步」的盲区
     const memberSyncDegraded = await this.syncCrmIdentity(user)
+    const jointBenefitClaimed = await this.claimJointBenefits(user)
     const token = this.jwtService.sign({
       sub: user.id,
       phone: user.phone,
@@ -128,6 +135,7 @@ export class AuthService {
     return {
       token,
       memberSync: memberSyncDegraded ? 'degraded' : 'live',
+      jointBenefit: { claimed: jointBenefitClaimed },
       user: {
         id: user.id,
         phone: user.phone,
@@ -290,6 +298,32 @@ export class AuthService {
       data: { password: hashed, mustChangePassword: false },
     })
     return { success: true }
+  }
+
+  /**
+   * 登录后自动领取联合权益（轻疗 499 推送的 299 元课程抵用券）。
+   * 领取失败只记日志，不影响登录本身。
+   */
+  private async claimJointBenefits(user: {
+    id: string
+    phone: string | null
+    unionId?: string | null
+  }): Promise<number> {
+    if (!user.phone) return 0
+    try {
+      return await this.jointBenefit.claimPending({
+        id: user.id,
+        phone: user.phone,
+        unionId: user.unionId ?? null,
+      })
+    } catch (error) {
+      this.logger.warn(
+        `联合权益自动领取失败，登录继续：userId=${user.id} ${
+          error instanceof Error ? error.message : '未知错误'
+        }`,
+      )
+      return 0
+    }
   }
 
   /**
