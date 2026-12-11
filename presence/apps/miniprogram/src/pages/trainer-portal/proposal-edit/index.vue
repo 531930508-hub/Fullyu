@@ -18,8 +18,8 @@
       <view v-show="step === 0">
         <view class="card">
           <text class="block-title serif">{{ tr('课程名称', 'Class title') }}</text>
-          <input v-model="form.title" class="field-input" maxlength="30" :placeholder="tr('例如：晨间舒展流 · 90 分钟入门', 'e.g. Morning flow · 90 min intro')" placeholder-class="ph" />
-          <text class="counter latin">{{ form.title.length }} / 30</text>
+          <input v-model="form.title" class="field-input" maxlength="60" :placeholder="tr('例如：晨间舒展流 · 90 分钟入门', 'e.g. Morning flow · 90 min intro')" placeholder-class="ph" />
+          <text class="counter latin">{{ form.title.length }} / 60</text>
 
           <text class="block-title spaced serif">{{ tr('封面图', 'Cover image') }}</text>
           <view class="cover-wrap" @tap="chooseCover">
@@ -97,10 +97,10 @@
       <view v-show="step === 2">
         <view class="card">
           <text class="block-title serif">{{ tr('学员收获', 'What students take away') }}</text>
-          <textarea v-model="form.goals" class="field-textarea small" maxlength="400" :placeholder="tr('结课后学员能带走什么？至少 10 个字', 'What will they leave with? At least 10 characters')" placeholder-class="ph" />
+          <textarea v-model="form.goals" class="field-textarea small" maxlength="600" :placeholder="tr('结课后学员能带走什么？至少 10 个字', 'What will they leave with? At least 10 characters')" placeholder-class="ph" />
 
           <text class="block-title spaced serif">{{ tr('对学员的要求', 'Requirements') }}</text>
-          <textarea v-model="form.requirements" class="field-textarea small" maxlength="300" :placeholder="tr('健康禁忌、着装、提前到场时间…', 'Contraindications, clothing, arrival time…')" placeholder-class="ph" />
+          <textarea v-model="form.requirements" class="field-textarea small" maxlength="600" :placeholder="tr('健康禁忌、着装、提前到场时间…', 'Contraindications, clothing, arrival time…')" placeholder-class="ph" />
 
           <text class="block-title spaced serif">{{ tr('需要的物料', 'Materials') }}</text>
           <view class="chip-wrap">
@@ -109,7 +109,7 @@
             </view>
           </view>
           <view class="inline-input">
-            <input v-model="materialInput" class="field-input grow" maxlength="20" :placeholder="tr('如：瑜伽砖、毛毯', 'e.g. blocks, blankets')" placeholder-class="ph" @confirm="addMaterial" />
+            <input v-model="materialInput" class="field-input grow" maxlength="60" :placeholder="tr('如：瑜伽砖、毛毯', 'e.g. blocks, blankets')" placeholder-class="ph" @confirm="addMaterial" />
             <button class="add-btn" @tap="addMaterial">{{ tr('添加', 'Add') }}</button>
           </view>
 

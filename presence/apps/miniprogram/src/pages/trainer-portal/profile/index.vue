@@ -28,16 +28,16 @@
 
         <view class="field">
           <text class="field-label">{{ tr('一句话介绍', 'One-line intro') }}</text>
-          <input v-model="form.headline" class="field-input" maxlength="40" :placeholder="tr('例如：10 年阴瑜伽与呼吸练习', 'e.g. 10 years of yin yoga and breathwork')" placeholder-class="ph" />
+          <input v-model="form.headline" class="field-input" maxlength="60" :placeholder="tr('例如：10 年阴瑜伽与呼吸练习', 'e.g. 10 years of yin yoga and breathwork')" placeholder-class="ph" />
         </view>
         <view class="field">
           <text class="field-label">{{ tr('所在城市', 'City') }}</text>
-          <input v-model="form.city" class="field-input" maxlength="20" placeholder-class="ph" />
+          <input v-model="form.city" class="field-input" maxlength="40" placeholder-class="ph" />
         </view>
         <view class="field">
           <text class="field-label">{{ tr('个人介绍', 'Bio') }}</text>
-          <textarea v-model="form.bio" class="field-textarea" maxlength="600" :placeholder="tr('教学风格、师承与擅长方向', 'Teaching style, training and focus')" placeholder-class="ph" />
-          <text class="counter latin">{{ form.bio.length }} / 600</text>
+          <textarea v-model="form.bio" class="field-textarea" maxlength="1000" :placeholder="tr('教学风格、师承与擅长方向', 'Teaching style, training and focus')" placeholder-class="ph" />
+          <text class="counter latin">{{ form.bio.length }} / 1000</text>
         </view>
       </view>
 
@@ -49,7 +49,7 @@
           </view>
         </view>
         <view class="inline-input">
-          <input v-model="specialtyInput" class="field-input grow" maxlength="30" :placeholder="tr('如：阴瑜伽、呼吸训练', 'e.g. yin yoga, breathwork')" placeholder-class="ph" @confirm="addSpecialty" />
+          <input v-model="specialtyInput" class="field-input grow" maxlength="60" :placeholder="tr('如：阴瑜伽、呼吸训练', 'e.g. yin yoga, breathwork')" placeholder-class="ph" @confirm="addSpecialty" />
           <button class="add-btn" @tap="addSpecialty">{{ tr('添加', 'Add') }}</button>
         </view>
       </view>
@@ -60,8 +60,8 @@
         <view v-for="(p, i) in form.portfolio" :key="i" class="portfolio-row">
           <image :src="p.image" mode="aspectFill" class="portfolio-img" />
           <view class="portfolio-copy">
-            <input v-model="p.title" class="field-input small" maxlength="30" :placeholder="tr('标题', 'Title')" placeholder-class="ph" />
-            <input v-model="p.desc" class="field-input small" maxlength="60" :placeholder="tr('一句说明（可选）', 'Caption (optional)')" placeholder-class="ph" />
+            <input v-model="p.title" class="field-input small" maxlength="60" :placeholder="tr('标题', 'Title')" placeholder-class="ph" />
+            <input v-model="p.desc" class="field-input small" maxlength="120" :placeholder="tr('一句说明（可选）', 'Caption (optional)')" placeholder-class="ph" />
           </view>
           <button class="row-del" @tap="form.portfolio.splice(i, 1)">×</button>
         </view>

@@ -6,7 +6,7 @@
         <text class="block-title serif">{{ tr('基本信息', 'Basics') }}</text>
         <view class="field">
           <text class="field-label">{{ tr('真实姓名', 'Full name') }}</text>
-          <input v-model="form.realName" class="field-input" maxlength="20" :placeholder="tr('与证件一致', 'As on your ID')" placeholder-class="ph" />
+          <input v-model="form.realName" class="field-input" maxlength="40" :placeholder="tr('与证件一致', 'As on your ID')" placeholder-class="ph" />
         </view>
         <view class="field">
           <text class="field-label">{{ tr('手机号', 'Phone') }}</text>
@@ -14,7 +14,7 @@
         </view>
         <view class="field">
           <text class="field-label">{{ tr('所在城市', 'City') }}</text>
-          <input v-model="form.city" class="field-input" maxlength="20" :placeholder="tr('例如：上海', 'e.g. Shanghai')" placeholder-class="ph" />
+          <input v-model="form.city" class="field-input" maxlength="40" :placeholder="tr('例如：上海', 'e.g. Shanghai')" placeholder-class="ph" />
         </view>
         <view class="field">
           <text class="field-label">{{ tr('从业年限', 'Years of experience') }}</text>
@@ -22,7 +22,7 @@
         </view>
         <view class="field">
           <text class="field-label">{{ tr('一句话介绍', 'One-line intro') }}</text>
-          <input v-model="form.headline" class="field-input" maxlength="40" :placeholder="tr('例如：10 年阴瑜伽与呼吸练习', 'e.g. 10 years of yin yoga and breathwork')" placeholder-class="ph" />
+          <input v-model="form.headline" class="field-input" maxlength="60" :placeholder="tr('例如：10 年阴瑜伽与呼吸练习', 'e.g. 10 years of yin yoga and breathwork')" placeholder-class="ph" />
         </view>
       </view>
 
@@ -34,14 +34,14 @@
           </view>
         </view>
         <view class="field-input-wrap">
-          <input v-model="specialtyInput" class="field-input grow no-bg" maxlength="30" :placeholder="tr('输入后点添加', 'Type, then add')" placeholder-class="ph" @confirm="addSpecialty" />
+          <input v-model="specialtyInput" class="field-input grow no-bg" maxlength="60" :placeholder="tr('输入后点添加', 'Type, then add')" placeholder-class="ph" @confirm="addSpecialty" />
           <button class="mini-btn" @tap="addSpecialty">{{ tr('添加', 'Add') }}</button>
         </view>
       </view>
 
       <view class="card">
         <text class="block-title serif">{{ tr('个人介绍', 'About you') }}</text>
-        <textarea v-model="form.intro" class="field-textarea" maxlength="600" :placeholder="tr('教学经历、师承、擅长的课程类型…', 'Teaching history, training, class types…')" placeholder-class="ph" />
+        <textarea v-model="form.intro" class="field-textarea" maxlength="1000" :placeholder="tr('教学经历、师承、擅长的课程类型…', 'Teaching history, training, class types…')" placeholder-class="ph" />
         <text class="counter latin">{{ form.intro.length }} / 600</text>
         <view class="field">
           <text class="field-label">{{ tr('资质证书', 'Certificates') }}</text>
@@ -51,7 +51,7 @@
             </view>
           </view>
           <view class="field-input-wrap">
-            <input v-model="certInput" class="field-input grow no-bg" maxlength="30" :placeholder="tr('证书名称', 'Certificate name')" placeholder-class="ph" @confirm="addCert" />
+            <input v-model="certInput" class="field-input grow no-bg" maxlength="60" :placeholder="tr('证书名称', 'Certificate name')" placeholder-class="ph" @confirm="addCert" />
             <button class="mini-btn" @tap="addCert">{{ tr('添加', 'Add') }}</button>
           </view>
         </view>
@@ -74,7 +74,7 @@
 
       <view class="card">
         <text class="block-title serif">{{ tr('为什么想加入 Full愈', 'Why Full愈') }}</text>
-        <textarea v-model="form.motivation" class="field-textarea small" maxlength="300" :placeholder="tr('想和什么样的学员一起练习？', 'Who do you want to practise with?')" placeholder-class="ph" />
+        <textarea v-model="form.motivation" class="field-textarea small" maxlength="600" :placeholder="tr('想和什么样的学员一起练习？', 'Who do you want to practise with?')" placeholder-class="ph" />
       </view>
 
       <view v-if="error" class="error-box">{{ error }}</view>
