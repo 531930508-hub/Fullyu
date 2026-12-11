@@ -418,6 +418,23 @@ CI/部署：run `47973570039`（1823d97）build-check 与 deploy 均 success，1
 导入与验收：`POST /api/v1/finance/group/import/MGMT_PACK` 导入 `轻疗_管报数据集_202507-202610_v2_20261208.xlsx`（sha256 `3e002415…4b374879`），批次 `cmxe432in0000vr18zpff2gfl`：1,917/1,917、`IMPORTED`、金额 5,198,455.64；7 表行数 1,764/30/16/28/26/37/16；`mgmt-pack/status` `allOk=true`（10 项勾稽）；看板 200（meta v3），下钻 base A 5,198,455.64 / B 5,071,300.62；场景 21、模板 19；`/api/v1/health` database/redis ok；`/admin/` 200；`KINGDEE_*` 0 个、导出开关关闭；未创建/确认任何凭证，未新增金蝶快照。发布后把下钻页「测试草稿 · 未发布生产」改为「管理口径 v3 · 未入账 · 折旧待核实」（含期望 fixture，5 套 37 条 Jest 通过）。
 
 tag：`prod-presence-20261208-1106-finance-architecture`（ce1cf07）。回滚：代码回 `f55bcb0`；server/admin/h5 解对应 bak 后重启并复核；DB 备份仅在数据损坏时按批准恢复；additive 表通常保留。未验证/待确认：生产账号登录后的页面级渲染与图表交互；财务签字 §5-1/2/5/6 仍待完成（Q-N21 折旧 B、Q-N22 科目映射、Q-N23 退款/归零模板、S-16 四件套）；`fg_report_snapshot` 未落库定版。
+---
+
+**2026-12-04 决定：轻疗后台礼品卡收款统一走总公司“上海馥愈企业发展有限公司”商户，不再继承礼品卡所属门店的支付商户。**
+
+原因：礼品卡收款合成订单原先携带 `shopId`，`PayService` 会按门店选择商户（1号店→来福士、8号店→世纪汇、其他→总公司），导致礼品卡款可能进入门店/子公司账户。现在收款单仍保留 `shopId` 做业务归属，但二维码出码与微信落地页支付使用不带 `shopId` 的合成订单，统一走 `PAY_SYS_ID_1` 总公司商户；普通商城订单路由不变。验证：新增 2 条回归用例，旧实现均因 `shopId=8` 失败；修复后 `GiftCardPaymentServiceTest` 20/20 通过，`mvn -o -pl mall-admin -am -DskipTests package` 通过。全量 967 用例仅有 `GiftCardPrepaidLedgerTest` 3 个既有空指针错误。当前未提交、未推送、未部署；回滚可还原本分支这两个文件。
+
+---
+
+**2026-12-07 决定：时叙「灵活用工」权限目录以共享包 dist 为发布产物，角色模板变化必须同步补齐现有角色；总部运营 `r-ops` 已追加 3 项 hr 权限，测试与生产均已生效。**
+
+原因：生产前端和后台合作者代码已存在，但 `/opt/teahour/app/packages/shared/dist` 仍是 2026-11-26 旧产物，只有 38 项权限且没有 `hr` 模块；角色权限页直接渲染后端 catalog，所以看不到「灵活用工」。仅改数据库角色虽能短暂显示菜单，但后续保存角色仍可能丢失 hr 权限。本次从 `origin/main` `f55bcb0` 干净 worktree 重打 `@teahour/shared`，`dist/index.js` SHA-256 为 `9fcae717c084cb6e858a93c010628103f601d76ed7e8382ca8aebc051c05a879`，同步测试与生产并重启各自 API；仅给 `r-ops` 追加 `hr:view`、`hr:edit`、`hr:sensitive`，其他角色与权限未改。
+
+备份：测试 `/root/backups/test-teahour-rbac-20261207-171350`，生产 `/root/backups/prod-teahour-rbac-20261207-171508`。生产 `teahour-api` 于 2026-12-07 17:15:23 重启（本次为用户当轮明确要求的生产修复，未在 00:00–06:00 窗口执行）；测试 `teahour-test` 同批重启。验证：两环境 `/api/admin/permissions` 均返回 41 项权限、含 `hr` 模块及 3 项 hr 权限；`/api/admin/roles` 中 `r-ops` 均含这 3 项权限，生产从 17 项变为 20 项、测试从 19 项变为 22 项；生产实际 `r-ops` 账号 `/admin/me` 返回 3 项 hr 权限；生产后台刷新后角色抽屉显示「灵活用工」且 3 项均勾选；`systemctl is-active teahour-api` 为 `active`，`/api/health` 返回 HTTP 200、`ok=true`。未改源码、未提交、未推送，未夹带其他生产变更。
+
+回滚：测试与生产分别解包上述备份目录中的 `shared-dist.tgz` 覆盖 `/opt/teahour/app/packages/shared/dist`（测试为 `/opt/teahour-test/app/packages/shared/dist`），并用备份的 `r-ops.before.json` 恢复角色权限，然后重启 `teahour-test` / `teahour-api`。
+
+---
 
 ---
 
@@ -573,3 +590,31 @@ tag：`prod-presence-20261208-1106-finance-architecture`（ce1cf07）。回滚�
 原因：两条并行分支各自产出了 `tooling/fde-kit/` 结构——`feat/fde-kit-20261209`（`5c27970`，单数 `skill/` + 根 `starter/` + `package_skill.py` + `verification/` 验收日志）与 `fix/presence-venue-delete-20261208`（`986952a`，复数 `skills/` 6 个 Skill + `pack-skills.mjs` + `README.md`）。核对确认 `skills/fde-delivery/` 是旧结构的完整超集：7 个同名文件一致，starter 收入 `assets/starter/`，`package-manifest.json` 完全一致；`986952a` 的 AGENTS.md 重写已覆盖 `5c27970` 的同名重写，feat 独有内容仅为 `docs/前端技术规范.md` 的锁文件规则，已一并带入。
 
 执行：main 只保留 `skills/` 复数结构；不带入旧 `package_skill.py`（被 `pack-skills.mjs` 取代且引用旧路径）、根 `starter/`（已收为 `assets/starter/`）、`verification/` 验收日志（一次性证据，留在本地 feat 分支存档）、`starter/tests/tooling.test.py`（打包器按设计排除）。`feat/fde-kit-20261209` 视为被完全吸收，删除需另行授权。对齐后推送 main，云端任务 clone 默认分支即可读到全部 6 个 Skill。
+
+---
+
+**2026-12-10 发布记录：导师入驻申请照片改本地压缩提交（修复上传后跳登录页），测试+生产 `4ab6216`。**
+
+范围：申请页是公开页，申请人没有导师令牌，原作品/证书照走鉴权接口 `/trainer-portal/upload`，匿名请求 401 后 `backToLogin()` 清令牌并 reLaunch 回门户登录页。改为与会员头像一致的本地压缩 data URL 随申请表提交（`compressImageToDataUrl`，长边 720、≤900KB/张、上限 3 张）；后端零改动（form 原样入库、审批复制到档案、`resolveImageRef` 透传 data URL）。admin 审核详情新增作品图预览（`a-image`），与上游 availability 格式化分支共存。同批合入本分支 3 个未发布提交（fde-kit `986952a`、部署文档 `907953c`/`30f89c2`，无运行时影响），并合并 `origin/main`（冲突处理：申请页保留上游「移除可授课时间」、保留本修复；admin 详情两分支并存）。验证：双端 vue-tsc 通过；H5 实测 data URL 预览、无 `/trainer-portal/upload` 请求、不回登录；`release-check.sh --project presence` 8/8 通过；本地 admin 产物 chunk 含 `key==="portfolio"` 与 `"availability"` 分支；微信包 `mp-release-gate` OK 且申请页不引用上传接口。
+
+测试（test-presence @ 8.133）：`deploy-test-env.sh presence` 部署 `20261210-190930`，备份 `/root/backups/test-presence-20261210-190930.tar.gz`；探针 health 200、`systemctl is-active presence-test` active；admin index md5 `c321f8a8…` → `a0ab0ebe…`（与本地同产物一致）。注意：脚本仅备份 server dist，admin 回滚需重发上一 commit 产物。
+
+生产（presence @ 120.55.36.3）：`94e84fa..4ab6216` 推 `main`；CI run `48532442037` build-check 与 deploy 均 success；探针 health 200、admin 200；admin index md5 `3358fed6…` → `4e02a6c7…`，ECS `assets/index-gLOcl3YP.js` 含 `key==="portfolio"`；H5 默认站 80 返回 200 且新 `pages-trainer-portal-apply-index.*` 200。小程序开发版 `1.0.20261210.1` 已上传（`__FULL__` 1,022,781 B），体验版/提审/发布人工。tag `prod-presence-20261210-1917`（`4ab6216`）。
+
+未做/遗留：生产未用真实导师账号走一次申请上传（客户端修复，H5 已实测等价路径）；admin 详情未用真实登录账号人工点开（产物分支标记已核）；测试环境无 OSS 凭据，导师档案头像/作品集在测试仍无法服务端上传（历史遗留，与本修复无关）；体验版/提审/发布人工。回滚：代码回 `94e84fa`；生产按发布规范 §2 用 CI 备份或重发上一 commit 产物；测试解 `/root/backups/test-presence-20261210-190930.tar.gz` 覆盖 `apps/server/dist` 后重启 `presence-test`。
+
+---
+
+**2026-12-10 决定：499 联合权益按「轻疗单收银台 + 待领取」方案落地（用户当日确认，方案见 `docs/superpowers/specs/2026-12-10-joint-benefit-bundle-design.md`）。**
+
+轻疗唯一收银台收 499，支付成功后发四项权益：轻疗 60 分钟服务（4×30 分钟券）即时到本地账户；CRM 按 90 天卡（报价=499，`FY_MONTH`）异步开卡，CRM 为会员卡唯一真源；在场/时叙收到签名推送的待领取记录，顾客首次登录各自小程序时自动领取（unionId 优先、手机号兜底），不发兑换码。整单退款仅当四项全部未使用，退款自动撤各端权益；会员卡不单独退款。券有效期 180 天、会员 90 天；一期只记录销售方=轻疗，三家线下结算，不做自动分账、不做三端收银、不回传外部核销状态。iOS 合规按「线下服务/到店核销」定位，不按虚拟商品售卖。
+
+生产上线前置（缺一不可）：CRM 配好 90 天会员卡商品；轻疗后台建联合权益券模板并配 `JOINT_BENEFIT_LOCAL_COUPON_ID`；三端 `JOINT_BENEFIT_*` 密钥与地址配齐；未配 `joint-benefit.enabled` 前功能整体关闭。轻疗建表脚本 `sql/2026-12-10-joint-benefit.sql` + 菜单 `2026-12-10-joint-benefit-menu.sql`（prod 版已生成），清单与回滚见 `qingliao/tou-mall-server/sql/PENDING-PROD.md` 第二十一节。三端小程序登录领取提示已接入（`jointBenefit.claimed`），领取结果在各端既有「我的资产/我的权益」查看。
+
+**2026-12-11 补充（用户当日口径纠正，覆盖上条的券表述）：** 轻疗对外只称「60 分钟抵用券」，不提张数/30 分钟逻辑；系统默认发 2 张 30 分钟券（`JOINT_BENEFIT_LOCAL_COUPON_COUNT=2`，原默认 4 已下调）。在场权益改为「¥299 课程抵用券」：发券 `REDUCE_BY amount=299`，课程价 ≤299 全抵、>299 补差价（原 `REDUCE_TO 0` 全免已废弃）。
+
+**2026-12-11 13:0x 测试环境部署（用户当次授权；代码为未提交工作区，分支 `fix/presence-venue-delete-20261208`）。**
+- 在场 test-presence：`deploy/scripts/deploy-test-env.sh presence` 发布 `20261211-130249`，备份 `/root/backups/test-presence-20261211-130249.tar.gz`（929K）；joint-benefit.service.js 本地/远端 md5 均为 `e3310048…`（含 `REDUCE_BY`/`299 元课程抵用券`）；重启后本机 health 200、公网 200、unit active。
+- 轻疗 test-cityretreat：`scripts/deploy-test.sh`（未发前端）停在 `mall-test` 上就地打包，SQL 预检 61 脚本/142 对象与排序规则一致；备份 `/opt/fullyu-mall-test/backup/deploy-20261211-1303`；新 jar 311,830,465 B（13:04，服务器构建），`Started` 20.1s，健康 200、实例数 1、last-good 已刷新；jar 内 `local-coupon-count: ${…:2}`，JointBenefitService.class 含「轻疗 60 分钟抵用券」「在场 ¥299 课程抵用券」「部分使用」「已到账」；`/api/shop/authorized` 200、`/api/jointBenefit/status` 200（匿名态）。
+- 回滚：在场解上述 tar 覆盖 `apps/server/dist` 后 `systemctl restart presence-test`；轻疗用 `backup/deploy-20261211-1303` 的 jar（或 `backup/last-good`）覆盖 target 后 `systemctl restart mall-test`。
+- 未做：真实购买→发券→登录领取的端到端（需测试账号/微信）；测试库 `s_coupon` #10 标题仍为「联合权益·30分钟服务券」，改标题属测试库写操作，待单独授权。
