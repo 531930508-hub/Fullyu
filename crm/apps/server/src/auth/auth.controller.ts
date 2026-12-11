@@ -20,6 +20,13 @@ export class AuthController {
     return { staff: this.auth.serialize(staff) };
   }
 
+  @Post('logout')
+  @HttpCode(200)
+  @UseGuards(StaffGuard)
+  logout(@Staff() staff: StaffContext) {
+    return this.auth.logout(staff);
+  }
+
   @Post('password')
   @HttpCode(200)
   @UseGuards(StaffGuard)

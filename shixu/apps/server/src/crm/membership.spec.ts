@@ -40,6 +40,28 @@ describe('会籍从 CRM 品牌卡折算', () => {
     ).toEqual({ memberTier: 'annual', memberUntil: new Date(until), crmCardState: 'ACTIVE' });
   });
 
+  it('日期形式的卡期含最后一天：当天 12:00 仍是年卡，memberUntil 取上海当日 23:59:59', () => {
+    expect(
+      membershipFromCard(
+        { state: 'ACTIVE', productCode: 'FY_ANNUAL', validUntil: '2027-10-29' },
+        Date.parse('2027-10-29T12:00:00+08:00')
+      )
+    ).toEqual({
+      memberTier: 'annual',
+      memberUntil: new Date('2027-10-29T23:59:59.999+08:00'),
+      crmCardState: 'ACTIVE'
+    });
+  });
+
+  it('日期形式的卡期到次日 00:00（上海）才失效', () => {
+    expect(
+      membershipFromCard(
+        { state: 'ACTIVE', productCode: 'FY_ANNUAL', validUntil: '2027-10-29' },
+        Date.parse('2027-10-30T00:00:00+08:00')
+      )
+    ).toEqual({ memberTier: 'standard', memberUntil: null, crmCardState: 'ACTIVE' });
+  });
+
   it('月卡、待激活、已过期都只算 standard', () => {
     expect(membershipFromCard({ state: 'ACTIVE', productCode: 'FY_MONTH' }).memberTier).toBe(
       'standard'

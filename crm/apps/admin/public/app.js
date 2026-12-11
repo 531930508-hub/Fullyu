@@ -520,8 +520,17 @@
     setNavGroup(openGroup);
     document.getElementById('change-password').addEventListener('click', openChangePassword);
     document.getElementById('logout').addEventListener('click', () => {
+      const token = session?.token;
       saveSession(null);
       renderLogin('已退出登录');
+      // 本地退出后同步撤销服务端令牌；请求失败不影响本次退出，令牌按 12 小时自然过期。
+      if (token) {
+        fetch(`${API}/auth/logout`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}` },
+          keepalive: true
+        }).catch(() => {});
+      }
     });
   }
 
@@ -581,6 +590,8 @@
       errorEl.hidden = true;
       if (!values.oldPassword) return showError('请输入原密码');
       if (!values.newPassword) return showError('请填写新密码');
+      if (values.newPassword.length < 8) return showError('新密码至少 8 位');
+      if (values.newPassword.length > 72) return showError('新密码不能超过 72 位');
       if (values.newPassword !== values.confirmPassword) return showError('两次输入的新密码不一致');
       const button = form.querySelector('button[type="submit"]');
       await guard(button, async () => {

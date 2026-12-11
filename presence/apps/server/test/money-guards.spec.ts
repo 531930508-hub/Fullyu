@@ -112,7 +112,7 @@ describe('资金安全边界：课程与候补', () => {
     })
 
     const refundSpy = jest.spyOn(huifu, 'refund')
-    await ctx.payment.handleNotify(payNotify(orderId, 'TX_LATE_CANCEL'))
+    await ctx.payment.handleNotify(payNotify(orderId, 100, 'TX_LATE_CANCEL'))
 
     const paid = await getOrder(orderId)
     expect(paid!.status).toBe('REFUNDING')

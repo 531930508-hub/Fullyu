@@ -393,9 +393,23 @@ describe('订单生命周期与金额口径', () => {
       const user = await seeder.user()
       const { orderId } = await ctx.enrollment.enroll(course.id, user.id, {})
 
-      await ctx.payment.handleNotify(payNotify(orderId))
-      await ctx.payment.handleNotify(payNotify(orderId))
+      await ctx.payment.handleNotify(payNotify(orderId, 10000))
+      await ctx.payment.handleNotify(payNotify(orderId, 10000))
 
+      expect((await getOrder(orderId))!.status).toBe('PAID')
+      expect((await getCourse(course.id))!.currentEnrolled).toBe(1)
+    })
+
+    it('支付回调金额不符：不履约，金额一致后仍可正常履约', async () => {
+      const course = await seeder.course({ ...timing(240), originalPrice: 10000 })
+      const user = await seeder.user()
+      const { orderId } = await ctx.enrollment.enroll(course.id, user.id, {})
+
+      await ctx.payment.handleNotify(payNotify(orderId, 9999, 'TX_BAD'))
+      expect((await getOrder(orderId))!.status).toBe('PENDING_PAYMENT')
+      expect((await getCourse(course.id))!.currentEnrolled).toBe(0)
+
+      await ctx.payment.handleNotify(payNotify(orderId, 10000, 'TX_GOOD'))
       expect((await getOrder(orderId))!.status).toBe('PAID')
       expect((await getCourse(course.id))!.currentEnrolled).toBe(1)
     })
@@ -406,7 +420,7 @@ describe('订单生命周期与金额口径', () => {
       const { orderId } = await ctx.enrollment.enroll(course.id, user.id, {})
       await ctx.order.cancelOrder(orderId, user.id, '用户取消')
 
-      await ctx.payment.handleNotify(payNotify(orderId))
+      await ctx.payment.handleNotify(payNotify(orderId, 10000))
       const order = await getOrder(orderId)
       expect(order!.status).toBe('REFUNDING')
       expect(order!.cancelReason).toMatch(/取消后收到支付/)

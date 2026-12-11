@@ -91,6 +91,90 @@ describe('CRM 服务：会员、积分调整与审计', () => {
     expect(newLogin.status).toBe(200);
   });
 
+  it('自助改密拒绝 7 位新密码，原密码仍可登录', async () => {
+    const created = await h.api('post', '/staff', admin, {
+      name: '短密码测试',
+      username: 'pwd-short-test',
+      password: 'old-pass-01',
+      roleIds: ['crm-cs']
+    });
+    expect(created.status).toBe(201);
+
+    const login = await h.api('post', '/auth/login', null, {
+      username: 'pwd-short-test',
+      password: 'old-pass-01'
+    });
+    expect(login.status).toBe(200);
+
+    const short = await h.api('post', '/auth/password', login.body.token as string, {
+      oldPassword: 'old-pass-01',
+      newPassword: '1234567'
+    });
+    expect(short.status).toBe(400);
+    expect(short.body.message).toBe('新密码至少 8 位');
+
+    // 校验失败不能改动密码：原密码仍能登录。
+    const retry = await h.api('post', '/auth/login', null, {
+      username: 'pwd-short-test',
+      password: 'old-pass-01'
+    });
+    expect(retry.status).toBe(200);
+  });
+
+  it('退出登录递增 tokenVersion，旧令牌立即失效且可重新登录', async () => {
+    const created = await h.api('post', '/staff', admin, {
+      name: '退出测试',
+      username: 'logout-test',
+      password: 'logout-pass-01',
+      roleIds: ['crm-cs']
+    });
+    expect(created.status).toBe(201);
+
+    const login = await h.api('post', '/auth/login', null, {
+      username: 'logout-test',
+      password: 'logout-pass-01'
+    });
+    expect(login.status).toBe(200);
+    const token = login.body.token as string;
+
+    const out = await h.api('post', '/auth/logout', token);
+    expect(out.status).toBe(200);
+    expect(out.body.ok).toBe(true);
+
+    expect((await h.api('get', '/auth/me', token)).status).toBe(401);
+
+    const again = await h.api('post', '/auth/login', null, {
+      username: 'logout-test',
+      password: 'logout-pass-01'
+    });
+    expect(again.status).toBe(200);
+  });
+
+  it('连续 10 次登录失败后限速，正确密码也暂时拒绝', async () => {
+    const created = await h.api('post', '/staff', admin, {
+      name: '限速测试',
+      username: 'throttle-test',
+      password: 'throttle-pass-01',
+      roleIds: ['crm-cs']
+    });
+    expect(created.status).toBe(201);
+
+    for (let i = 0; i < 10; i += 1) {
+      const bad = await h.api('post', '/auth/login', null, {
+        username: 'throttle-test',
+        password: 'wrong-pass'
+      });
+      expect(bad.status).toBe(401);
+    }
+
+    const blocked = await h.api('post', '/auth/login', null, {
+      username: 'throttle-test',
+      password: 'throttle-pass-01'
+    });
+    expect(blocked.status).toBe(429);
+    expect(blocked.body.error).toBe('LOGIN_RATE_LIMITED');
+  });
+
   it('会员列表支持姓名/手机号/会员号搜索与业务筛选，并给出余额', async () => {
     const all = await h.api('get', '/members', admin);
     expect(all.status).toBe(200);

@@ -18,6 +18,7 @@ import {
 } from '@fullyu/shared'
 import { Prisma, OrderStatus } from '@prisma/client'
 import { computeCommunityPaidUntil } from './community-membership.util'
+import { checkNotifyAmount } from './payment-notify.guard'
 
 /** 超时取消后仍收到支付成功回调时，退款原因标记（退款回调据此跳过名额扣减） */
 const LATE_PAYMENT_REFUND_REASON = '订单已取消后收到支付，已自动原路退款'
@@ -165,6 +166,20 @@ export class PaymentService {
       this.logger.warn(`回调订单不存在: ${orderId}`)
       return ack
     }
+
+    // 先验金额再做任何履约/退款动作：金额缺失或被改小/串单时一律不处理。
+    const amountCheck = checkNotifyAmount(order.orderType, Number(order.actualPaid), result.amount?.total)
+    if (!amountCheck.ok) {
+      const detail = `订单 ${orderId}（${order.orderType}）应付 ${amountCheck.expectedFen} 分，网关回报 ${
+        amountCheck.actualFen ?? '缺失/非法'
+      } 分（${amountCheck.reason}）`
+      this.logger.error(`支付回调金额不符，拒绝履约：${detail}`)
+      await this.alert
+        .notify(`支付回调金额不符（订单 ${orderId}）`, `${detail}\n处理：核对网关流水；系统未履约、未退款。`)
+        .catch(() => undefined)
+      return ack
+    }
+
     if (
       order.status === 'PAID' ||
       order.status === 'COMPLETED' ||

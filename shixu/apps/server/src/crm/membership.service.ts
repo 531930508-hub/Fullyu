@@ -9,6 +9,12 @@ const ANNUAL_PRODUCT_CODE = 'FY_ANNUAL';
 const ACTIVE_CARD_STATES = new Set(['ACTIVE', 'EXPIRING']);
 /** 本地快照有效期：CRM 改卡/退款后最迟 5 分钟生效。 */
 export const MEMBERSHIP_TTL_MS = 5 * 60_000;
+/** CRM 契约：日期形式的 validUntil 含当天（上海自然日），不是 UTC 零点。 */
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+
+function cardValidUntil(value: string): Date {
+  return new Date(DATE_ONLY.test(value) ? `${value}T23:59:59.999+08:00` : value);
+}
 
 export type MembershipCustomer = {
   id: string;
@@ -32,7 +38,7 @@ export function membershipFromCard(
   card: BrandCardView | null | undefined,
   now = Date.now()
 ): MembershipSnapshot {
-  const validUntil = card?.validUntil ? new Date(card.validUntil) : null;
+  const validUntil = card?.validUntil ? cardValidUntil(card.validUntil) : null;
   const usable = Boolean(
     card &&
       card.productCode === ANNUAL_PRODUCT_CODE &&
