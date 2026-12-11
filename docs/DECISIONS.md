@@ -679,4 +679,18 @@ env（新生成两对生产 HMAC 密钥，值只落在 600 权限 env 文件，�
 
 回滚：小程序公众平台回退开发版到 `2026.12.11.1`（今日 18:14）或上一线上版本；测试解备份 tar 覆盖 `apps/server/dist`/`apps/admin/dist` 后重启 `presence-test`；代码 revert merge `dee5d2c`（纯小程序端，需重构建上传）。
 
-遗留：① 本地 main 有 5 个 2026-12-09 未推提交（`6aa42a3` 支付回调金额校验 / `1a30503` 时叙财务日期 / `35ff9f4` crm 改密限速 / `6bf6c3c` merge / `f8ad163` 时叙卡期），从未打 tag、未上线；origin/main 已含等价的支付金额校验，本批未夹带，去留待确认。② 朋友圈入口需正式版发布后在朋友圈实际点开验证（单页模式免登录，详情页接口本就公开）。③ 已生成的旧海报二维码仍指向体验版（需重新生成分享图）。
+遗留：① 本地 main 有 5 个 2026-12-09 未推提交（`6aa42a3` 支付回调金额校验 / `1a30503` 时叙财务日期 / `35ff9f4` crm 改密限速 / `6bf6c3c` merge / `f8ad163` 时叙卡期），从未打 tag、未上线；当晚已逐提交核对（`git cherry` + 代码 grep，origin/main 实际均无等价实现，此前"已含等价校验"的判断有误），已合并上线，见下一条。② 朋友圈入口需正式版发布后在朋友圈实际点开验证（单页模式免登录，详情页接口本就公开）。③ 已生成的旧海报二维码仍指向体验版（需重新生成分享图）。
+
+---
+
+**2026-12-11 合并本地 main 分叉（4 个 12-09 未发布提交）；presence 支付回调金额闸门上线。**
+
+范围：`6aa42a3` presence 支付回调金额校验（新增 `payment-notify.guard.ts`，缺失/非整数/≤0/不一致只告警不履约不退款）；`1a30503` 时叙财务日期按上海时区 + 改密至少 8 位；`35ff9f4` crm 改密 8 位/退出撤销令牌/登录限速/退款未知结果回查；`f8ad163` 时叙 CRM 卡期最后一天按上海自然日。合并方式：从 `origin/main` `804d8e0` 建 `chore/merge-local-main-20261211`，merge 本地 main `f8ad163`，无冲突 → `1b44728`。
+
+验证：presence `release-check.sh --project presence` 9/9 通过；`payment-notify-amount.spec` 5/5 通过；`money-guards.spec` 需 `DATABASE_URL`（本机无测试库，未跑，非本批回归）。单位口径已核：汇付 `trans_amt`（元）在 `huifu-pay.service.ts` 内已 ×100 取整为分，微信 `amount.total` 本就是分，闸门按整数分比较。时叙 shared/integrations/server/admin 构建通过（jest 需 `TEST_DATABASE_URL`，未跑）；crm shared/server/console 构建通过（jest 需 DB，未跑）。
+
+发布：推 main `804d8e0..1b44728`，CI build-check + deploy 完成，pm2 `fullyu-api` 22:27:00 CST 重启；探针 health 200 / admin 200；生产 `dist/modules/payment/payment-notify.guard.js` 与 `payment.service.js` 的 `checkNotifyAmount` 均在。测试 `deploy-test-env.sh presence`（备份 `/root/backups/test-presence-20261211-222732.tar.gz`，探针 200）。tag `prod-presence-20261211-2227-pay-amount-check`（`1b44728`）。本地 main 已快进到 `1b44728`，分叉清零。
+
+未做/风险：**时叙与 CRM 仅代码进 main，未部署任何环境**（两端发布需独立窗口与授权；crm `apps/admin/public/app.js` 静态、console、server 均未上）。金额闸门上线后，金额缺失/不符的真实回调会被拒并推 `ALERT_WEBHOOK`；真实支付回调验证要等下一笔真实订单（未做真实扣款）。时叙/CRM 的 DB 依赖测试未在本机执行。
+
+回滚：代码 revert/重发 `804d8e0`；presence 生产按发布规范 §2 用 CI 备份或重发上一 commit 产物；测试解上述 tar 覆盖后重启 `presence-test`。时叙/CRM 未部署，无需回滚。
