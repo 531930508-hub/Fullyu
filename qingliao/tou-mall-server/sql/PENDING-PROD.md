@@ -589,3 +589,27 @@ STATISTICS` 判存量，可重复执行；`sql/prod/` 已由 `scripts/make-prod-
   23:25 真实顾客小程序登录建号成功（顺带验证新 jar）。完整记录见 `docs/ops/生产上线手册.md` §21。
 - **仍未验证**：① 生产「审批设置 → 请假 → 配置」页实际保存一遍；② 真发起一张**当天**请假看它是否落到 Fiona。
 - **回滚**：旧 jar 不读新列，回滚代码即可；`second_approver_admin_id` 可留可删。
+
+## 二十一、2026-12-10：499 联合权益（三张新表，功能默认关闭）
+
+**改了什么**
+
+| 位置 | 改动 |
+|---|---|
+| 数据 | `sql/2026-12-10-joint-benefit.sql` → `s_joint_benefit_order`（订单账本）、`s_joint_benefit_task`（四项权益发放任务，`(order_sn, task_type)` 唯一）、`s_joint_benefit_coupon`（本地券明细，`customer_coupon_id` 唯一） |
+| 代码 | 轻疗单收银台：`/jointBenefit/order` 下单、汇付 `J` 前缀回调结算、异步发放轻疗券/CRM 卡/在场课/时叙茶饮；后台 `/jointBenefit/admin/*` 分页、试算、整单退款、补发 |
+| 前端 | 轻疗小程序商品页与权益中心；后台「联合权益」页面（随前端版本发布） |
+
+**性质**：纯建表（`CREATE TABLE IF NOT EXISTS`），旧 jar 不读这些表，可先于换 jar 执行；
+守卫按测试库判断，可重复执行；`sql/prod/` 已由 `scripts/make-prod-sql.py` 生成。
+
+**上线前置（缺一不可）**
+
+1. 会员中心配置 90 天会员卡商品（默认编码 `FY_MONTH`，报价必须等于 `joint-benefit.amount-yuan` 的 499 元）。
+2. 轻疗后台建好并上架联合权益券模板，把 id 配到 `JOINT_BENEFIT_LOCAL_COUPON_ID`（60 分钟服务按 2 张 30 分钟券配置，`JOINT_BENEFIT_LOCAL_COUPON_COUNT=2`）；对外只表述「60 分钟抵用券」，模板名称用「联合权益·服务抵用券」，不写张数或 30 分钟。
+3. 三端密钥与地址：轻疗 `JOINT_BENEFIT_PRESENCE_*` / `JOINT_BENEFIT_SHIXU_*`；
+   在场 `JOINT_BENEFIT_KEY_ID/SECRET`；时叙 `JOINT_BENEFIT_KEY_ID/SECRET/COUPON_ID`。
+4. 未配置前 `joint-benefit.enabled` 为空 = 功能整体关闭（下单返回 503，任务调度不启动），不影响现有业务。
+
+**回滚**：关闭 `JOINT_BENEFIT_ENABLED` 并换回旧 jar/前端即可；三张表可留可删
+（`DROP TABLE s_joint_benefit_coupon, s_joint_benefit_task, s_joint_benefit_order;`，先确认无进行中订单）。

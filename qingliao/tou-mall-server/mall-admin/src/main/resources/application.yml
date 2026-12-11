@@ -92,6 +92,9 @@ secure:
       - /brandMember/gift/claim #兑换赠送会员码（客户 token，由接口自行校验）
       - /brandMember/feedback #会员意见反馈
       - /brandMember/stories #会员故事（仅有效会员）
+      - /jointBenefit/order #联合权益下单（客户 token，由接口自行校验）
+      - /jointBenefit/order/mock #联合权益模拟支付（仅测试模式）
+      - /jointBenefit/status #联合权益权益中心状态
       - /crm-internal/** #CRM 后台内部支付接口（服务端 HMAC 签名，接口内校验）
     openUrls:
       - /fully/open/**
@@ -128,6 +131,28 @@ brand-crm:
   card-sync-max-pages: ${BRAND_CRM_CARD_SYNC_MAX_PAGES:50}
   # 每次从「上次成功时间 - 回看天数」重扫，兜住时钟偏差与上一轮的尾部漏项。
   card-sync-lookback-days: ${BRAND_CRM_CARD_SYNC_LOOKBACK_DAYS:2}
+
+# 499 联合权益（轻疗售卖、会员中心开卡、在场/时叙待领取），默认关闭。
+# 配置任一对接地址或 joint-benefit.enabled=true 即启用；启用后配置不完整会启动失败。
+# 密钥只通过环境变量注入，不写入仓库。
+joint-benefit:
+  enabled: ${JOINT_BENEFIT_ENABLED:}
+  amount-yuan: ${JOINT_BENEFIT_AMOUNT_YUAN:499}
+  # 轻疗本地券模板 id（后台券管理里已上架的唯一模板），60 分钟服务按 2 张 30 分钟券配置。
+  local-coupon-id: "${JOINT_BENEFIT_LOCAL_COUPON_ID:}"
+  local-coupon-count: ${JOINT_BENEFIT_LOCAL_COUPON_COUNT:2}
+  coupon-valid-days: ${JOINT_BENEFIT_COUPON_VALID_DAYS:180}
+  # 会员中心用于开 90 天会员卡的商品编码（以 CRM 商品配置为准）。
+  product-code: "${JOINT_BENEFIT_PRODUCT_CODE:FY_MONTH}"
+  timeout-ms: ${JOINT_BENEFIT_TIMEOUT_MS:3000}
+  presence:
+    base-url: "${JOINT_BENEFIT_PRESENCE_BASE_URL:}"
+    key-id: "${JOINT_BENEFIT_PRESENCE_KEY_ID:}"
+    secret: "${JOINT_BENEFIT_PRESENCE_SECRET:}"
+  shixu:
+    base-url: "${JOINT_BENEFIT_SHIXU_BASE_URL:}"
+    key-id: "${JOINT_BENEFIT_SHIXU_KEY_ID:}"
+    secret: "${JOINT_BENEFIT_SHIXU_SECRET:}"
 
 # CRM → 轻疗内部支付接口（仅供 CRM 服务端调用），默认关闭。
 # 配置 key-id 与 secret 即启用；密钥只通过环境变量注入，不写入仓库。

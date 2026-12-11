@@ -17,6 +17,7 @@ public enum CustomerCouponType {
     VIP(2, "会员赠券"), // （消费后送的）
     NORMAL(3, "普通赠券"), // （后台审批送的）
     GIFT_CARD(4, "礼品卡兑换"), // （后台审批送的）
+    JOINT_BENEFIT(5, "联合权益"), // （499 联合权益商品发放）
     ;
     private Integer value;
     private String label;

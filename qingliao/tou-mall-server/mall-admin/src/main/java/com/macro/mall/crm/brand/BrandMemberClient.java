@@ -186,6 +186,21 @@ public class BrandMemberClient {
     }
 
     /**
+     * 联合权益整单退款：只撤卡不退款（卡内权益由轻疗整单退款覆盖，资金不经 CRM）。
+     * CRM 按 (soldBy, orderRef) 定位并保证幂等：重复调用回放已撤销状态。
+     */
+    public JsonNode bundleRevoke(String orderRef, String reason, String idempotencyKey) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("orderRef", orderRef);
+        payload.put("reason", reason == null ? "" : reason);
+        JsonNode node = call("POST", "/api/v1/brand-member/bundle-revoke", toJson(payload), idempotencyKey);
+        if (node == null || !node.path("card").path("state").isTextual()) {
+            throw unavailable();
+        }
+        return node;
+    }
+
+    /**
      * 退款试算：CRM 是退款规则的唯一来源（7 天内全额减已兑礼券；之后再减已享优惠；
      * ≤0 或赠送/附赠资格不可退）。按开卡订单号定位，本端不再自行计算。
      */

@@ -244,6 +244,12 @@ export const asyncRouterMap = [
         meta: {title: '礼品卡', icon: 'room'}
       },
       {
+        path: '/promotion/jointBenefit',
+        name: 'jointBenefit',
+        component: () => import('@/views/promotion/jointBenefit/index'),
+        meta: {title: '联合权益', icon: 'room'}
+      },
+      {
         path: '/promotion/marketing',
         name: 'marketingCenter',
         component: () => import('@/views/promotion/MarketingCenter'),
