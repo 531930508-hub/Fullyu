@@ -24,7 +24,7 @@
 待确认	test-fql.fullyu.cn		120.55.36.3	/etc/nginx/conf.d/test-fql.conf	—	待确认	来源不明，未动；2026-11-17 复核 DNS 无 A 记录
 待确认	jenkins.fullyu.cn		未建	—	—	待确认	仅出现在 docs/ops/servers.md（2026-11-11 核查返回 502）；DNS 无 A 记录，用途待你确认，暂不写入任何配置
 CRM	crm.fullyu.cn		121.40.119.57	/etc/nginx/sites-enabled/crm.fullyu.cn.conf	/api/→127.0.0.1:8898；/→8898(管理员)；/game/→/opt/fullyu-crm/apps/game/	已上线	2026-11-13 从 47.111 迁入本机（原经 SSH 隧道 8899），systemd 单元 fullyu-crm.service；**库 2026-11-17 起在 RDS `crm`（MySQL），本机 SQLite 仅冷备**
-CRM 测试	test-crm.fullyu.cn		8.133.6.18	/etc/nginx/sites-enabled/test-crm.fullyu.cn.conf	/api/→127.0.0.1:8897；/game/→/opt/fullyu-crm-test/apps/game/	已上线	2026-11-17 建；库 crm_test（本机），外发关闭（无 CRM_EXT_WEBHOOKS/OUTBOX_INTERVAL）
+CRM 测试	test-crm.fullyu.cn		8.133.6.18	/etc/nginx/sites-enabled/test-crm.fullyu.cn.conf	/api/→127.0.0.1:8897；/game/→/opt/fullyu-crm-test/apps/game/	已上线	2026-11-17 建；库 crm_test（本机）；测试外发已开（CRM_EXT_WEBHOOKS 指三端 test 域名，OUTBOX_INTERVAL=15000；2026-12-11 复核）
 CRM 测试（写法冲突）	crm-test.fullyu.cn		未建	—	—	待确认	仅出现在 crm/docs 与 shixu/docs；与上面 test-crm 是同一个环境的两种写法，需你定其一；2026-11-17 复核 DNS 无 A 记录
 已下线	zaichang.fullyu.cn		120.55.36.3（曾）	—	—	已下线	2026-11-12 由"去 test- 前缀"推断误建，11-13 已删 DNS；方案中从无此名
 已下线	shixu.fullyu.cn		120.55.36.3（曾）	—	—	已下线	同上，误建后已删；时叙正式名是 teahour.fullyu.cn
