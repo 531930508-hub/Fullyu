@@ -6,11 +6,18 @@ import {
   PayeeInput,
   ReimbursementService,
 } from './services/reimbursement.service'
+import {
+  ReimbursementSettlementService,
+  SettleInput,
+} from './services/reimbursement-settlement.service'
 
 @ApiTags('集团财务-报销管理')
 @Controller('finance/group/reimbursements')
 export class ReimbursementController {
-  constructor(private readonly reimbursementService: ReimbursementService) {}
+  constructor(
+    private readonly reimbursementService: ReimbursementService,
+    private readonly settlementService: ReimbursementSettlementService,
+  ) {}
 
   @Get()
   @AdminAuth('finance:group:view')
@@ -30,6 +37,8 @@ export class ReimbursementController {
     @Query('origin') origin?: string,
     @Query('payeeType') payeeType?: string,
     @Query('expenseNature') expenseNature?: string,
+    @Query('scope') scope?: string,
+    @Query('advanceName') advanceName?: string,
   ) {
     return this.reimbursementService.list({
       page: page ? Number(page) : 1,
@@ -46,13 +55,70 @@ export class ReimbursementController {
       origin,
       payeeType,
       expenseNature,
+      scope,
+      advanceName,
     })
   }
 
   @Get('summary')
   @AdminAuth('finance:group:view')
-  async summary(@Query('month') month?: string) {
-    return this.reimbursementService.summary(month)
+  async summary(@Query('month') month?: string, @Query('scope') scope?: string) {
+    return this.reimbursementService.summary(month, scope)
+  }
+
+  @Get('employee-summary')
+  @AdminAuth('finance:group:view')
+  @ApiOperation({ summary: '员工报销按垫资人汇总' })
+  async employeeSummary() {
+    return this.settlementService.employeeSummary()
+  }
+
+  @Get('settle-candidates')
+  @AdminAuth('finance:group:view')
+  @ApiOperation({ summary: '批量结算候选报销' })
+  async settleCandidates(
+    @Query('payeeName') payeeName?: string,
+    @Query('payerCode') payerCode?: string,
+    @Query('month') month?: string,
+  ) {
+    return this.settlementService.settleCandidates({ payeeName: payeeName || '', payerCode, month })
+  }
+
+  @Get('settlements')
+  @AdminAuth('finance:group:view')
+  @ApiOperation({ summary: '员工报销结算批次' })
+  async settlements(
+    @Query('month') month?: string,
+    @Query('payeeName') payeeName?: string,
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string,
+  ) {
+    return this.settlementService.settlements({
+      month,
+      payeeName,
+      page: page ? Number(page) : 1,
+      pageSize: pageSize ? Number(pageSize) : 20,
+    })
+  }
+
+  @Post('settle')
+  @AdminAuth('finance:group:match')
+  @ApiOperation({ summary: '员工报销批量结算登记' })
+  async settle(@Request() req: any, @Body() body: SettleInput) {
+    return this.settlementService.settle(body, {
+      adminId: req.user?.adminId,
+      username: req.user?.username || 'unknown',
+    })
+  }
+
+  @Delete('settlements/:id')
+  @AdminAuth('finance:group:match')
+  @ApiOperation({ summary: '撤销员工报销结算批次' })
+  async voidSettlement(@Request() req: any, @Param('id') id: string) {
+    return this.settlementService.voidSettlement(id, {
+      adminId: req.user?.adminId,
+      username: req.user?.username || 'unknown',
+    })
   }
 
   @Post()

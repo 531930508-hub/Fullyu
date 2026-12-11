@@ -173,6 +173,7 @@ export interface Reimbursement {
   payeeName?: string | null
   payeeSupplierId?: string | null
   expenseNature: 'UNKNOWN' | 'EXPENSE' | 'COST'
+  advanceName: string
 }
 
 export interface ReimbursementDetail extends Reimbursement {
@@ -180,6 +181,73 @@ export interface ReimbursementDetail extends Reimbursement {
   bankCandidates: BankTxn[]
   invoiceCandidates: FgInvoice[]
   matchItems: MatchItem[]
+  settlement?: { id: string; date: string; amount: number; bankSerialNo?: string | null } | null
+}
+
+export interface ReimbursementEmployeeGroup {
+  name: string
+  count: number
+  amount: number
+  missingInvoice: number
+  payerCodes: string[]
+  payerNames: string[]
+  oldestDate: string | null
+  latestDate: string | null
+}
+
+export interface ReimbursementEmployeeSummary {
+  totalCount: number
+  totalAmount: number
+  missingInvoice: number
+  employeeCount: number
+  employees: ReimbursementEmployeeGroup[]
+}
+
+export interface ReimbursementSettleCandidate {
+  id: string
+  sourceTable: string
+  sourceNo: string
+  date: string
+  month: string
+  item: string
+  advanceName: string
+  attributionEntityCode?: string | null
+  payerCode?: string | null
+  payerName?: string | null
+  amountAbs: number
+  paymentStatus: string
+  invoiceStatus: string
+  invoiceNo?: string | null
+}
+
+export interface ReimbursementSettlementBatch {
+  id: string
+  date: string
+  month: string
+  payerCode?: string | null
+  payerName?: string | null
+  payeeUserId?: string | null
+  payeeName: string
+  amount: number
+  bankSerialNo?: string | null
+  remark?: string | null
+  createdBy: string
+  createdAt: string
+  items: Array<{
+    id: string
+    reimbursementId: string
+    amount: number
+    reimbursement: {
+      id: string
+      sourceTable: string
+      sourceNo: string
+      date: string
+      month: string
+      item: string
+      amountAbs: number
+      invoiceStatus: string
+    } | null
+  }>
 }
 
 export interface FgInvoice {
@@ -696,8 +764,27 @@ export const financeGroupApi = {
     request<any>({ method: 'PATCH', url: `/finance/group/bank/${id}`, data }),
 
   reimbursements: (params?: Record<string, any>) => get<Paged<Reimbursement> & { summary: { amountTotal: number } }>('/finance/group/reimbursements', params),
-  reimbursementSummary: (month?: string) =>
-    get<{ total: number; expenseAmount: number; paid: number; unpaid: number; toConfirm: number; missingInvoice: number }>('/finance/group/reimbursements/summary', { month }),
+  reimbursementSummary: (month?: string, scope?: string) =>
+    get<{ total: number; expenseAmount: number; paid: number; unpaid: number; toConfirm: number; missingInvoice: number }>('/finance/group/reimbursements/summary', { month, scope }),
+  reimbursementEmployeeSummary: () =>
+    get<ReimbursementEmployeeSummary>('/finance/group/reimbursements/employee-summary'),
+  reimbursementSettleCandidates: (params: { payeeName: string; payerCode?: string; month?: string }) =>
+    get<{ payeeName: string; count: number; totalAmount: number; items: ReimbursementSettleCandidate[] }>(
+      '/finance/group/reimbursements/settle-candidates',
+      params,
+    ),
+  reimbursementSettlements: (params?: Record<string, any>) =>
+    get<Paged<ReimbursementSettlementBatch>>('/finance/group/reimbursements/settlements', params),
+  settleReimbursements: (data: {
+    date: string
+    payerCode: string
+    payeeName: string
+    reimbursementIds: string[]
+    amount: number
+    bankSerialNo?: string
+    remark?: string
+  }) => post<{ id: string; count: number; amount: number }>('/finance/group/reimbursements/settle', data),
+  voidReimbursementSettlement: (id: string) => del(`/finance/group/reimbursements/settlements/${id}`),
   reimbursementDetail: (id: string) => get<ReimbursementDetail>(`/finance/group/reimbursements/${id}`),
   updateReimbursementAccount: (id: string, accountCode: string, note?: string) =>
     request<any>({ method: 'PATCH', url: `/finance/group/reimbursements/${id}/account`, data: { accountCode, note } }),

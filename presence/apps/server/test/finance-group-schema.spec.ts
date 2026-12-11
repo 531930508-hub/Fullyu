@@ -12,6 +12,8 @@ describe('finance group schema', () => {
     'fg_bank_txn',
     'fg_reimbursement',
     'fg_reimbursement_payment',
+    'fg_reimbursement_settlement',
+    'fg_reimbursement_settlement_item',
     'fg_invoice',
     'fg_supplier',
     'fg_match_batch',

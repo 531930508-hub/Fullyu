@@ -2,6 +2,7 @@ import { BadRequestException, Injectable } from '@nestjs/common'
 import { FgExpenseNature, FgPayeeType, Prisma } from '@prisma/client'
 import { PrismaService } from '../../../common/prisma.service'
 import { AccountSuggestService } from './account-suggest.service'
+import { EMPLOYEE_REIMBURSEMENT_WHERE, advanceNameOf, advanceNameWhere } from './reimbursement-scope'
 
 type ReimbursementQuery = {
   page?: number
@@ -18,6 +19,8 @@ type ReimbursementQuery = {
   origin?: string
   payeeType?: string
   expenseNature?: string
+  scope?: string
+  advanceName?: string
 }
 
 export interface ManualReimbursementInput {
@@ -99,6 +102,7 @@ export class ReimbursementService {
         },
       ]
     }
+    this.applyScope(where, params.scope, params.advanceName)
 
     const [total, rows, aggregate] = await Promise.all([
       this.prisma.fgReimbursement.count({ where }),
@@ -125,8 +129,9 @@ export class ReimbursementService {
     }
   }
 
-  async summary(month?: string) {
+  async summary(month?: string, scope?: string) {
     const where: Prisma.FgReimbursementWhereInput = month ? { month } : {}
+    this.applyScope(where, scope)
     const [total, expenseRows, paid, unpaid, toConfirm, missingInvoice] = await Promise.all([
       this.prisma.fgReimbursement.count({ where }),
       this.prisma.fgReimbursement.aggregate({ where: { ...where, direction: 'EXPENSE' }, _sum: { amountAbs: true } }),
@@ -150,7 +155,7 @@ export class ReimbursementService {
     if (!row) return null
     const center = row.date.getTime()
     const day = 86_400_000
-    const [bankCandidates, invoiceCandidates, matchItems] = await Promise.all([
+    const [bankCandidates, invoiceCandidates, matchItems, settlementItem] = await Promise.all([
       this.prisma.fgBankTxn.findMany({
         where: {
           direction: 'OUT',
@@ -179,6 +184,10 @@ export class ReimbursementService {
         orderBy: { createdAt: 'desc' },
         take: 20,
       }),
+      this.prisma.fgReimbursementSettlementItem.findFirst({
+        where: { reimbursementId: id },
+        include: { settlement: true },
+      }),
     ])
     return {
       ...this.toView(row),
@@ -186,7 +195,16 @@ export class ReimbursementService {
       bankCandidates,
       invoiceCandidates,
       matchItems,
+      settlement: settlementItem?.settlement || null,
     }
+  }
+
+  private applyScope(where: Prisma.FgReimbursementWhereInput, scope?: string, advanceName?: string) {
+    const conditions = [...(Array.isArray(where.AND) ? where.AND : where.AND ? [where.AND] : [])]
+    if (scope === 'EMPLOYEE') conditions.push(EMPLOYEE_REIMBURSEMENT_WHERE)
+    else if (scope === 'OTHER') conditions.push({ NOT: EMPLOYEE_REIMBURSEMENT_WHERE })
+    if (advanceName) conditions.push(advanceNameWhere(advanceName))
+    if (conditions.length) where.AND = conditions
   }
 
   async updateAccount(id: string, accountCode: string, operator: { adminId: string; username: string }, note?: string) {
@@ -548,6 +566,7 @@ export class ReimbursementService {
       payeeName: row.payeeName,
       payeeSupplierId: row.payeeSupplierId,
       expenseNature: row.expenseNature,
+      advanceName: advanceNameOf(row),
       attachments: row.attachments,
     }
   }

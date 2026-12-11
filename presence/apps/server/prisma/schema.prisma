@@ -2857,6 +2857,40 @@ model FgReimbursementPayment {
   @@map("fg_reimbursement_payment")
 }
 
+model FgReimbursementSettlement {
+  id           String    @id @default(cuid())
+  date         DateTime  @db.Date
+  month        String    @db.VarChar(7)
+  payerCode    String?   @map("payer_code") @db.VarChar(10)
+  payerName    String?   @map("payer_name") @db.VarChar(100)
+  payeeUserId  String?   @map("payee_user_id") @db.VarChar(30)
+  payeeName    String    @map("payee_name") @db.VarChar(100)
+  amount       Decimal   @db.Decimal(18, 2)
+  bankSerialNo String?   @map("bank_serial_no") @db.VarChar(80)
+  remark       String?   @db.Text
+  createdBy    String    @map("created_by") @db.VarChar(100)
+  createdAt    DateTime  @default(now()) @map("created_at")
+
+  items FgReimbursementSettlementItem[]
+
+  @@index([date])
+  @@index([payeeName])
+  @@map("fg_reimbursement_settlement")
+}
+
+model FgReimbursementSettlementItem {
+  id              String   @id @default(cuid())
+  settlementId    String   @map("settlement_id") @db.VarChar(30)
+  reimbursementId String   @unique @map("reimbursement_id") @db.VarChar(30)
+  amount          Decimal  @db.Decimal(18, 2)
+  prevSnapshot    Json?    @map("prev_snapshot")
+
+  settlement FgReimbursementSettlement @relation(fields: [settlementId], references: [id], onDelete: Cascade)
+
+  @@index([settlementId])
+  @@map("fg_reimbursement_settlement_item")
+}
+
 model FgInvoice {
   id            String        @id @default(cuid())
   kind          FgInvoiceKind
