@@ -386,6 +386,45 @@ export class CouponsService {
     });
   }
 
+  /**
+   * 联合权益（轻疗 499）定向发券：按订单号幂等，一单一张。
+   * 不做「同款未使用券」去重——买几次联合权益就应拿到几张券；
+   * 批次与实例仍走统一事务，后台可按批次追溯与撤回。
+   */
+  async issueJointBenefit(params: {
+    templateId: string;
+    customer: { id: string; name: string; phone: string | null };
+    orderNo: string;
+    note?: string;
+  }): Promise<{ batchId: string; replayed: boolean; recordId: string }> {
+    const template = await this.getIssuableTemplate(params.templateId);
+    const result = await this.dispatch({
+      template,
+      targets: [{ customerId: params.customer.id, phone: params.customer.phone || '' }],
+      skipped: [],
+      requested: 1,
+      source: 'joint',
+      filter: { source: 'joint', orderNo: params.orderNo },
+      options: {
+        requestKey: `joint:${params.orderNo}`.slice(0, 64),
+        note: params.note || ''
+      },
+      actor: SYSTEM_ACTOR,
+      skipHeldCheck: true
+    });
+    // 正常发放取本次新券；幂等重放按批次反查，保证「发券成功但状态回写失败」能补上关联。
+    const recordId = result.issued.length
+      ? result.issued[0].couponId
+      : (
+          await this.prisma.customerCoupon.findFirst({
+            where: { batchId: result.batchId },
+            orderBy: { issuedAt: 'desc' },
+            select: { id: true }
+          })
+        )?.id || '';
+    return { batchId: result.batchId, replayed: result.replayed, recordId };
+  }
+
   /** 自动规则发放入口：目标人群由规则引擎算好，发券事务与人工发放完全一致。 */
   async issueAutomated(params: {
     templateId: string;
@@ -483,6 +522,8 @@ export class CouponsService {
     actor: StaffContext;
     /** 自动规则归因：按周期去重，同一规则同一周期同一会员只发一次。 */
     rule?: { id: string; periodOf: (customerId: string) => string };
+    /** 联合权益定向发券：允许同一顾客持有多张同款未使用券（按订单号幂等）。 */
+    skipHeldCheck?: boolean;
   }): Promise<CouponIssueResult> {
     const { template, targets, skipped, requested, source, filter, options, actor, rule } = params;
     const requestKey = String(options.requestKey || '').trim().slice(0, 64) || newId('CK');
@@ -519,14 +560,16 @@ export class CouponsService {
             return { batch: duplicate, created: [], held: [], alreadyThisPeriod: [], replayed: true };
           }
           // 事务内再查一次，缩小并发窗口：同一顾客只保留一张未使用的同款券。
-          const held = await tx.customerCoupon.findMany({
-            where: {
-              couponId: template.id,
-              customerId: { in: customerIds },
-              status: { in: ['available', 'reserved'] }
-            },
-            select: { customerId: true }
-          });
+          const held = params.skipHeldCheck
+            ? []
+            : await tx.customerCoupon.findMany({
+                where: {
+                  couponId: template.id,
+                  customerId: { in: customerIds },
+                  status: { in: ['available', 'reserved'] }
+                },
+                select: { customerId: true }
+              });
           const heldSet = new Set(held.map((row) => row.customerId));
           const periods = new Map(targets.map((target) => [target.customerId, rule?.periodOf(target.customerId) || '']));
           // 自动规则按周期去重：同一规则同一周期不再重复发。

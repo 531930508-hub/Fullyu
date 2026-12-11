@@ -8,6 +8,7 @@ import { CouponsModule } from '../coupons/coupons.module';
 import { CrmModule } from '../crm/crm.module';
 import { EmployeesModule } from '../employees/employees.module';
 import { FinanceModule } from '../finance/finance.module';
+import { JointBenefitModule } from '../joint-benefit/joint-benefit.module';
 import { LossesModule } from '../losses/losses.module';
 import { OrdersModule } from '../orders/orders.module';
 import { AdminController } from './admin.controller';
@@ -33,6 +34,7 @@ import { StoreController } from './store.controller';
     CrmModule,
     EmployeesModule,
     FinanceModule,
+    JointBenefitModule,
     LossesModule,
     OrdersModule
   ],

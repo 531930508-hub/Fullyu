@@ -38,7 +38,8 @@ export const api = {
       auth: false
     });
     if (session && session.token) setToken(session.token);
-    return session.customer;
+    // 返回整个会话：customer 给登录态，jointBenefit.claimed 用于登录后的联合权益领取提示。
+    return session;
   },
   bindPhone(payload) {
     return request('/customer/wechat/phone', { method: 'POST', data: payload });

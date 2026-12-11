@@ -6,10 +6,11 @@ import { StaffGuard } from './staff.guard';
 import { CustomerGuard } from './customer.guard';
 import { PermissionsGuard } from './permissions.guard';
 import { CrmModule } from '../crm/crm.module';
+import { JointBenefitModule } from '../joint-benefit/joint-benefit.module';
 
 @Global()
 @Module({
-  imports: [CrmModule],
+  imports: [CrmModule, JointBenefitModule],
   controllers: [AuthController],
   providers: [AuthService, StaffService, StaffGuard, CustomerGuard, PermissionsGuard],
   exports: [AuthService, StaffService, StaffGuard, CustomerGuard, PermissionsGuard]

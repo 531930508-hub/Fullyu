@@ -414,6 +414,27 @@ model CustomerCoupon {
   @@map("customer_coupons")
 }
 
+/// 联合权益（轻疗 499）待领取：轻疗支付后推送，顾客登录时自动发券。
+/// 订单号唯一保证重复投递幂等；coupon_record_id 指向发出的免费茶饮券。
+model JointBenefitClaim {
+  id             String    @id
+  jointOrderNo   String    @unique @map("joint_order_no")
+  phone          String
+  unionId        String?   @map("union_id")
+  kind           String    @default("TEAHOUR_FREE_DRINK")
+  expiresAt      DateTime  @map("expires_at")
+  status         String    @default("PENDING")
+  customerId     String?   @map("customer_id")
+  couponRecordId String?   @map("coupon_record_id")
+  claimedAt      DateTime? @map("claimed_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  @@index([phone, status])
+  @@index([unionId, status])
+  @@map("joint_benefit_claims")
+}
+
 // ========== 订单 ==========
 
 model Order {

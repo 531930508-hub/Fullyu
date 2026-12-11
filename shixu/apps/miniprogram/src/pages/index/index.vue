@@ -3680,8 +3680,8 @@ async function onLoginPhone(event) {
   loginError.value = '';
   try {
     const code = await wxLogin();
-    const customer = await api.loginWithWechat({ code: code || undefined, phoneCode: payload.code });
-    await finishLogin(customer);
+    const session = await api.loginWithWechat({ code: code || undefined, phoneCode: payload.code });
+    await finishLogin(session && session.customer, session && session.jointBenefit);
   } catch (error) {
     loginError.value = (error && error.message) || tt('登录失败，请重试', 'Could not sign in');
   } finally {
@@ -3689,12 +3689,21 @@ async function onLoginPhone(event) {
   }
 }
 
-async function finishLogin(customer) {
+async function finishLogin(customer, jointBenefit) {
   setCustomer(customer);
   loginOpen.value = false;
   consentOpen.value = false;
   loginError.value = '';
-  notify(tt('登录成功', 'Signed in'));
+  // 联合权益（轻疗 499）登录时自动入账：有领取就提示到哪看，替代普通「登录成功」。
+  const claimed = Number(jointBenefit && jointBenefit.claimed) || 0;
+  if (claimed > 0) {
+    uni.showToast({
+      title: tt('已领取联合权益，可在「我的权益」查看', 'Joint benefits collected — find them in My Benefits'),
+      icon: 'none'
+    });
+  } else {
+    notify(tt('登录成功', 'Signed in'));
+  }
   // 扫会员码小程序码但未登录：登录完成后立即领取，并回到会员页看结果。
   const pendingGift = takePendingGift();
   if (pendingGift) {

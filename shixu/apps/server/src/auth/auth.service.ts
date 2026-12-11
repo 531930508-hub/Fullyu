@@ -16,6 +16,7 @@ import { loginRateLimit } from '../config/config';
 import { CrmClient, type CrmIdentity, type CrmMember } from '../crm/crm.client';
 import { BrandPerksService, DEFAULT_PER_CUP_CENTS } from '../crm/brand-perks.service';
 import { MembershipService } from '../crm/membership.service';
+import { JointBenefitService } from '../joint-benefit/joint-benefit.service';
 
 export type CustomerSessionInput = {
   memberCode?: string;
@@ -48,7 +49,8 @@ export class AuthService {
     private readonly hardware: HardwareService,
     private readonly crm: CrmClient,
     private readonly perkRates: BrandPerksService,
-    private readonly membership: MembershipService
+    private readonly membership: MembershipService,
+    private readonly jointBenefit: JointBenefitService
   ) {}
 
   async login(username: string, password: string, sourceIp = 'unknown') {
@@ -131,11 +133,16 @@ export class AuthService {
     }
     const phone = normalizePhone(input?.phone);
     const customer = await this.upsertCustomerByPhone(phone, { name: input?.name });
+    const jointBenefitClaimed = await this.claimJointBenefits(customer);
     const token = await this.jwt.signAsync(
       { kind: 'customer', sub: customer.id, ver: customer.sessionVersion },
       { expiresIn: '30d' }
     );
-    return { token, customer: await this.customerView(customer) };
+    return {
+      token,
+      customer: await this.customerView(customer),
+      jointBenefit: { claimed: jointBenefitClaimed }
+    };
   }
 
   /**
@@ -180,11 +187,17 @@ export class AuthService {
       openId,
       unionId
     });
+    const jointBenefitClaimed = await this.claimJointBenefits(customer);
     const token = await this.jwt.signAsync(
       { kind: 'customer', sub: customer.id, ver: customer.sessionVersion },
       { expiresIn: '30d' }
     );
-    return { token, customer: await this.customerView(customer), provider: this.hardware.wechat.mode };
+    return {
+      token,
+      customer: await this.customerView(customer),
+      jointBenefit: { claimed: jointBenefitClaimed },
+      provider: this.hardware.wechat.mode
+    };
   }
 
   /**
@@ -254,7 +267,40 @@ export class AuthService {
       where: { id: customer.id },
       data: { phone: result.phone }
     });
-    return { customer: await this.customerView(updated), provider: this.hardware.wechat.mode };
+    const jointBenefitClaimed = await this.claimJointBenefits(updated);
+    return {
+      customer: await this.customerView(updated),
+      jointBenefit: { claimed: jointBenefitClaimed },
+      provider: this.hardware.wechat.mode
+    };
+  }
+
+  /**
+   * 登录后自动领取联合权益（轻疗 499 推送的免费茶饮券）。
+   * 领取失败只记日志，不影响登录本身。
+   */
+  private async claimJointBenefits(customer: {
+    id: string;
+    name: string;
+    phone: string | null;
+    unionId?: string | null;
+  }): Promise<number> {
+    if (!customer.phone) return 0;
+    try {
+      return await this.jointBenefit.claimPending({
+        id: customer.id,
+        name: customer.name,
+        phone: customer.phone,
+        unionId: customer.unionId ?? null
+      });
+    } catch (error) {
+      this.logger.warn(
+        `联合权益自动领取失败，登录继续：customer=${customer.id} ${
+          error instanceof Error ? error.message : '未知错误'
+        }`
+      );
+      return 0;
+    }
   }
 
   /**
