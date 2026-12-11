@@ -38,6 +38,18 @@ export function brandShareTimeline(
   }
 }
 
+/** 朋友圈只支持打开当前页面（单页模式），query 必须保留当前页面参数，否则详情页会缺 id 打不开 */
+export function resolveBrandTimelineShare() {
+  const pages = getCurrentPages()
+  const page = pages[pages.length - 1] as any
+  const options = (page?.options || {}) as Record<string, unknown>
+  const query = Object.entries(options)
+    .filter(([, value]) => typeof value === 'string' || typeof value === 'number')
+    .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(String(value))}`)
+    .join('&')
+  return brandShareTimeline(undefined, query)
+}
+
 type BrandShareHandler = (
   res: any,
 ) => ReturnType<typeof brandShareMessage> | Promise<ReturnType<typeof brandShareMessage>>

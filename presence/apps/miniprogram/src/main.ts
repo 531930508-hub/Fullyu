@@ -1,7 +1,7 @@
 import { createSSRApp } from 'vue'
 import { createPinia } from 'pinia'
 import App from './App.vue'
-import { brandShareTimeline, resolveBrandShareMessage } from '@/utils/share'
+import { resolveBrandTimelineShare, resolveBrandShareMessage } from '@/utils/share'
 
 export function createApp() {
   const app = createSSRApp(App)
@@ -13,7 +13,7 @@ export function createApp() {
       return resolveBrandShareMessage(res)
     },
     onShareTimeline() {
-      return brandShareTimeline()
+      return resolveBrandTimelineShare()
     },
     // #endif
   })
