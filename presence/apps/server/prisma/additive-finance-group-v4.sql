@@ -30,5 +30,8 @@ CREATE TABLE IF NOT EXISTS `fg_reimbursement_settlement_item` (
 
     UNIQUE INDEX `fg_reimbursement_settlement_item_reimbursement_id_key`(`reimbursement_id`),
     INDEX `fg_reimbursement_settlement_item_settlement_id_idx`(`settlement_id`),
+    CONSTRAINT `fg_reimbursement_settlement_item_settlement_id_fkey`
+        FOREIGN KEY (`settlement_id`) REFERENCES `fg_reimbursement_settlement`(`id`)
+        ON DELETE CASCADE ON UPDATE CASCADE,
     PRIMARY KEY (`id`)
 ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
