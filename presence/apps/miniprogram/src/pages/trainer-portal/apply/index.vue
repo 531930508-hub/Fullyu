@@ -34,7 +34,7 @@
           </view>
         </view>
         <view class="field-input-wrap">
-          <input v-model="specialtyInput" class="field-input grow no-bg" maxlength="12" :placeholder="tr('输入后点添加', 'Type, then add')" placeholder-class="ph" @confirm="addSpecialty" />
+          <input v-model="specialtyInput" class="field-input grow no-bg" maxlength="30" :placeholder="tr('输入后点添加', 'Type, then add')" placeholder-class="ph" @confirm="addSpecialty" />
           <button class="mini-btn" @tap="addSpecialty">{{ tr('添加', 'Add') }}</button>
         </view>
       </view>

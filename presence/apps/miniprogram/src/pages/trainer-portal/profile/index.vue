@@ -49,7 +49,7 @@
           </view>
         </view>
         <view class="inline-input">
-          <input v-model="specialtyInput" class="field-input grow" maxlength="12" :placeholder="tr('如：阴瑜伽、呼吸训练', 'e.g. yin yoga, breathwork')" placeholder-class="ph" @confirm="addSpecialty" />
+          <input v-model="specialtyInput" class="field-input grow" maxlength="30" :placeholder="tr('如：阴瑜伽、呼吸训练', 'e.g. yin yoga, breathwork')" placeholder-class="ph" @confirm="addSpecialty" />
           <button class="add-btn" @tap="addSpecialty">{{ tr('添加', 'Add') }}</button>
         </view>
       </view>
