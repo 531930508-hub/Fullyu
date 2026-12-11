@@ -615,3 +615,7 @@ STATISTICS` 判存量，可重复执行；`sql/prod/` 已由 `scripts/make-prod-
 （`DROP TABLE s_joint_benefit_coupon, s_joint_benefit_task, s_joint_benefit_order;`，先确认无进行中订单）。
 
 **2026-12-11 已上生产（`d71745d`，tag `prod-qingliao-mall-api-20261211-2112-joint-benefit`）**：三表已建（179 表）、菜单 id=204 授超管、券模板 `s_coupon` id=10（`JointBenefit60`，「联合权益·服务抵用券」，30 分钟 ×2，180 天）；CRM 商品 `FY_JOINT90`（49900 分/90 天）；在场/时叙/轻疗 env 均已配置。真实购买与退款尚未执行（需当次真实扣款授权）。
+
+**2026-12-11 21:33 生产修复**：CRM `brand_card_products.FY_JOINT90.updated_at` 上架时为 `0000-00-00`（手工 SQL 未给值），Prisma 扫表报 `Value out of range`，`/api/v1/brand-member/products` 500 → 小程序「卡型加载失败」且 FY_JOINT90 报价不可用。已单行 `UPDATE ... SET updated_at=NOW(3)`（影响 1 行，无 schema 变更、无需重启）；生产 `/api/brandMember/products` 恢复 200（FY_JOINT90 / FY_MONTH / FY_ANNUAL）。后续环境用 SQL 建商品时必须显式写 `updated_at`，或改走 CRM 后台/Prisma 创建。
+
+**2026-12-11 21:47 会员目录隐藏 FY_JOINT90（`299465b`，测试+生产已部署）**：用户要求会员购买/续费只展示 99 与 365 两档，499 不作为可选卡型出现在三端会员页。CRM `products()` 对 `CATALOG_HIDDEN_CODES`（`FY_JOINT90`）单点过滤，三端会员页共用该接口；`quote/issue` 不受影响，499 商品页与发卡链路照常（新增契约用例，brand-member 22/22 通过）。测试部署：`deploy-test-env.sh crm`，备份 `/root/backups/test-crm-20261211-214441.tar.gz`；生产部署：dist rsync `121.40.119.57:/opt/fullyu-crm/apps/server/dist` + 重启 `fullyu-crm`，备份 `/root/backups/crm-server-dist-pre-20261211-214625.tar.gz`。探针：test-cityretreat 与 cityretreat `/api/brandMember/products` 均仅返回 `FY_MONTH`(9900/90d)、`FY_ANNUAL`(36500/365d)，default `FY_ANNUAL`；CRM health 200、journal 无新错误。小程序无需重新发版。

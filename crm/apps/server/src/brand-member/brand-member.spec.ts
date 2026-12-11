@@ -402,6 +402,35 @@ describe('CRM 1C：品牌会员签名接口、卡期与愈行之旅', () => {
     expect(annual.perks.teahour.perCupCents).toBe(0);
   });
 
+  it('联合权益专供卡不进零售目录，但报价/开卡链路仍可用', async () => {
+    await h.prisma.brandCardProduct.create({
+      data: { code: 'FY_JOINT90', name: 'Full愈联合会员90天', sort: 3, currentVersion: 1 }
+    });
+    await h.prisma.brandCardVersion.create({
+      data: {
+        id: 'bcv-fy_joint90-test',
+        productCode: 'FY_JOINT90',
+        version: 1,
+        status: 'ACTIVE',
+        priceCents: 49900,
+        validDays: 90,
+        createdBy: 'seed',
+        createdByName: 'seed'
+      }
+    });
+    const catalog = await signed('get', '/v1/brand-member/products', { key: 'zc-test' });
+    expect(catalog.status).toBe(200);
+    expect(catalog.body.products).toHaveLength(2);
+    expect(catalog.body.products.map((p: { code: string }) => p.code)).not.toContain('FY_JOINT90');
+
+    const quote = await signed('post', '/v1/brand-member/quote', {
+      key: 'zc-test',
+      body: { business: 'presence', localUserId: 'local-m-su', productCode: 'FY_JOINT90' }
+    });
+    expect(quote.status).toBe(201);
+    expect(quote.body).toMatchObject({ productCode: 'FY_JOINT90', priceCents: 49900, validDays: 90 });
+  });
+
   it('报价校验：未知会员、未知产品与非法业务均拒绝', async () => {
     const unknownMember = await signed('post', '/v1/brand-member/quote', {
       key: 'zc-test',

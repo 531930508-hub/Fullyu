@@ -7,7 +7,7 @@ const ts = require('typescript')
 const vue = require('vue')
 const { parse, compileScript, compileTemplate } = require('vue/compiler-sfc')
 const read = page => fs.readFileSync(path.join(__dirname, 'src/pages', page, 'index.vue'), 'utf8')
-const names = ['course', 'loading', 'loadError', 'canBook', 'loadDetail', 'handleBook', 'confirmBook', 'closeBooking', 'bookingVisible', 'currentQuote', 'slotDiscount', 'busy', 'pendingOrderId', 'refundAgreed', 'handleWaitlist', 'confirmWaitlist', 'waitlistQuote', 'waitlistVisible', 'toYuan', 'syllabus', 'formatRefundTime', 'trainer', 'loadTrainer', 'reviewsError', 'load', 'stats', 'todaySchedule']
+const names = ['course', 'courseDescription', 'loading', 'loadError', 'canBook', 'loadDetail', 'handleBook', 'confirmBook', 'closeBooking', 'bookingVisible', 'currentQuote', 'slotDiscount', 'busy', 'pendingOrderId', 'refundAgreed', 'handleWaitlist', 'confirmWaitlist', 'waitlistQuote', 'waitlistVisible', 'toYuan', 'syllabus', 'formatRefundTime', 'trainer', 'loadTrainer', 'reviewsError', 'load', 'stats', 'todaySchedule']
 function mount(page = 'course-detail', overrides = {}) {
   const calls = { quote: 0, enroll: 0, pay: 0, waitQuote: 0, join: 0, workspace: 0, modals: [], tabs: [] }
   const course = { id: 'c1', title: '真实课程', status: 'PUBLISHED', startDate: '2099-12-20', startTime: '19:00', endTime: '20:00', currentEnrolled: 2, maxCapacity: 10, originalPrice: '16000', priceTiers: [], waitlistEnabled: true, trainer: { id: 't1', displayName: '真实导师' } }
@@ -58,7 +58,17 @@ test('三页使用品牌组件、白卡令牌与有效模板，不含旧色、�
   assert.match(detail, /BrandCover/)
   assert.doesNotMatch(detail, /trainerSeeds|memberSeatsLeft.*total - 1|waitlistDeadline =|getUserPrice\(\) \}\}/)
   assert.match(detail, /seedsReward/)
+  assert.doesNotMatch(detail, /<rich-text/)
+  assert.match(detail, /class="course-desc">\{\{ courseDescription \}\}/)
+  assert.match(detail, /\.course-desc[^}]*white-space:\s*pre-wrap/)
   assert.ok(read('trainer-workspace').indexOf('今日课程') < read('trainer-workspace').indexOf('本月概览'))
+})
+
+test('课程介绍保留后台录入的换行与分段', async () => {
+  const course = { id: 'c1', description: '简短介绍', detailDesc: '第一段\r\n第二段\n\n第三段', targetAudience: [], materials: [], gallery: [], trainer: {} }
+  const { state: s } = mount('course-detail', { getCourseDetail: async () => course })
+  await s.loadDetail('c1')
+  assert.equal(s.courseDescription.value, '第一段\n第二段\n\n第三段')
 })
 
 test('星级图标不向隔离的SVG图片传入页面CSS变量', () => {

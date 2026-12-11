@@ -656,3 +656,11 @@ env（新生成两对生产 HMAC 密钥，值只落在 600 权限 env 文件，�
 未做/待授权：真实 ¥499 生产下单→支付→发券→三端领取的端到端（属真实扣款，需当次授权；测试环境已具备 testMode 模拟支付链路）；小程序正式版提审/发布（体验版 1.0.27 运行时 trial→测试环境，正式版另行授权）；生产后台「联合权益」菜单的登录态点验。
 
 回滚：轻疗置空 `JOINT_BENEFIT_ENABLED` 并重启回到关闭态；换回备份 jar（`backup/20261211-211243`）；时叙/在场/CRM 解各端 dist 备份重启；管理端解 `dist.bak-jb-20261211-210845.tgz`；DB 新增表与模板旧代码不读，可保留（轻疗三表删除脚本见 PENDING-PROD §21）。
+
+---
+
+**2026-12-11 决定：499 联合权益专供卡 `FY_JOINT90` 不进会员购买/续费目录。**
+
+用户要求三端会员购买/续费页只展示 99（FY_MONTH）与 365（FY_ANNUAL）两档，不把 499 当成可选卡型展示。实现为 CRM `BrandMemberService.products()` 单点过滤（`CATALOG_HIDDEN_CODES`），轻疗/在场/时叙会员页共用该接口，无需各端发版；`quote/issue` 保持可用，499 商品页与发卡链路不受影响（契约用例覆盖）。
+
+发布（`299465b`，测试+生产）：测试 `deploy-test-env.sh crm`（备份 `/root/backups/test-crm-20261211-214441.tar.gz`）；生产 dist rsync 到 `/opt/fullyu-crm/apps/server/dist` 并重启 `fullyu-crm`（备份 `/root/backups/crm-server-dist-pre-20261211-214625.tar.gz`）。探针：test-cityretreat / cityretreat `/api/brandMember/products` 均只返回 `FY_MONTH`(9900/90d)、`FY_ANNUAL`(36500/365d)；生产 CRM health 200、journal 无新错误。回滚：解备份 tar 覆盖 dist 后重启。commit 在 `feat/joint-benefit-20261210` 分支，未合入/推送 main（push 会触发 presence CI 生产部署，需单独授权）。
