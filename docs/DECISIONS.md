@@ -664,3 +664,19 @@ env（新生成两对生产 HMAC 密钥，值只落在 600 权限 env 文件，�
 用户要求三端会员购买/续费页只展示 99（FY_MONTH）与 365（FY_ANNUAL）两档，不把 499 当成可选卡型展示。实现为 CRM `BrandMemberService.products()` 单点过滤（`CATALOG_HIDDEN_CODES`），轻疗/在场/时叙会员页共用该接口，无需各端发版；`quote/issue` 保持可用，499 商品页与发卡链路不受影响（契约用例覆盖）。
 
 发布（`299465b`，测试+生产）：测试 `deploy-test-env.sh crm`（备份 `/root/backups/test-crm-20261211-214441.tar.gz`）；生产 dist rsync 到 `/opt/fullyu-crm/apps/server/dist` 并重启 `fullyu-crm`（备份 `/root/backups/crm-server-dist-pre-20261211-214625.tar.gz`）。探针：test-cityretreat / cityretreat `/api/brandMember/products` 均只返回 `FY_MONTH`(9900/90d)、`FY_ANNUAL`(36500/365d)；生产 CRM health 200、journal 无新错误。回滚：解备份 tar 覆盖 dist 后重启。commit 在 `feat/joint-benefit-20261210` 分支，未合入/推送 main（push 会触发 presence CI 生产部署，需单独授权）。
+
+---
+
+**2026-12-11 修复：在场分享海报二维码扫开是体验版（生产 env 配错）+ 朋友圈卡片打开详情页失败（query 丢失）。**
+
+原因 ①：生产 `/root/fullyu/apps/server/.env.local` 的 `WECHAT_MP_STATE=trial`，`getwxacodeunlimit` 按它传 `env_version=trial`，生成的分享码指向体验版（码的版本在生成时固化，已发出的旧海报需重新生成）。已备份 `.env.local.bak-20261211-share-state` 后改为 `formal` 并 `pm2 restart fullyu-api`；同一变量也控制订阅消息 `miniprogram_state`，一并修正。原因 ②：朋友圈「单页模式」只打开当前页并透传 query，全局 mixin `onShareTimeline` 原来返回空 query，详情页缺 id 显示「课程暂不可查看」。新增 `resolveBrandTimelineShare()` 把当前页 `options` 编码为 query（`utils/share.ts`），`main.ts` 全局 mixin 改用它；`onShareAppMessage` 逻辑不变。
+
+发布（`e00736c` + merge `a6d30e4` = `dee5d2c`）：
+- 测试（test-presence @ 8.133.6.18）：`deploy-test-env.sh presence`，备份 `/root/backups/test-presence-20261211-220144.tar.gz`，unit active、公网探针 200。
+- 生产（120.55.36.3）：`a6d30e4..dee5d2c` 推 main，CI build-check + deploy 完成，pm2 `fullyu-api` 14:10:08Z 重启，health 200 / admin 200；本批 server/admin 无代码改动。
+- 小程序开发版 `1.0.20261211.2` 已上传（miniprogram-ci，appid `wxa7572dea26f5f4e4`，`__FULL__` 1,015,127 B）；`build:mp-weixin` + `mp-release-gate` OK（双域名、envVersion 判定），产物含 `resolveBrandTimelineShare` 与课程详情 `white-space:pre-wrap`（同批含 a6d30e4 换行保留）。快照 `~/Desktop/_releases/presence/20261211-220325-v1.0.20261211.2`（228 文件，treeSha256 `87af5410…`）。体验版设置/提审/发布人工。
+- tag `prod-presence-20261211-2214-share-timeline`（`dee5d2c`，已推）。
+
+回滚：小程序公众平台回退开发版到 `2026.12.11.1`（今日 18:14）或上一线上版本；测试解备份 tar 覆盖 `apps/server/dist`/`apps/admin/dist` 后重启 `presence-test`；代码 revert merge `dee5d2c`（纯小程序端，需重构建上传）。
+
+遗留：① 本地 main 有 5 个 2026-12-09 未推提交（`6aa42a3` 支付回调金额校验 / `1a30503` 时叙财务日期 / `35ff9f4` crm 改密限速 / `6bf6c3c` merge / `f8ad163` 时叙卡期），从未打 tag、未上线；origin/main 已含等价的支付金额校验，本批未夹带，去留待确认。② 朋友圈入口需正式版发布后在朋友圈实际点开验证（单页模式免登录，详情页接口本就公开）。③ 已生成的旧海报二维码仍指向体验版（需重新生成分享图）。
