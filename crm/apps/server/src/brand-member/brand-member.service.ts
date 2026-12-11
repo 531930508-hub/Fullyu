@@ -43,6 +43,11 @@ const TICKET_TTL_MS = 5 * 60 * 1000;
 const LOCAL_ID = /^[A-Za-z0-9._:-]{1,64}$/;
 const PRODUCT_CODE = /^FY_[A-Z0-9_]{2,30}$/;
 const ORDER_REF = /^[A-Za-z0-9._:-]{1,80}$/;
+/**
+ * 打包专供卡（如 499 联合权益附带的 FY_JOINT90）：只通过 quote/issue 开卡，
+ * 不进会员购买/续费目录，三端会员页不应把它当成可选卡型。
+ */
+const CATALOG_HIDDEN_CODES = new Set(['FY_JOINT90']);
 
 export type MeQuery = { business?: string; localUserId?: string };
 /**
@@ -499,6 +504,7 @@ export class BrandMemberService {
     const rows = [];
     for (const product of products) {
       if (!product.currentVersion) continue;
+      if (CATALOG_HIDDEN_CODES.has(product.code)) continue;
       const version = await this.prisma.brandCardVersion.findUnique({
         where: {
           productCode_version: { productCode: product.code, version: product.currentVersion }
