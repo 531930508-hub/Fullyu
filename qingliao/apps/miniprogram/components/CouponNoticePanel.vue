@@ -20,7 +20,6 @@
           </view>
           <view class="notice-copy">{{row.body}}</view>
           <view class="notice-row-actions">
-            <button v-if="!row.readAt" class="notice-action" :disabled="inbox.readingIds.includes(row.id)" @click="markRead(row)">{{ t('标为已读') }}</button>
             <button class="notice-action" @click="book">{{ t('去预约') }}</button>
           </view>
         </view>
@@ -40,9 +39,9 @@
 
 <script setup>
 	import { t } from '../utils/locale'
-import {ref, reactive, computed, onMounted, onBeforeUnmount} from 'vue'
+import {ref, reactive, computed, watch, onMounted, onBeforeUnmount} from 'vue'
 import api from '../api/customerNotice'
-import {newNoticeState, resetNotices, loadNotices, readNotice, subscribeCouponNotice} from '../utils/couponNotices'
+import {newNoticeState, resetNotices, loadNotices, readAllNotices, subscribeCouponNotice} from '../utils/couponNotices'
 const props = defineProps({
   defaultExpanded: {type: Boolean, default: false}
 })
@@ -54,6 +53,10 @@ const hasNotices = computed(() => inbox.total > 0 || inbox.items.length > 0)
 const configuration = ref(null)
 let configurationRequestId = 0
 const load = page => loadNotices(inbox, api, page, t)
+// 看过列表即全部已读，不再让用户逐条标记
+const markAllRead = async () => {
+  try { await readAllNotices(inbox, api) } catch (e) {}
+}
 const refresh = async () => {
   const requestId = ++configurationRequestId
   await Promise.all([
@@ -61,11 +64,9 @@ const refresh = async () => {
     api.config().then(config => { if (requestId === configurationRequestId) configuration.value = config })
       .catch(() => { if (requestId === configurationRequestId) configuration.value = null })
   ])
+  if (expanded.value) void markAllRead()
 }
-const markRead = async row => {
-  try { await readNotice(inbox, api, row) }
-  catch { uni.showToast({title: t('未能标为已读，请重试'), icon: 'none'}) }
-}
+watch(expanded, value => { if (value) void markAllRead() })
 const book = () => uni.navigateTo({url: '/pages/index/select-project'})
 const authorize = ids => new Promise((resolve, reject) => {
   // #ifdef MP-WEIXIN

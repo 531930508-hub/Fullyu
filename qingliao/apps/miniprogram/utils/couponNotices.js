@@ -54,6 +54,19 @@ export async function readNotice(state, api, row) {
   }
 }
 
+/** 看过列表即全部已读：服务端标记后，当前页所有行也去掉未读标记 */
+export async function readAllNotices(state, api) {
+  if (!state.unreadCount) return
+  const requestId = state.requestId
+  await api.readAll()
+  if (requestId !== state.requestId) return
+  const now = new Date().toISOString()
+  state.items.forEach(row => {
+    if (!row.readAt) row.readAt = now
+  })
+  state.unreadCount = 0
+}
+
 export async function subscribeCouponNotice(api, requestAuthorization, requestId, configuration, translate) {
   // 页面预取配置；点击处理器传入缓存后，在第一次await前直接调用微信授权。
   const config = configuration || await api.config()

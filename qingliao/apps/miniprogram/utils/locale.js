@@ -181,6 +181,7 @@ export function useLocale() {
 	return {
 		lang: locale,
 		locale,
+		localeClass,
 		tt,
 		t,
 		toggleLocale: () => setLocale(locale.value === 'en' ? 'zh' : 'en'),

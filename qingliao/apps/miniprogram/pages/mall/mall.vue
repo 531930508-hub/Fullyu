@@ -39,6 +39,18 @@
 					</view>
 				</view>
 
+				<!-- 499 联合权益：轻疗券 + 在场课 + 时叙茶饮 + 大会员 90 天，购券页直接可发现 -->
+				<view class="joint-strip mt-3" @click="goJointBenefit">
+					<view class="joint-strip-main">
+						<view class="joint-strip-title">
+							<text>{{ t('Full愈联合权益') }}</text>
+							<text class="joint-strip-price">¥499</text>
+						</view>
+						<view class="joint-strip-sub">{{ t('轻疗 60 分钟抵用券 · 在场 ¥299 课程券 · 时叙茶饮 · 大会员 90 天') }}</view>
+					</view>
+					<view class="joint-strip-btn">{{ t('查看') }}</view>
+				</view>
+
 				<!-- 其他卡券：原有活动券包 / 组合券包 / 储值卡，降级折叠 -->
 				<view class="other-head" @click="showOtherCards = !showOtherCards">
 					<text class="font-semibold">{{ t('其他卡券') }}</text>
@@ -391,6 +403,7 @@
 	import CustomTabBar from '../../components/CustomTabBar.vue';
 	import TopTitleNotBack from '../../components/TopTitleNotBack.vue';
 	import cookie from "../../utils/cookieUtil"
+	import { openJointBenefitEntry } from '../../utils/jointBenefitEntry'
 	import productApi from "../../api/product"
 	import customerApi from '../../api/customer'
 	import { loadCardCatalog, loadYearCardSummary, formatYuan } from '../../api/brandMember'
@@ -565,6 +578,10 @@
 		uni.navigateTo({
 			url: '/pages/user/brand-member/brand-member'
 		})
+	}
+	const goJointBenefit = () => {
+		// 未购买直接进商品页；已购买进权益中心（中心里也能再来一份）。
+		void openJointBenefitEntry()
 	}
 	const activityCode = ref(null)
 	const init = async (options) => {
@@ -1001,6 +1018,57 @@
 		border-radius: 999rpx;
 		background: #E4C892;
 		color: #4A3714;
+		font-size: 22rpx;
+		font-weight: 600;
+		letter-spacing: 0.06em;
+	}
+
+	/* 499 联合权益入口 */
+	.joint-strip {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		padding: 24rpx 28rpx;
+		border-radius: 16rpx;
+		background: #FFF9EE;
+		border: 1rpx solid #EAD9B8;
+	}
+
+	.joint-strip-main {
+		flex: 1;
+		min-width: 0;
+	}
+
+	.joint-strip-title {
+		display: flex;
+		align-items: baseline;
+		font-family: SourceHanSerifSC, 'Songti SC', serif;
+		font-size: 28rpx;
+		font-weight: 600;
+		letter-spacing: 0.06em;
+		color: #584219;
+	}
+
+	.joint-strip-price {
+		margin-left: 12rpx;
+		font-size: 30rpx;
+		color: #C08A2D;
+	}
+
+	.joint-strip-sub {
+		margin-top: 8rpx;
+		font-size: 21rpx;
+		letter-spacing: 0.03em;
+		color: #8A6A40;
+	}
+
+	.joint-strip-btn {
+		flex-shrink: 0;
+		margin-left: 16rpx;
+		padding: 8rpx 22rpx;
+		border-radius: 999rpx;
+		background: #584219;
+		color: #F3E9D8;
 		font-size: 22rpx;
 		font-weight: 600;
 		letter-spacing: 0.06em;

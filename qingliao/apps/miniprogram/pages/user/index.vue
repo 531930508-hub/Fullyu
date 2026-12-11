@@ -149,7 +149,7 @@
 				</view>
 			</view>
 			<view v-if="userInfo.token" class="mt-2">
-				<CouponNoticePanel ref="noticePanel" :key="noticePanelKey" />
+				<CouponNoticePanel ref="noticePanel" :key="noticePanelKey" :default-expanded="noticeExpanded" />
 			</view>
 			<view class="bg-white  rounded-2xl mt-2 pl-4 pr-2 pt-1 pb-1 text-[28rpx]">
 				<view @click="navigateTo('/pages/user/collect/collect','')" class="flex items-center h-[110rpx]"
@@ -178,6 +178,16 @@
 						<image src="/static/icons/redeem-coupons.png" class="w-[30rpx] h-[30rpx]"></image>
 					</view>
 					<view class="flex items-center pl-2" style="width: 85%;">{{ t('礼品卡兑换') }}</view>
+					<view class="flex items-center justify-end" style="width: 10%;">
+						<image src="/static/icons/arrow-right.png" class="w-[40rpx] h-[40rpx]"></image>
+					</view>
+				</view>
+				<view @click="goJointBenefit" class="flex items-center h-[110rpx]"
+					style="border-bottom: 1px solid #E6E2DC;">
+					<view class="flex items-center" style="width: 5%;">
+						<image src="/static/icons/crown.png" class="w-[30rpx] h-[30rpx]"></image>
+					</view>
+					<view class="flex items-center pl-2" style="width: 85%;">{{ t('联合权益') }}</view>
 					<view class="flex items-center justify-end" style="width: 10%;">
 						<image src="/static/icons/arrow-right.png" class="w-[40rpx] h-[40rpx]"></image>
 					</view>
@@ -248,6 +258,7 @@
 	import AiButton from '../../components/AiButton.vue';
 	import miniImageApi from "../../api/miniImage"
 	import cookie from "../../utils/cookieUtil"
+	import { openJointBenefitEntry } from '../../utils/jointBenefitEntry'
 	import customerApi from '../../api/customer'
 	import customerCouponApi from '../../api/customerCoupon'
 	import { loadYearCardSummary, priceLabel } from '../../api/brandMember'
@@ -257,6 +268,8 @@
 	import CouponNoticePanel from '../../components/CouponNoticePanel.vue'
 	const noticePanel = ref(null)
 	const noticePanelKey = ref(0)
+	// 首页提醒框跳转过来时直接展开到期提醒列表
+	const noticeExpanded = ref(false)
 	const {
 		proxy
 	} = getCurrentInstance()
@@ -325,6 +338,10 @@
 			url: '/pages/user/brand-member/brand-member'
 		})
 	}
+	const goJointBenefit = () => {
+		// 未购买直接进商品页；已购买进权益中心（中心里也能再来一份）。
+		void openJointBenefitEntry()
+	}
 	/**
 	 * 入口状态必须和会员页同源：都读 CRM 品牌会员，不再用本地 memberCard 接口，
 	 * 否则会出现「入口显示生效、点进去是另一套卡」的分叉。
@@ -345,6 +362,8 @@
 	onShow(() => {
 		syncLocale()
 		updateUser()
+		noticeExpanded.value = !!uni.getStorageSync('couponNoticeExpandUser')
+		if (noticeExpanded.value) uni.removeStorageSync('couponNoticeExpandUser')
 		noticePanelKey.value++
 		nextTick(() => {
 			noticePanel.value?.refresh()
@@ -490,7 +509,8 @@
 	const navigateTo = (path, item) => {
 		if (path) {
 			if (path == "/pages/user/redeem-coupons" || path == "/pages/user/invitation-reward" || path ==
-				"/pages/user/collect/collect" || path == "/pages/user/profile/profile") {
+				"/pages/user/collect/collect" || path == "/pages/user/profile/profile" || path ==
+				"/pages/mall/joint-benefit/center") {
 				if (checkLogin()) {
 					uni.navigateTo({
 						url: path

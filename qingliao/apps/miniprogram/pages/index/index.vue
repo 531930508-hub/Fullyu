@@ -30,9 +30,8 @@
 		</view>
 		<view class="main overflow-y-auto h-full]" style="position: relative; ">
 			<!-- 顶部只留卡券到期提醒；会员续费提醒已移到订单卡叠放区，不再挤压轮播 -->
-			<view v-if="couponUnread > 0" class="lang-clearance"></view>
-			<!-- 卡券到期提醒：只在确实有提醒时出现 -->
-			<view v-if="couponUnread > 0" class="coupon-notice-banner" @click="goCouponNotices">
+			<!-- 卡券到期提醒：悬浮在背景图上方，排在胶囊与语言开关之下，不挤压页面内容 -->
+			<view v-if="couponUnread > 0" class="coupon-notice-banner" :style="{ top: noticeTop + 'px' }" @click="goCouponNotices">
 				<image src="/static/icons/time.png" class="coupon-notice-icon" mode="aspectFit"></image>
 				<view class="coupon-notice-main">
 					<text class="coupon-notice-title">{{ tt('有 ' + couponUnreadText + t(' 条卡券到期提醒'), couponUnreadText + ' coupons expiring soon') }}</text>
@@ -497,6 +496,8 @@
 	const selectedCard = ref(2)
 	const customBar = ref(0)
 	const statusBar = ref(0)
+	// 卡券提醒条的悬浮位置：微信下按「胶囊下沿 + 语言开关高度」实测，其它端用语言开关的兜底位置
+	const noticeTop = ref(136)
 	const isShow = ref(true)
 	const bannerImageStr = ref('')
 
@@ -529,6 +530,8 @@
 				const custom = wx.getMenuButtonBoundingClientRect() // 获取小程序胶囊按钮位置信息
 				customBar.value = custom.bottom + custom.top - e.statusBarHeight
 				statusBar.value = e.statusBarHeight + 16
+				// 提示条排在胶囊下沿 8px、悬浮语言开关（64rpx）下方 8px，避免被胶囊盖住
+				noticeTop.value = custom.bottom + 8 + uni.upx2px(64) + 8
 				if (e.screenHeight < 750) {
 					aiheightvalue.value = 550
 				} else {
@@ -1055,11 +1058,17 @@
 			couponUnread.value = 0
 		}
 	}
-	const goCouponNotices = () => {
-		//标记一次性意图，券包页据此直接展开提醒列表
-		uni.setStorageSync('couponNoticeExpand', 1)
+	const goCouponNotices = async () => {
+		// 看过即全部已读：先标记再跳「我的」，保证列表与首页角标同步清空。
+		couponUnread.value = 0
+		try {
+			await customerNoticeApi.readAll()
+		} catch (e) {
+			// 标记失败不阻断跳转，下次进入首页会重新提示
+		}
+		uni.setStorageSync('couponNoticeExpandUser', 1)
 		uni.switchTab({
-			url: '/pages/mall/my-card/my-card'
+			url: '/pages/user/index'
 		})
 	}
 	const getLastOrderInfo = async () => {
@@ -1338,10 +1347,7 @@
 		background-color: #EAE0D7;
 	}
 
-	/* 悬浮语言开关高约 64rpx，顶部提示条下移让位，避免压住按钮文字 */
-	.lang-clearance {
-		height: 80rpx;
-	}
+	
 
 	/* 续费提醒（叠放态）：压在订单卡后，露出 116rpx，两行文案完整可读 */
 	.order-stack.with-strip {
@@ -1505,15 +1511,20 @@
 		gap: 12rpx;
 	}
 
+	/* 悬浮在背景图上，滚动时随页面一起移出；层级低于固定头部与语言开关 */
 	.coupon-notice-banner {
+		position: absolute;
+		left: 32rpx;
+		right: 32rpx;
+		z-index: 9;
 		display: flex;
 		align-items: center;
 		gap: 16rpx;
-		margin: 16rpx 32rpx 0;
 		padding: 18rpx 24rpx;
 		background: #FFF9EE;
 		border: 1rpx solid #EAD9BC;
 		border-radius: 16rpx;
+		box-shadow: 0 8rpx 24rpx rgba(88, 66, 25, 0.16);
 	}
 
 	.coupon-notice-icon {

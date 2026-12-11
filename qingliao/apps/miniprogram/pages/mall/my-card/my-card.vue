@@ -27,6 +27,17 @@
 				</view>
 			</view>
 
+			<!-- 499 联合权益：轻疗券 + 在场课 + 时叙茶饮 + 大会员 90 天 -->
+			<view class="px-5 pt-3">
+				<view class="joint-strip" @click="goJointBenefit">
+					<view>
+						<view class="joint-strip-title">{{ t('联合权益') }}</view>
+						<view class="joint-strip-sub">{{ t('轻疗 60 分钟抵用券 · 在场 ¥299 课程券 · 时叙茶饮 · 大会员 90 天') }}</view>
+					</view>
+					<view class="joint-strip-btn">{{ t('查看') }}</view>
+				</view>
+			</view>
+
 			<view v-if="noticeLoggedIn" class="px-5 pt-4">
 					<CouponNoticePanel ref="noticePanel" :key="noticePanelKey"
 						:default-expanded="noticeAutoExpand" />
@@ -314,6 +325,7 @@
 	import { loadYearCardSummary, formatYuan } from '../../../api/brandMember'
 	import CouponNoticePanel from '../../../components/CouponNoticePanel.vue'
 	import cookie from '../../../utils/cookieUtil'
+	import { openJointBenefitEntry } from '../../../utils/jointBenefitEntry'
 	const noticePanel = ref(null)
 	const noticePanelKey = ref(0)
 	const noticeLoggedIn = ref(false)
@@ -443,6 +455,10 @@
 		uni.navigateTo({
 			url: '/pages/user/brand-member/brand-member'
 		})
+	}
+	const goJointBenefit = () => {
+		// 未购买直接进商品页；已购买进权益中心（中心里也能再来一份）。
+		void openJointBenefitEntry()
 	}
 	//获取组合券包
 	const getGroupCard = async () => {
@@ -658,6 +674,43 @@
 		font-size: 22rpx;
 		font-weight: 600;
 		letter-spacing: 0.06em;
+	}
+
+	.joint-strip {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		padding: 24rpx 28rpx;
+		border-radius: 16rpx;
+		background: #FFFFFF;
+		border: 1rpx solid #EAD9B8;
+	}
+
+	.joint-strip-title {
+		font-family: SourceHanSerifSC, 'Songti SC', serif;
+		font-size: 28rpx;
+		font-weight: 600;
+		letter-spacing: 0.06em;
+		color: #584219;
+	}
+
+	.joint-strip-sub {
+		margin-top: 8rpx;
+		font-size: 21rpx;
+		letter-spacing: 0.03em;
+		color: #8A6A40;
+	}
+
+	.joint-strip-btn {
+		padding: 8rpx 22rpx;
+		border-radius: 999rpx;
+		background: #584219;
+		color: #F3E9D8;
+		font-size: 22rpx;
+		font-weight: 600;
+		letter-spacing: 0.06em;
+		flex-shrink: 0;
+		margin-left: 16rpx;
 	}
 
 	.legacy-header {

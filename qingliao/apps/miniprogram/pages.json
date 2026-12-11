@@ -267,6 +267,23 @@
 			}
 		},
 		{
+			"path": "pages/mall/joint-benefit/joint-benefit",
+			/* 499 联合权益商品详情与购买 */
+			"style": {
+				"navigationStyle": "custom",
+				"navigationBarTitleText": "联合权益"
+			}
+		},
+		{
+			"path": "pages/mall/joint-benefit/center",
+			/* 499 联合权益 · 权益中心（支付成功页复用） */
+			"style": {
+				"navigationStyle": "custom",
+				"navigationBarTitleText": "联合权益",
+				"enablePullDownRefresh": true
+			}
+		},
+		{
 			"path": "pages/index/banner-detail",
 			"style": {
 				"navigationBarTitleText": "Full愈"
