@@ -53,10 +53,10 @@
         <text v-if="enrollDeadlineText" class="secondary">{{ tr('报名截止', 'Enrollment deadline') }} {{ enrollDeadlineText }}</text>
       </view>
 
-      <template v-if="course.detailDesc || course.description || course.targetAudience.length || course.learningGoals || course.materials.length || course.notice || course.gallery.length">
+      <template v-if="courseDescription || course.targetAudience.length || course.learningGoals || course.materials.length || course.notice || course.gallery.length">
         <view class="section-heading"><text class="serif">{{ tr('课程信息', 'About') }}</text><text class="caption">About</text></view>
         <view class="card prose">
-          <rich-text v-if="course.detailDesc || course.description" :nodes="course.detailDesc || course.description" />
+          <text v-if="courseDescription" class="course-desc">{{ courseDescription }}</text>
           <template v-if="course.targetAudience.length"><text class="subheading">{{ tr('适合谁', 'Who it is for') }}</text><text v-for="item in course.targetAudience" :key="item" class="body-line">{{ item }}</text></template>
           <template v-if="course.learningGoals"><text class="subheading">{{ tr('你会体验', 'What you will experience') }}</text><text class="body-line">{{ course.learningGoals }}</text></template>
           <template v-if="course.materials.length"><text class="subheading">{{ tr('课前准备', 'Before class') }}</text><text v-for="item in course.materials" :key="item" class="body-line">{{ item }}</text></template>
@@ -271,6 +271,7 @@ const voucherDeductionFen = computed(() => (currentQuote.value ? selectedVoucher
 /** 弹层里展示的应付：询价价减去选中的券，最终以下单返回的 actualPaid 为准 */
 const payableFen = computed(() => Math.max(0, Number(currentQuote.value?.priceAfterDiscount ?? 0) - voucherDeductionFen.value))
 
+const courseDescription = computed(() => String(course.value?.detailDesc || course.value?.description || '').replace(/\r\n?/g, '\n').trim())
 const syllabus = computed(() => course.value?.syllabus?.length ? course.value.syllabus : course.value?.sessions || [])
 const capacityKnown = computed(() => course.value && Number.isFinite(course.value.currentEnrolled) && Number.isFinite(course.value.maxCapacity) && course.value.maxCapacity > 0)
 const seatsLeft = computed(() => capacityKnown.value ? Math.max(0, course.value.maxCapacity - course.value.currentEnrolled) : 0)
@@ -825,6 +826,7 @@ button[disabled] { opacity: .55; }
 .grow { flex: 1; min-width: 0; text-align: left; }
 .notice { display: flex; align-items: flex-start; gap: 16rpx; padding: 24rpx; margin-top: 24rpx; border-radius: var(--radius-button); background: var(--c-card-2); font-size: 24rpx; }
 .prose { overflow: hidden; overflow-wrap: anywhere; }
+.course-desc { display: block; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.9; }
 .subheading { display: block; font-weight: 600; margin: 16rpx 0; font-size: 28rpx; }
 .body-line { display: block; white-space: pre-wrap; margin: 12rpx 0; }
 .gallery-scroll { margin-top: 24rpx; width: 100%; }

@@ -175,7 +175,7 @@ async function main() {
     const c = await prisma.course.create({
       data: {
         title: p.title, coverImage: cover(seed), type: p.type, categories: p.cat,
-        description: `<p>${p.title}，由资深导师带领，适合不同基础的学员循序渐进地练习。</p>`,
+        description: `${p.title}，由资深导师带领，适合不同基础的学员循序渐进地练习。`,
         targetAudience: ['瑜伽爱好者', '零基础人群'], learningGoals: '掌握基础体式与呼吸法，缓解身心压力。',
         startDate: start, endDate: p.type === CourseType.SERIES ? addDays(start, 21) : start,
         startTime: '09:30', endTime: '10:30', trainerId: tp.id,
