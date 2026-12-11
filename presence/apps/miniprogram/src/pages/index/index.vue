@@ -42,20 +42,10 @@
         <view v-if="!userStore.isLoggedIn" class="guest-card"><view><text class="entry-title">{{ tr('登录，开启你的在场体验', 'Sign in to begin your practice') }}</text><text class="muted">{{ tr('查看预约、会员卡与积分', 'See bookings, membership and points') }}</text></view><button class="btn-primary" @tap="goProfile">{{ tr('去登录', 'Sign in') }}</button></view>
         <view v-else class="entry-grid">
           <button class="entry-card" @tap="activeView === 'trainer' ? goTrainerWorkspace() : goBrand()"><PresenceIcon :name="activeView === 'trainer' ? 'chart' : 'card'" :size="42" /><text class="entry-title">{{ activeView === 'trainer' ? tr('导师工作台', 'Trainer Studio') : brandActive ? tr('我的会员卡', 'My membership') : tr('Full愈大会员', 'Full Yu Member') }}</text><text class="muted">{{ activeView === 'trainer' ? tr('查看课程与合作记录', 'Classes and collaborations') : brandActive ? tr(`有效至 ${brandValidUntil}`, `Valid until ${brandValidUntil}`) : tr('一卡三店 · 会员价与积分', 'One card · member prices across three stores') }}</text><view v-if="showRenewHint" class="renew-row" role="button" tabindex="0" :aria-label="tr('续费会员卡', 'Renew membership')" @tap.stop="openRenew" @keydown.enter.stop="openRenew"><text class="renew-note">{{ brandRenewNote }}</text><text class="renew-pill">{{ tr('续费', 'Renew') }}</text></view></button>
-          <button class="entry-card light" @tap="activeView === 'trainer' ? goCommunityMine() : goBookings()"><PresenceIcon :name="activeView === 'trainer' ? 'users' : 'calendar'" :size="42" /><text class="entry-title">{{ activeView === 'trainer' ? tr('我的社群', 'My communities') : tr('我的预约', 'My bookings') }}</text><text class="muted">{{ activeView === 'trainer' ? tr('与学员保持连接', 'Stay connected with students') : tr('课程安排与待支付订单', 'Schedule and pending orders') }}</text></button>
+          <button class="entry-card light" @tap="goBookings()"><PresenceIcon name="calendar" :size="42" /><text class="entry-title">{{ tr('我的预约', 'My bookings') }}</text><text class="muted">{{ tr('课程安排与待支付订单', 'Schedule and pending orders') }}</text></button>
         </view>
       </view>
 
-      <template v-if="activeView === 'trainer'">
-        <view class="section-head"><text class="section-title serif">{{ tr('我管理的社群', 'Communities I manage') }}</text><button class="text-button" @tap="goCommunityList">{{ tr('社群广场', 'Community hub') }} ›</button></view>
-        <PageState v-if="communitiesLoading" state="loading" />
-        <PageState v-else-if="managedError" state="error" :message="tr('社群暂时未能加载', 'Communities are unavailable')" :action="tr('重新加载', 'Reload')" @action="loadCommunities" />
-        <view v-else-if="managedCommunities.length" class="managed-list"><button v-for="c in managedCommunities" :key="c.id" class="managed-card" @tap="goCommunityWorkspace(c.id)"><image v-if="c.cover" :src="c.cover" mode="aspectFill" /><PresenceIcon v-else name="users" :size="64" /><view class="managed-info"><text class="entry-title">{{ c.name }}</text><text class="muted">{{ tr(`${c.memberCount} 位成员 · 今日活跃 ${c.activeToday}`, `${c.memberCount} members · ${c.activeToday} active today`) }}</text></view><PresenceIcon name="arrow" :size="32" /></button></view>
-        <PageState v-else state="empty" :title="tr('还没有管理中的社群', 'No communities yet')" :message="tr('创建社群后，可在这里分享动态与活动。', 'Create one to share updates and events here.')" />
-        <button class="btn-primary" @tap="goCommunityCreate">{{ tr('创建社群', 'Create community') }}</button>
-      </template>
-
-      <template v-else>
         <button v-if="nextCourse" class="next-course" @tap="goBookings"><view class="next-icon"><PresenceIcon name="calendar" :size="40" /></view><view class="next-body"><text class="muted">{{ tr('下一场在场', 'Next session') }}</text><text class="entry-title">{{ nextCourse.course.title }}</text><text class="muted">{{ formatDate(nextCourse.course.startDate) }} {{ nextCourse.course.startTime }}</text></view><PresenceIcon name="arrow" :size="32" /></button>
         <view class="section-head"><view><text class="section-title serif">{{ tr('发现好课', 'Find a class') }}</text><text class="section-caption latin">MAKE SPACE FOR YOURSELF</text></view><view class="feed-head-right"><view class="feed-switch" role="tablist" :aria-label="tr('课程范围', 'Class range')"><button v-for="option in feedOptions" :key="String(option.value)" role="tab" :aria-selected="showHistory === option.value" class="feed-tab" :class="{ active: showHistory === option.value }" @tap="setHistory(option.value)">{{ option.label }}</button></view><text class="muted">{{ tr(`${filteredCourses.length} 场课程`, `${filteredCourses.length} classes`) }}</text></view></view>
         <view class="filter-panel">
@@ -72,12 +62,6 @@
           <view class="card-cover" @tap.stop="previewImage(course.coverImage)"><image v-if="course.coverImage" class="card-cover-img" :src="course.coverImage" mode="aspectFill" :aria-label="course.title" lazy-load /><BrandCover v-else height="200rpx" :label="tr('在场', 'Presence')" /></view>
           <view class="card-body"><view class="card-tags"><text class="course-tag">{{ typeLabel(course.type) }}</text><text v-if="course.phaseLabel" class="course-tag phase">{{ phaseLabel(course) }}</text><text v-if="course.difficulty" class="muted">{{ difficultyLabel(course.difficulty) }}</text></view><text class="card-title serif">{{ course.title }}</text><text class="card-meta">{{ formatDate(course.startDate) }} {{ course.startTime }}–{{ course.endTime }}</text><text class="card-meta">{{ course.venue?.name || tr('场地待确认', 'Venue TBC') }} · {{ course.trainer?.displayName || tr('导师待确认', 'Guide TBC') }}</text><view class="card-bottom"><text class="card-price latin">¥{{ toYuan(course.originalPrice) }}<text class="price-unit"> / {{ tr('人', 'person') }}</text></text><text class="seat-label" :class="{ full: course.phase === 'ENDED' || course.currentEnrolled >= course.maxCapacity }">{{ course.phase === 'ENDED' ? tr('已结束', 'Ended') : course.currentEnrolled >= course.maxCapacity ? tr('已满员', 'Full') : tr(`余 ${Math.max(0, course.maxCapacity - course.currentEnrolled)} 位`, `${Math.max(0, course.maxCapacity - course.currentEnrolled)} seats left`) }}</text></view></view>
         </view></view>
-        <view class="section-head community-heading"><view><text class="section-title serif">{{ tr('与同路人相遇', 'Meet your community') }}</text><text class="section-caption latin">FIND YOUR COMMUNITY</text></view><button class="text-button" @tap="goCommunityList">{{ tr('全部社群', 'All communities') }} ›</button></view>
-        <PageState v-if="communitiesLoading" state="loading" />
-        <PageState v-else-if="communityError" state="error" :message="tr('社群暂时未能加载', 'Communities are unavailable')" :action="tr('重试', 'Retry')" @action="loadCommunities" />
-        <scroll-view v-else-if="hotCommunities.length" scroll-x class="community-scroll" :show-scrollbar="false"><view class="community-row"><button v-for="c in hotCommunities" :key="c.id" class="community-mini" @tap="goCommunityDetail(c.id)"><image v-if="c.cover" class="community-image" :src="c.cover" mode="aspectFill" lazy-load /><BrandCover v-else height="180rpx" :label="tr('在场社群', 'Presence community')" icon="users" /><view class="community-body"><text class="entry-title">{{ c.name }}</text><text class="muted">{{ c.owner?.name || tr('主理人', 'Host') }} · {{ communityCategoryLabel(c.category) }}</text><text class="community-count">{{ tr(`${c.memberCount} 位同路人`, `${c.memberCount} members`) }}</text></view></button></view></scroll-view>
-        <PageState v-else state="empty" :title="tr('社群正在生长', 'Communities are growing')" :message="tr('新的相遇，值得期待。', 'New connections are on the way.')" />
-      </template>
     </view>
     <BottomSheet :show="citySheetVisible" :title="tr('选择城市', 'Choose a city')" @close="citySheetVisible = false">
       <view class="city-list">
@@ -111,9 +95,7 @@ import { useUserStore } from '@/stores/user'
 import { listCourses } from '@/api/course'
 import { listBanners, type BannerItem } from '@/api/banner'
 import { listVenues, type VenueItem } from '@/api/venue'
-import { fetchCommunities, fetchMine, type Community } from '@/api/skool'
 import { courseTagLabel } from '@/utils/course-labels'
-import { communityCategoryLabel } from '@/utils/community-labels'
 import { loadBrandMember, type BrandCardProduct, type BrandMemberData } from '@/api/brandMember'
 import { fetchNextCourse } from '@/api/order'
 import { updateTabBarLanguage, tr, isEnglish } from '@/locale'
@@ -308,45 +290,6 @@ async function loadBanners(force = false) {
   }
 }
 function onBannerTap(item: BannerItem) { if (item.linkType === 'course' && item.linkValue) goDetail(item.linkValue) }
-const hotCommunities = ref<Community[]>([])
-const managedCommunities = ref<Community[]>([])
-const communitiesLoading = ref(false)
-const communityError = ref(false)
-const managedError = ref(false)
-async function loadCommunities(force = false) {
-  const cachedList = homeCache.communities
-  const cachedManaged = homeCache.managed
-  if (cachedList) hotCommunities.value = cachedList.data
-  if (cachedManaged) managedCommunities.value = cachedManaged.data
-  const loggedIn = Boolean(uni.getStorageSync('token'))
-  const freshList = !force && cacheFresh(cachedList)
-  const freshManaged = !force && (!isTrainer.value || cacheFresh(cachedManaged))
-  if (freshList && freshManaged) return
-  communitiesLoading.value = activeView.value === 'trainer' ? !managedCommunities.value.length : !hotCommunities.value.length
-  communityError.value = false
-  managedError.value = false
-  if (!freshList) {
-    try {
-      const rows = await fetchCommunities()
-      hotCommunities.value = rows.slice(0, 4)
-      homeCache.communities = { data: hotCommunities.value, at: Date.now() }
-    } catch {
-      if (!hotCommunities.value.length) communityError.value = true
-    }
-  }
-  if (loggedIn && isTrainer.value) {
-    if (!freshManaged) {
-      try {
-        const mine = await fetchMine()
-        managedCommunities.value = mine?.managed || []
-        homeCache.managed = { data: managedCommunities.value, at: Date.now() }
-      } catch {
-        if (!managedCommunities.value.length) managedError.value = true
-      }
-    }
-  } else managedCommunities.value = []
-  communitiesLoading.value = false
-}
 const brandMember = ref<BrandMemberData | null>(null)
 const brandActive = computed(() => ['ACTIVE', 'EXPIRING', 'PENDING'].includes(brandMember.value?.card?.state || ''))
 const brandValidUntil = computed(() => brandMember.value?.card?.validUntil || '')
@@ -397,11 +340,11 @@ async function loadAccount() {
     loadBrandMember().then(data => { brandMember.value = data }).catch(() => { brandMember.value = null }),
   ])
 }
-onShow(() => { if (!uni.getStorageSync('token') && userStore.isLoggedIn) userStore.logout(); today.value = localDate(new Date()); updateTabBarLanguage(); loadVenues(); loadCourses(); loadBanners(); loadCommunities(); loadAccount() })
+onShow(() => { if (!uni.getStorageSync('token') && userStore.isLoggedIn) userStore.logout(); today.value = localDate(new Date()); updateTabBarLanguage(); loadVenues(); loadCourses(); loadBanners(); loadAccount() })
 onPullDownRefresh(async () => {
   today.value = localDate(new Date())
   try {
-    await Promise.all([loadVenues(true), loadCourses(true), loadBanners(true), loadCommunities(true), loadAccount()])
+    await Promise.all([loadVenues(true), loadCourses(true), loadBanners(true), loadAccount()])
   } finally {
     uni.stopPullDownRefresh()
   }
@@ -433,11 +376,6 @@ function goProfile() { uni.switchTab({ url: '/pages/profile/index' }) }
 function goBrand() { uni.navigateTo({ url: '/pages/brand-member/index' }) }
 function goBookings() { uni.switchTab({ url: '/pages/my-courses/index' }) }
 function goTrainerWorkspace() { uni.navigateTo({ url: '/pages/trainer-workspace/index' }) }
-function goCommunityList() { uni.switchTab({ url: '/pages/community-list/index' }) }
-function goCommunityDetail(id: string) { uni.navigateTo({ url: `/pages/community-detail/index?id=${id}` }) }
-function goCommunityWorkspace(id: string) { uni.navigateTo({ url: `/pages/community-workspace/index?id=${id}` }) }
-function goCommunityCreate() { uni.navigateTo({ url: '/pages/community-create/index' }) }
-function goCommunityMine() { uni.navigateTo({ url: '/pages/community-mine/index' }) }
 </script>
 
 <style scoped>

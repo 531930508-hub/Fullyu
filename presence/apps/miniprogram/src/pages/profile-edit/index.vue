@@ -4,7 +4,7 @@
     <FloatingBack :disabled="saving" fallback="/pages/profile/index" />
     <view class="nav-bar" :style="{ paddingTop: headerTop + 'px' }"><view class="back-spacer"></view><text class="nav-title serif">{{ t('profile.editProfile') }}</text></view>
     <view class="content">
-      <PageState v-if="!isLoggedIn" state="guest" :title="tr('登录后编辑资料', 'Log in to edit your profile')" :message="tr('你的头像与昵称会用于课程和社群展示', 'Your avatar and nickname appear in courses and communities')" :action="tr('去登录', 'Log in')" @action="goLogin" />
+      <PageState v-if="!isLoggedIn" state="guest" :title="tr('登录后编辑资料', 'Log in to edit your profile')" :message="tr('你的头像与昵称会用于课程展示', 'Your avatar and nickname appear in classes')" :action="tr('去登录', 'Log in')" @action="goLogin" />
       <PageState v-else-if="loading" state="loading" :title="tr('正在读取资料', 'Loading profile')" />
       <PageState v-else-if="loadError" state="error" :title="tr('资料加载失败', 'Failed to load profile')" :message="tr('未读取到完整资料，请重试后再编辑', 'The profile could not be fully loaded. Retry before editing.')" :action="tr('重新加载', 'Reload')" @action="loadProfile" />
       <template v-else-if="loaded">
@@ -21,7 +21,7 @@
         </view>
         <view class="profile-card">
           <view class="card-heading"><PresenceIcon name="user" :size="36" /><text>{{ tr('公开资料', 'Public profile') }}</text></view>
-          <text class="field-note">{{ tr('头像与昵称会展示在课程和社群中。', 'Your avatar and nickname appear in classes and communities.') }}</text>
+          <text class="field-note">{{ tr('头像与昵称会展示在课程中。', 'Your avatar and nickname appear in classes.') }}</text>
         </view>
         <view class="privacy-notice"><PresenceIcon name="lock" :size="32" /><text>{{ tr('会员照片仅用于现场核验', 'Your membership photo is used only for on-site verification') }}</text></view>
         <text v-if="saveError" class="feedback" role="alert">{{ saveError }}</text>

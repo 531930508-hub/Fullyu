@@ -249,7 +249,7 @@ function goCommunity() {
 }
 
 function goHub() {
-  uni.switchTab({ url: '/pages/community-list/index' })
+  uni.navigateTo({ url: '/pages/community-list/index' })
 }
 
 function kindLabel(kind: string) {

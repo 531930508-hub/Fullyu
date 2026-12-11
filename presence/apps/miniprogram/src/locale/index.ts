@@ -173,8 +173,7 @@ export function updateTabBarLanguage() {
   const tabs = [
     { index: 0, key: 'tab.home' },
     { index: 1, key: 'tab.courses' },
-    { index: 2, key: 'tab.community' },
-    { index: 3, key: 'tab.profile' },
+    { index: 2, key: 'tab.profile' },
   ]
   tabs.forEach(({ index, key }) => {
     // 项目使用自定义 FloatingTabBar，原生 tabBar 接口在部分端/非 tabbar 页面会 fail，

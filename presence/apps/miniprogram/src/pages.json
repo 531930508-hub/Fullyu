@@ -161,10 +161,6 @@
         "text": "预约"
       },
       {
-        "pagePath": "pages/community-list/index",
-        "text": "社群"
-      },
-      {
         "pagePath": "pages/profile/index",
         "text": "我的"
       }

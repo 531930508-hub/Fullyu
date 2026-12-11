@@ -35,7 +35,6 @@
       <view class="card shortcuts">
         <button class="shortcut" @tap="scrollTo('upcoming')"><PresenceIcon name="calendar" :size="40" /><text>{{ tr('近期安排', 'Upcoming') }}</text></button>
         <button class="shortcut" @tap="scrollTo('income')"><PresenceIcon name="chart" :size="40" /><text>{{ tr('收益记录', 'Income records') }}</text></button>
-        <button class="shortcut" @tap="goCommunities"><PresenceIcon name="users" :size="40" /><text>{{ tr('我的社群', 'My communities') }}</text></button>
       </view>
 
       <view id="upcoming" class="section-heading"><text class="serif">{{ tr('近期课程安排', 'Upcoming schedule') }}</text><text class="caption">Upcoming</text></view>
@@ -127,7 +126,6 @@ function localizeServerDate(value: string) {
 function goBack() { if (getCurrentPages().length > 1) uni.navigateBack(); else goProfile() }
 function goProfile() { uni.switchTab({ url: '/pages/profile/index' }) }
 function goDetail(id: string) { if (id) uni.navigateTo({ url: `/pages/course-detail/index?id=${id}` }) }
-function goCommunities() { uni.navigateTo({ url: '/pages/community-mine/index' }) }
 function scrollTo(section: string) { uni.pageScrollTo({ selector: `#${section}`, duration: 250 }) }
 </script>
 

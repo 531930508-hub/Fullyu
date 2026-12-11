@@ -16,7 +16,6 @@ const props = defineProps<{ active: 'home' | 'courses' | 'community' | 'profile'
 const items = computed(() => [
   { key: 'home', icon: 'home', label: t('tab.home'), url: '/pages/index/index' },
   { key: 'courses', icon: 'calendar', label: t('tab.courses'), url: '/pages/my-courses/index' },
-  { key: 'community', icon: 'users', label: t('tab.community'), url: '/pages/community-list/index' },
   { key: 'profile', icon: 'user', label: t('tab.profile'), url: '/pages/profile/index' },
 ])
 onMounted(() => {

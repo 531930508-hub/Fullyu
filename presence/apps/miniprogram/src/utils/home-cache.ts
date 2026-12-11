@@ -17,8 +17,6 @@ export const homeCache: {
   historyCourses?: HomeCacheEntry
   venues?: HomeCacheEntry
   banners?: HomeCacheEntry
-  communities?: HomeCacheEntry
-  managed?: HomeCacheEntry
 } = {}
 
 export function cacheFresh(entry?: { at: number } | null): boolean {
