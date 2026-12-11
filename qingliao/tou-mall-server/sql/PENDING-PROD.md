@@ -613,3 +613,5 @@ STATISTICS` 判存量，可重复执行；`sql/prod/` 已由 `scripts/make-prod-
 
 **回滚**：关闭 `JOINT_BENEFIT_ENABLED` 并换回旧 jar/前端即可；三张表可留可删
 （`DROP TABLE s_joint_benefit_coupon, s_joint_benefit_task, s_joint_benefit_order;`，先确认无进行中订单）。
+
+**2026-12-11 已上生产（`d71745d`，tag `prod-qingliao-mall-api-20261211-2112-joint-benefit`）**：三表已建（179 表）、菜单 id=204 授超管、券模板 `s_coupon` id=10（`JointBenefit60`，「联合权益·服务抵用券」，30 分钟 ×2，180 天）；CRM 商品 `FY_JOINT90`（49900 分/90 天）；在场/时叙/轻疗 env 均已配置。真实购买与退款尚未执行（需当次真实扣款授权）。

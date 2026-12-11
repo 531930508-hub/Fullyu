@@ -629,3 +629,30 @@ tag：`prod-presence-20261208-1106-finance-architecture`（ce1cf07）。回滚�
 生产（presence @ 120.55.36.3）：DB RDS `fullyu`，发布前备份 `/root/backups/pre-release/employee-reimbursement-20261211-172258/fullyu-before-employee-reimbursement.sql.gz`（2.6M，dump/live 均 134 表，sha256 `b181808d5bdcfde9f65c862c79801248d3756ffcf6ceaef5aaae95557737af66`），同目录保留 `dist-server.tgz`/`dist-admin.tgz`。执行 additive SQL 后 134→136 表，`fg_reimbursement` 行数 2425 不变，唯一键/索引/FK CASCADE 齐全；预演 CI `prisma migrate diff` 无 `ADD COLUMN|CREATE TABLE` 缺口（遗留 DROP 漂移不拦）。推 `main` `4ab6216..97743c1`，CI run `48753746308` build-check 17:26:17、deploy 17:27:52 均 success。探针：PM2 `fullyu-api` 17:27:44 重启，health 200，`employee-summary`/`settlements` 401；admin 于 17:25:42 切换，公网 index md5 `434cef325e0734b9e72e8cdd86997504`，入口 `index-legacy-INj8Mq7a.js` 动态引用 `index-legacy-C2rHl9o1.js`，该 chunk 含「员工报销/对公及其他/结算批次/垫资」。用户端在 17:25–17:27 窗口内仍看到旧页，产物与接口已核新，需硬刷新或重新进入页面。tag `prod-presence-20261211-1727-employee-reimbursement`（`97743c1`）。
 
 回滚：代码回 `4ab6216` 并重发；或解 `pre-release/.../dist-server.tgz` 到 `/root/fullyu/apps/server/dist`、`dist-admin.tgz` 到 `/opt/fullyu/apps/admin/dist` 后 `pm2 restart fullyu-api`（admin 纯静态）。DB 新增两表旧代码不读取，可保留；确需回滚结构则先确认无结算数据后 `DROP TABLE fg_reimbursement_settlement_item; DROP TABLE fg_reimbursement_settlement;`；数据恢复用 pre-release 全量 dump。未验证：生产登录态页面点验与真实批量结算操作（本次仅单测 12/12、构建与匿名探针）；测试库未跑该功能的真实 MySQL 集成测试。另：本地 main 的未合并提交 `6aa42a3`（支付回调金额校验）不在本次范围，未推送未部署。
+
+---
+
+**2026-12-11 发布记录：499 联合权益上生产 `d71745d`（四端），tag 四个（presence/shixu/crm/qingliao-mall-api 各一）。**
+
+背景：用户报告「会员卡续费拉起支付失败、499 购买也失败」。会员卡根因是生产 `BRAND_CRM_PURCHASE_ENABLED=0`（20:12 已授权开启并重启，备份 `/etc/fullyu/qingliao.env.bak-purchase-20261211-201203`）；499 根因是生产 jar（12-06）根本不含联合权益模块且四端数据/env 全未配置。用户授权「以上所有步骤都授权你直接执行」，按方案完成四端发布。
+
+数据（生产库）：
+- 轻疗 `tou_mall_current`（RDS rm-bp127）：执行 `sql/prod/2026-12-10-joint-benefit.sql` 与 `-menu.sql`，176→179 表；菜单 `ums_menu` id=204 挂 `growth`，授超级管理员；新建券模板 `s_coupon` id=10（`JointBenefit60`，「联合权益·服务抵用券」，minutes=30、use_type=0、state=1、valid_date=180；`JOINT_BENEFIT_LOCAL_COUPON_COUNT=2` 即 60 分钟）。备份 `/root/backups/pre-release/joint-benefit-20261211-2042*/tou_mall_current.sql.gz`（12.5MB）。
+- 时叙 `teahour`：建 `joint_benefit_claims`（迁移 `20261210120000_joint_benefit_claim`）；建券模板 `coupons` id=`joint-tea-1`（¥30、180 天、claimable=0、active=1）。备份 `/opt/teahour/backups/joint-benefit-20261211-204239/teahour.sql.gz`（71KB/43 表）。
+- CRM `crm`：新建商品 `FY_JOINT90`「Full愈联合会员90天」v1 ACTIVE 49900 分/90 天（权益/权益 JSON 复制 FY_MONTH v11，benefits 421B、perks 135B）。备份 `/root/backups/pre-release/joint-benefit-20261211-204239/crm.sql.gz`（2.76MB/35 表）。
+- 在场 `fullyu`：`joint_benefit_claims` 由部署流程新建（136→137 表）。备份 `/root/backups/pre-release/joint-benefit-presence-20261211-204240/fullyu.sql.gz`（2.72MB/136 表）。
+
+env（新生成两对生产 HMAC 密钥，值只落在 600 权限 env 文件，未回显）：
+- 在场 `/root/fullyu/apps/server/.env.local` +2 键（备份 `.bak-jb-20261211-204732`）；时叙 `/etc/teahour/api.env` +3 键（`COUPON_ID=joint-tea-1`）；轻疗 `/etc/fullyu/qingliao.env` +13 键（ENABLED/499/id=10/count=2/PRODUCT_CODE=FY_JOINT90/两 base-url/两对密钥，备份同名 bak）。
+
+部署与证据：
+- 推 main `a7556ea..d71745d`；`mp-env-gate` success。CI run `48785949923` build-check success、**deploy job 在「Deploy server over SSH」失败**：`prisma db push` 被生产库**历史破坏性漂移**（courses.type 转 enum、drop brand_issue_attempts/phone、去 BRAND_CARD、drop 备份表）拒绝，drift 守卫报缺 `CREATE TABLE joint_benefit_claims` 而中止；此时前端 dist 已替换、server dist 已删除。已手工按同流程补完：仅建 claim 表（additive）→ drift 复检 0 缺口 → tsc → `pm2 restart --update-env`；mp 后台/h5 由 CI 第 8 步已同步。探针：health 200（本机+公网）、未签名 hook 401、pm2 正常。**CI 该 run 仍显示 failure（记录保留），后续 presence 任何 schema 变更仍需先手工 additive DDL 才能过闸。**
+- 时叙：备份 `/opt/teahour/backups/joint-benefit-deploy-20261211-205515/`（server dist + schema）；schema 同步 + 生产 `prisma generate` + dist rsync + 重启。**事故**：root 生成 client 使引擎 `.so.node` 权限 711，teahour 用户 dlopen 被拒，服务 502 约 3 分钟；`chmod 755` 后恢复。探针：health 200（本机+公网）、hook 401、journal 确认 `JointBenefitModule` 与 `/api/hooks/joint-benefit(/revoke)` 路由。
+- CRM：`build:mysql` 后 rsync dist 到 `/opt/fullyu-crm/apps/server/dist`（备份 `/root/backups/joint-benefit-crm-20261211-205724/server-dist.tgz`），重启 `fullyu-crm`；health 200、未授权 `bundle-revoke` 返回 401 信封（HTTP 200）。
+- 轻疗后端：jar sha256 `3d38b016…`（311,864,784B，main 构建）。`deploy-prod.sh`（`PF_DB_HOST=root@120.55.36.3` 真实库对账）：预检 GO（0 FAIL，179 表，0 缺失/0 漂移），快照 `test-cityretreat:/opt/fullyu-mall-backups/db/tou_mall_current-20261211T125840Z.sql.gz`（179 表），备份 `/server/java/fully/backup/20261211-211243`（旧 jar `cacc3e96…`），new pid 71051、HEALTH_OK、env 29 键齐、三类指纹 0、冒烟 3 项 PASS。进程 environ 13 个 JOINT_BENEFIT_* 键齐；`admin/page`、`status`、`order` 未登录均 401 信封。今日日志 ERROR 20 条均为旧进程（上午会员卡事故）残留。
+- 管理端 dist：`release-dist.mjs --env prod` 于 `d71745d`（25/25 标记，入口 `app.84b7dc11…`，包 sha256 `d2e49154…`），tar 覆盖 `/server/www/fully/dist`（备份 `dist.bak-jb-20261211-210845.tgz`）；`/` 200，`build-info.json` 回读 commit `d71745d`/env prod，入口 200。
+- tag：`prod-presence-20261211-2104-joint-benefit`、`prod-shixu-20261211-2056-joint-benefit`、`prod-crm-20261211-2057-joint-benefit`、`prod-qingliao-mall-api-20261211-2112-joint-benefit`（均指向 `d71745d`，已推 origin）。
+
+未做/待授权：真实 ¥499 生产下单→支付→发券→三端领取的端到端（属真实扣款，需当次授权；测试环境已具备 testMode 模拟支付链路）；小程序正式版提审/发布（体验版 1.0.27 运行时 trial→测试环境，正式版另行授权）；生产后台「联合权益」菜单的登录态点验。
+
+回滚：轻疗置空 `JOINT_BENEFIT_ENABLED` 并重启回到关闭态；换回备份 jar（`backup/20261211-211243`）；时叙/在场/CRM 解各端 dist 备份重启；管理端解 `dist.bak-jb-20261211-210845.tgz`；DB 新增表与模板旧代码不读，可保留（轻疗三表删除脚本见 PENDING-PROD §21）。
