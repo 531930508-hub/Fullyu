@@ -53,13 +53,12 @@
         <text v-if="enrollDeadlineText" class="secondary">{{ tr('报名截止', 'Enrollment deadline') }} {{ enrollDeadlineText }}</text>
       </view>
 
-      <template v-if="courseDescription || course.targetAudience.length || course.learningGoals || course.materials.length || course.notice || course.gallery.length">
+      <template v-if="courseDescription || course.targetAudience.length || course.learningGoals || course.notice || course.gallery.length">
         <view class="section-heading"><text class="serif">{{ tr('课程信息', 'About') }}</text><text class="caption">About</text></view>
         <view class="card prose">
           <text v-if="courseDescription" class="course-desc">{{ courseDescription }}</text>
           <template v-if="course.targetAudience.length"><text class="subheading">{{ tr('适合谁', 'Who it is for') }}</text><text v-for="item in course.targetAudience" :key="item" class="body-line">{{ item }}</text></template>
           <template v-if="course.learningGoals"><text class="subheading">{{ tr('你会体验', 'What you will experience') }}</text><text class="body-line">{{ course.learningGoals }}</text></template>
-          <template v-if="course.materials.length"><text class="subheading">{{ tr('课前准备', 'Before class') }}</text><text v-for="item in course.materials" :key="item" class="body-line">{{ item }}</text></template>
           <template v-if="course.notice"><text class="subheading">{{ tr('预约须知', 'Booking notes') }}</text><text class="body-line">{{ course.notice }}</text></template>
           <scroll-view v-if="course.gallery.length" scroll-x class="gallery-scroll"><view class="gallery-list"><image v-for="(img, index) in course.gallery" :key="img" class="gallery-image" :src="img" mode="aspectFill" @tap="previewGallery(index)" /></view></scroll-view>
         </view>
