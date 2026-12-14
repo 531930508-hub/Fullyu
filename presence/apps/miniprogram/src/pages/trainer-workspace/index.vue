@@ -10,7 +10,7 @@
     <view v-else class="content">
       <view class="greeting"><text class="greeting-title serif">{{ tr(`${userStore.userInfo?.nickname || '老师'}，欢迎回来`, `Welcome back, ${userStore.userInfo?.nickname || 'guide'}`) }}</text><text class="secondary">{{ todayLabel }} · {{ tr(`今天 ${todaySchedule.length} 门课程`, `${todaySchedule.length} classes today`) }}</text></view>
 
-      <view class="section-heading"><text class="serif">{{ tr('今日课程', "Today's classes") }}</text><text class="caption">Today</text></view>
+      <view class="section-heading"><text class="serif">{{ tr('今日课程', "Today's classes") }}</text><text v-if="!isEnglish()" class="caption">Today</text></view>
       <view class="card">
         <view v-if="todaySchedule.length" class="schedule-list">
           <view v-for="item in todaySchedule" :key="item.id" class="schedule-item">
@@ -31,26 +31,26 @@
         <text class="secondary metric-note">{{ tr('时长与收益按接口返回的已完成课程统计；收益为估算，不代表已结算或到账金额。', 'Hours and income are based on completed classes returned by the API. Income is an estimate, not a settlement or received amount.') }}</text>
       </view>
 
-      <view class="section-heading"><text class="serif">{{ tr('快捷入口', 'Shortcuts') }}</text><text class="caption">Shortcuts</text></view>
+      <view class="section-heading"><text class="serif">{{ tr('快捷入口', 'Shortcuts') }}</text><text v-if="!isEnglish()" class="caption">Shortcuts</text></view>
       <view class="card shortcuts">
         <button class="shortcut" @tap="scrollTo('upcoming')"><PresenceIcon name="calendar" :size="40" /><text>{{ tr('近期安排', 'Upcoming') }}</text></button>
         <button class="shortcut" @tap="scrollTo('income')"><PresenceIcon name="chart" :size="40" /><text>{{ tr('收益记录', 'Income records') }}</text></button>
       </view>
 
-      <view id="upcoming" class="section-heading"><text class="serif">{{ tr('近期课程安排', 'Upcoming schedule') }}</text><text class="caption">Upcoming</text></view>
+      <view id="upcoming" class="section-heading"><text class="serif">{{ tr('近期课程安排', 'Upcoming schedule') }}</text><text v-if="!isEnglish()" class="caption">Upcoming</text></view>
       <view class="card">
         <view v-if="upcomingCourses.length" class="course-list"><button v-for="course in upcomingCourses" :key="course.id" class="course-item" @tap="goDetail(course.id)"><view class="date-block"><text class="date-day latin">{{ course.day }}{{ tr('日', '') }}</text><text class="secondary">{{ weekdayLabel(course.weekday) }}</text></view><view class="grow"><text class="course-name">{{ course.name }}</text><text class="secondary">{{ course.time }} · {{ course.venue || tr('场地待确认', 'Venue TBC') }}</text><text class="secondary">{{ tr(`已约 ${course.enrolled} / ${course.max} 人`, `${course.enrolled} / ${course.max} booked`) }}</text></view><PresenceIcon name="arrow" :size="28" /></button></view>
         <PageState v-else state="empty" :title="tr('暂无近期课程', 'No upcoming classes')" :message="tr('新课程发布后会同步到这里。', 'New classes will appear here once published.')" />
       </view>
 
-      <view id="income" class="section-heading"><text class="serif">{{ tr('课程收益记录', 'Class income records') }}</text><text class="caption">Records</text></view>
+      <view id="income" class="section-heading"><text class="serif">{{ tr('课程收益记录', 'Class income records') }}</text><text v-if="!isEnglish()" class="caption">Records</text></view>
       <view class="card">
         <text class="secondary">{{ tr(`已完成课程 · 最近 ${incomeRecords.length} 条，非结算明细`, `Completed classes · latest ${incomeRecords.length} records, not a settlement statement`) }}</text>
         <view v-if="incomeRecords.length" class="income-list"><view v-for="item in incomeRecords" :key="item.id" class="income-item"><view class="grow"><text class="course-name">{{ item.course }}</text><text class="secondary">{{ localizeServerDate(item.date) }} · {{ tr(`${item.hours} 小时`, `${item.hours} hrs`) }} · {{ tr(`${item.students} 人`, `${item.students} students`) }}</text></view><text class="income-amount latin">¥{{ item.amount }}</text></view></view>
         <PageState v-else state="empty" :title="tr('暂无已完成课程记录', 'No completed class records')" />
       </view>
 
-      <view class="section-heading"><text class="serif">{{ tr('本周签到概览', 'Weekly attendance') }}</text><text class="caption">Attendance</text></view>
+      <view class="section-heading"><text class="serif">{{ tr('本周签到概览', 'Weekly attendance') }}</text><text v-if="!isEnglish()" class="caption">Attendance</text></view>
       <view class="card">
         <view class="stats-row"><view class="stat"><text class="stat-value latin">{{ checkin?.weekStudents ? `${checkin.weekAttendanceRate}%` : '—' }}</text><text class="secondary">{{ tr('当前签到率', 'Check-in rate') }}</text></view><view class="stat"><text class="stat-value latin">{{ checkin?.weekAbsent ?? '—' }}</text><text class="secondary">{{ tr('未签到人次', 'Not checked in') }}</text></view><view class="stat"><text class="stat-value latin">{{ checkin?.weekStudents ?? '—' }}</text><text class="secondary">{{ tr('预约人次', 'Bookings') }}</text></view></view>
         <text class="secondary metric-note">{{ tr('本周为周一至周日，包含尚未开始的课程，未签到不等于缺勤。', 'The week runs Monday to Sunday and includes classes that have not started. Not checking in is not the same as absence.') }}</text>

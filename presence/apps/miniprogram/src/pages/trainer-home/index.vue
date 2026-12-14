@@ -19,10 +19,10 @@
         </view>
       </view>
 
-      <view class="section-heading"><text class="serif">{{ tr('关于我', 'About') }}</text><text class="caption">About</text></view>
+      <view class="section-heading"><text class="serif">{{ tr('关于我', 'About') }}</text><text v-if="!isEnglish()" class="caption">About</text></view>
       <view class="card"><text class="bio-text">{{ trainer.bio || tr('导师还未填写简介。', 'The trainer has not added a bio yet.') }}</text><view v-if="trainer.specialties.length" class="tags expertise"><text v-for="tag in trainer.specialties" :key="tag" class="tag">{{ tag }}</text></view></view>
 
-      <view class="section-heading"><text class="serif">{{ tr('近期课程', 'Upcoming classes') }}</text><text class="caption">Upcoming</text></view>
+      <view class="section-heading"><text class="serif">{{ tr('近期课程', 'Upcoming classes') }}</text><text v-if="!isEnglish()" class="caption">Upcoming</text></view>
       <view v-if="trainer.upcomingCourses.length" class="course-list">
         <button v-for="course in trainer.upcomingCourses" :key="course.id" class="card course-item" @tap="goDetail(course.id)">
           <view class="date-block"><PresenceIcon name="calendar" :size="36" /><text>{{ formatDate(course.date) }}</text></view>

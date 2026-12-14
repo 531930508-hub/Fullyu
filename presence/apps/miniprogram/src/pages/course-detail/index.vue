@@ -44,7 +44,7 @@
         <button class="waitlist-view" @tap="goBookings">{{ myWaitlist.status === 'PENDING_PAYMENT' ? tr('去支付预付款', 'Pay prepayment') : tr('查看候补订单', 'View waitlist order') }}</button>
       </view>
 
-      <view class="section-heading"><text class="serif">{{ tr('开课安排', 'Schedule') }}</text><text class="caption">Schedule</text></view>
+      <view class="section-heading"><text class="serif">{{ tr('开课安排', 'Schedule') }}</text><text v-if="!isEnglish()" class="caption">Schedule</text></view>
       <view class="card">
         <view class="info-row"><PresenceIcon name="calendar" :size="34" /><view class="grow"><text>{{ formatDate(course.startDate) }} {{ course.startTime }}–{{ course.endTime }}</text><text v-if="course.duration || course.type === 'SERIES'" class="secondary">{{ course.duration ? tr(`${course.duration} 分钟`, `${course.duration} min`) : '' }}{{ course.type === 'SERIES' ? tr(' · 按系列整体报名', ' · Enrol for the full series') : '' }}</text></view></view>
         <view class="info-row"><PresenceIcon name="pin" :size="34" /><view class="grow"><text>{{ course.venue?.name || tr('场地待确认', 'Venue TBC') }}</text><text v-if="course.venue?.address" class="secondary">{{ course.venue.address }}</text></view></view>
@@ -54,7 +54,7 @@
       </view>
 
       <template v-if="courseDescription || course.targetAudience.length || course.learningGoals || course.notice || course.gallery.length">
-        <view class="section-heading"><text class="serif">{{ tr('课程信息', 'About') }}</text><text class="caption">About</text></view>
+        <view class="section-heading"><text class="serif">{{ tr('课程信息', 'About') }}</text><text v-if="!isEnglish()" class="caption">About</text></view>
         <view class="card prose">
           <text v-if="courseDescription" class="course-desc">{{ courseDescription }}</text>
           <template v-if="course.targetAudience.length"><text class="subheading">{{ tr('适合谁', 'Who it is for') }}</text><text v-for="item in course.targetAudience" :key="item" class="body-line">{{ item }}</text></template>
@@ -64,7 +64,7 @@
         </view>
       </template>
 
-      <view class="section-heading"><text class="serif">{{ tr('带领导师', 'Your guide') }}</text><text class="caption">Guide</text></view>
+      <view class="section-heading"><text class="serif">{{ tr('带领导师', 'Your guide') }}</text><text v-if="!isEnglish()" class="caption">Guide</text></view>
       <button v-if="course.trainer?.id" class="card trainer-card" @tap="goTrainer">
         <image v-if="course.trainer.avatar" class="avatar" :src="course.trainer.avatar" mode="aspectFill" />
         <view v-else class="avatar avatar-placeholder"><PresenceIcon name="user" :size="44" /></view>
@@ -74,14 +74,14 @@
       <view v-else class="card"><text class="secondary">{{ tr('导师信息待公布', 'Guide to be announced') }}</text></view>
 
       <template v-if="course.type === 'SERIES'">
-        <view class="section-heading"><text class="serif">{{ tr('系列课表', 'Syllabus') }}</text><text class="caption">Syllabus</text></view>
+        <view class="section-heading"><text class="serif">{{ tr('系列课表', 'Syllabus') }}</text><text v-if="!isEnglish()" class="caption">Syllabus</text></view>
         <view class="card">
           <view v-for="(session, index) in syllabus" :key="index" class="session-row"><view class="session-index">{{ tr(`第 ${index + 1} 节`, `Session ${index + 1}`) }}</view><view class="grow"><text>{{ session.title }}</text><text v-if="session.content" class="secondary">{{ session.content }}</text><text v-if="session.date" class="secondary">{{ formatDate(session.date) }} {{ session.startTime || '' }}</text></view></view>
           <text v-if="!syllabus.length" class="secondary">{{ tr('详细课表待公布。', 'The detailed syllabus will be announced.') }}</text>
         </view>
       </template>
 
-      <view class="section-heading"><text class="serif">{{ tr('价格与权益', 'Price') }}</text><text class="caption">Price</text></view>
+      <view class="section-heading"><text class="serif">{{ tr('价格与权益', 'Price') }}</text><text v-if="!isEnglish()" class="caption">Price</text></view>
       <view class="card">
         <view class="price-display"><text class="price latin">¥{{ toYuan(displayPrice) }}</text><text class="secondary">/ {{ course.type === 'SERIES' ? tr('系列', 'series') : tr('人', 'person') }}</text></view>
         <text class="secondary">{{ priceCaption }}</text>
@@ -89,7 +89,7 @@
         <view v-if="course.reviewSeeds > 0" class="kv"><text>{{ tr('评价奖励', 'Review reward') }}</text><text>{{ course.reviewSeeds }} {{ tr('积分', 'points') }} / {{ tr('人', 'person') }}</text></view>
       </view>
 
-      <view class="section-heading"><text class="serif">{{ tr('退款规则', 'Refund policy') }}</text><text class="caption">Policy</text></view>
+      <view class="section-heading"><text class="serif">{{ tr('退款规则', 'Refund policy') }}</text><text v-if="!isEnglish()" class="caption">Policy</text></view>
       <view class="card">
         <view v-for="(rule, index) in course.refundRules" :key="index" class="kv"><text>{{ formatRefundTime(rule) }}</text><text class="refund-value">{{ Number(rule.refundPercent) === 0 ? tr('不可退', 'Non-refundable') : tr(`退 ${rule.refundPercent}%`, `${rule.refundPercent}% refund`) }}</text></view>
         <text v-if="!course.refundRules.length" class="secondary">{{ tr('暂无退款规则。', 'No refund policy listed.') }}</text>

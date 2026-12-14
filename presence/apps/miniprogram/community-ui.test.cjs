@@ -117,7 +117,7 @@ test('5页采用v2公共状态/封面/令牌，Vue脚本模板均可编译', () 
     assert.match(source, /PageState/, name)
     assert.match(source, /BrandCover/, name)
     assert.match(source, /safe-area-inset-bottom/, name)
-    assert.doesNotMatch(source, /#584219|#EAE0D7|#3F2F10|#FBF8F3|#A78E70|WORKSPACE_STATS|LEADERBOARD|DAILY_QUIZ|CHECKIN|CHALLENGE|Math\.random|randomuser\.me/i, name)
+    assert.doesNotMatch(source, /#584219|#EAE0D7|#3F2F10|#FBF8F3|#A78E70|\bWORKSPACE_STATS\b|\bLEADERBOARD\b|\bDAILY_QUIZ\b|\bCHECKIN\b|\bCHALLENGE\b|Math\.random|randomuser\.me/i, name)
     assert.doesNotMatch(source, /margin(?:-top)?:\s*-\d/, name)
   }
 })

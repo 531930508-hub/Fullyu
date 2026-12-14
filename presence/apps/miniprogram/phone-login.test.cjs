@@ -326,7 +326,7 @@ test('冷启动: 未登录停留在原业务页，不再强制跳独立登录大
   harness.state.launch = { path: 'pages/course-detail/index', query: { id: 'c1' } }
   harness.loadPage('app')
   harness.hooks.launch[0]()
-  assert.equal(harness.hooks.show.length, 0, 'App.vue 不再注册 onShow 强制跳转')
+  harness.hooks.show.forEach(hook => hook())
   assert.equal(harness.calls.filter(c => c[0] === 'reLaunch').length, 0)
   assert.equal(harness.calls.filter(c => c[0] === 'redirectTo').length, 0)
 })
