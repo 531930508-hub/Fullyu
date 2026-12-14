@@ -333,8 +333,8 @@ function clone<T>(value: T): T {
 export async function loadBrandMember(): Promise<BrandMemberData> {
   if (isMock) return clone({ ...mockState, products: MOCK_PRODUCTS })
   const [me, catalog] = await Promise.all([
-    get<BrandMemberData>('/member/brand/me'),
-    get<{ products: BrandCardProduct[] }>('/member/brand/products').catch(() => null)
+    get<BrandMemberData>('/member/brand/me', undefined, { silent: true }),
+    get<{ products: BrandCardProduct[] }>('/member/brand/products', undefined, { silent: true }).catch(() => null)
   ])
   const products =
     catalog && Array.isArray(catalog.products) && catalog.products.length

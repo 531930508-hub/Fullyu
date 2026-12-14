@@ -69,7 +69,7 @@ export function listMyOrders(status?: string) {
 
 /** 首页下一场已支付课程（轻量查询，不拉取全部订单） */
 export function fetchNextCourse() {
-  return get<OrderItem | null>('/orders/next-course')
+  return get<OrderItem | null>('/orders/next-course', undefined, { silent: true })
 }
 
 /** 取消订单 */
