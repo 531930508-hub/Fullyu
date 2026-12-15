@@ -36,6 +36,9 @@ public class RefundApplyService extends BaseService<RefundApplyMapper, RefundApp
     OrderDetailService orderDetailService;
     @Autowired
     @Lazy
+    CustomerService customerService;
+    @Autowired
+    @Lazy
     CustomerCouponService customerCouponService;
     @Autowired
     @Lazy
@@ -172,10 +175,27 @@ public class RefundApplyService extends BaseService<RefundApplyMapper, RefundApp
     @Override
     public RefundApply detail(Long approvalId) {
         RefundApply refundApply = getRefundApply(approvalId);
+        Order order = null;
         if (refundApply.getOrderId() != null) {
-            Order order = orderService.getById(refundApply.getOrderId());
-            String code = order.getCode();
-            refundApply.setOrderCode(code);
+            order = orderService.getById(refundApply.getOrderId());
+            if (order != null) {
+                refundApply.setOrderCode(order.getCode());
+                refundApply.setOrderPayAmount(order.getPayAmount());
+                if (order.getCreateTime() != null) {
+                    refundApply.setOrderDate(order.getCreateTime().toLocalDate());
+                }
+            }
+        }
+        Long customerId = refundApply.getCustomerId();
+        if (customerId == null && order != null) {
+            customerId = order.getCustomerId();
+        }
+        if (customerId != null) {
+            Customer customer = customerService.getById(customerId);
+            if (customer != null) {
+                refundApply.setCustomerPhone(customer.getPhone());
+                refundApply.setCustomerNickname(customerService.findCustomerNickname(customer));
+            }
         }
         return refundApply;
     }

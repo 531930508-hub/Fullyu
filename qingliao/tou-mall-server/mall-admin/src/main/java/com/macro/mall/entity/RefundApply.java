@@ -8,6 +8,7 @@ import lombok.Getter;
 import lombok.Setter;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 /**
@@ -73,6 +74,19 @@ public class RefundApply extends BaseEntity {
 
     @TableField(exist = false)
     private String orderCode;
+
+    @TableField(exist = false)
+    private String customerPhone;
+
+    @TableField(exist = false)
+    private String customerNickname;
+
+    @TableField(exist = false)
+    @JsonFormat(pattern = "yyyy-MM-dd")
+    private LocalDate orderDate;
+
+    @TableField(exist = false)
+    private BigDecimal orderPayAmount;
 
     @TableField(exist = false)
     private Integer cancelOrderType;
