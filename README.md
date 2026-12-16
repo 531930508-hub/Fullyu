@@ -8,7 +8,7 @@
 | `shixu/` | 时叙（茶饮零售） | `teahour.fullyu.cn` | 121.40.119.57 | 小程序 + 后台 + API | 自有前端 + NestJS |
 | `crm/` | 品牌会员 CRM | `crm.fullyu.cn` | 121.40.119.57 | 后台 + 小程序 + 游戏化模块 | React + NestJS |
 | `qingliao/apps/miniprogram` | 轻疗小程序（appid `wxeb4e8a99b7eeebf8`） | 微信小程序（单独编译上传） | — | 小程序 | uni-app(Vue3) |
-| `qingliao/tou-mall-server` | 轻疗商城后台 API（admin / portal） | `cityretreat.fullyu.cn`（旧名 `manage.fullytherapy.com`） | 8.133.6.18 | 双 Spring Boot 服务 | Java 8 + Spring Boot + MyBatis-Plus |
+| `qingliao/tou-mall-server` | 轻疗商城后台 API（admin / portal） | `cityretreat.fullyu.cn`（`manage.fullytherapy.com` 已于 2026-12-17 下线） | 8.133.6.18 | 双 Spring Boot 服务 | Java 8 + Spring Boot + MyBatis-Plus |
 | `qingliao/tou-mall-admin-web` | 轻疗商城管理后台前端 | 同上 | 8.133.6.18 | 静态站点 | Vue2 + Element UI |
 
 > 域名唯一事实源是 `docs/deploy/domains.tsv`，本表只是索引；两者冲突以 tsv 为准。
