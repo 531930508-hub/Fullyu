@@ -16,6 +16,7 @@ import com.macro.mall.common.service.RedisService;
 import com.macro.mall.entity.Order;
 import com.macro.mall.pay.DgPayNotifyParser;
 import com.macro.mall.pay.DgPaySignUtils;
+import com.macro.mall.pay.DouGongPayClient;
 import com.macro.mall.pay.PayCert;
 import com.macro.mall.pay.PayChannel;
 import com.macro.mall.pay.PayService;
@@ -73,17 +74,15 @@ public class DyPayController {
     private GiftCardPaymentService giftCardPaymentService;
     @Autowired
     private JointBenefitService jointBenefitService;
+    @Autowired
+    private DouGongPayClient douGongPayClient;
 
     // 64x64 logo
     private static final String logoStr = "/9j/4AAQSkZJRgABAQEAYABgAAD/4QC+RXhpZgAATU0AKgAAAAgABgESAAMAAAABAAEAAAEaAAUAAAABAAAAVgEbAAUAAAABAAAAXgEoAAMAAAABAAIAAAITAAMAAAABAAEAAIdpAAQAAAABAAAAZgAAAAAAAABgAAAAAQAAAGAAAAABAAaQAAAHAAAABDAyMTCRAQAHAAAABAECAwCgAAAHAAAABDAxMDCgAQADAAAAAf//AACgAgAEAAAAAQAAAfSgAwAEAAAAAQAAAfQAAAAAAAD/2wBDAAIBAQIBAQICAgICAgICAwUDAwMDAwYEBAMFBwYHBwcGBwcICQsJCAgKCAcHCg0KCgsMDAwMBwkODw0MDgsMDAz/2wBDAQICAgMDAwYDAwYMCAcIDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAz/wAARCABAAEADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD9hMb2/wDr05ee/T0pEdiFBG1sAnHb6U/PGea887Qx3/rQku//APXXK/GT4vaf8DvBseuapZ6pfWs2qado6RaekUkzXF/ew2NsMSSRoFa4uIULFgF35PAJDovikmmRXtx4i0PVvBmmafaPeXGqa5dadHYoisqtvmhupRGRuB/ebAQGwTggHMkPlbVzqNxyO1KJFZ2UMu5cMwz8wBzj88H8jXE6j+0X4Ns/Cnh3XLPXrHxBo/ijXbTw5pt7olzHqNtcXl1L5UY8yJim0Nncdx2gHgnAOn8OviXo/wAVF1yfSftD/wDCOa3e+HbtpYfLxdWrhJgvJ3IG4DcZwSODy4yT0uHJJK7R0jHDH/Gk6dfX8qD0+bp1OaVm7++BVEjF4Xtjvmkzhx024x16H/P9KaTnd83HXrTy3eoKPFv+Cgdk2pfs4WtqslxG1x498CxB4DtlTPjHRRlDzhh1BweRVn9pXVrr4EfDDT9eTxl4i0vS7HxdoUmu6reXqMtjpT6hDDdmWVkxDb+VKTLJx5abn3oELj2FHZH3KzL1zg+owef85rJ8ffEXSPhD4F1bxV4g1i00HQfDlq+oajqNzIY4rKCMZd2I56ZAABJJAAJIBmUbpmlOpa0bX1+/b/I+VfH/AMWB8b9Uj1zS/FUfjTwaP2gfCVn4av7S7jvdOe2jsdPkuhaTx5WaJb2W8VnDuqukkYYCLYvrH7EuRpHxYYg7T8WPFBBx1H23B+vII49K9ntNcj1/T7e/tb6O+tNQgSe3uoLgTRXULqGR0kUkOjKVKspIIIIJGDUjSs5G5iSBge3pSjStLmuVKteHIkIB/u/gPWgcDnFG/H+PpRj5a3Och6evXj2p+NwOenTpTOvUfnQpJPYjnp/KsyiRRkj0+lfEf7YXxtTX/GfiP/hJpLa8tPhDrtp5PhR7ezutFvNQFpZX0d3dRvqVrfao0MV/ZzRxxwR20DlvMSd40ni+2snP1NfGfxV+GXhf9oP4s+N/Bvh3xP4hutc+KXirUNbkm0zTbOWySPw7p3hrTNT0kzTTgrJJLHBEtwqYillnDKVh3PjWu46bnVhOXnvLb+r/AIXIfA1p4u0346aXo/gT4rXnhrV9Y8W+ILLxFoI8GRv4NvzpNzbf2pPY2txqFzdaZNI15lDBcGGeUs728JZ5G+1sgSHbkdwK+QfAnjT4Zr8RPBHx9i8YatoPgXxYdTew0DUtCNpNpGsa9qMFte3eoTvI0kcZvbOKz2BPKgnlBMvlSRkfXhjKuytlWU4IPUU6AsVq1/lbW/prbQX7358GkPT+VCtuP3vzFGcHPtitzlI+mWPX86XG4/54pg57U4HntUjJIpDFMrKQGjOQc9K8X8Rf8E9vhD4h8E+EfDn/AAil3ouk+BPt39gLoPiDU9FuNO+3SLLeAT2dxFK6zyIjuJHYMyqTyK9kJ5/h/wAacDlv8/4UnFPcqNSUfhdv6/4LPE/Dv/BOb4OeHrvWLi48Mal4lm13S/7Evf8AhKfE+reJFksvtMF0YVXULmYRqbi2t5DsCndBGc8CvcJnaWRmyGZmy7M3r39z+X+MJzjjr6YqQ8j19j3HSnFJbBOpKXxO4feGP4e/PUc8Y/z/AInl5T5R9KakjNH90x9RhsevHTNKBx7Y6VRmf//Z";
 
     @RequestMapping("callback")
-    public void handleRedirect(HttpServletRequest request) throws IOException {
+    public void handleRedirect(HttpServletRequest request, HttpServletResponse response) throws IOException {
         try {
-            // 汇付斗拱 v2 异步通知是 form-urlencoded（resp_code/resp_desc/sign/resp_data），
-            // 旧版 JSON + MD5 验签只适用于历史回调格式。
-            // 这里必须直接读取原始请求体：若方法同时声明 @RequestParam/@RequestBody，
-            // 容器解析 form 参数时会消费掉请求体，验签拿到的内容与汇付签名原文不一致。
             String msgBody = readRequestBody(request);
             String contentType = request.getContentType();
             boolean formNotify = contentType != null
@@ -92,32 +91,59 @@ public class DyPayController {
                 handleFormNotify(msgBody);
                 return;
             }
-            String sign = request.getParameter("sign");
-            log.info("dougong pay mall webhook sign: {}", sign);
-            log.info("dougong pay mall webhook mgsBody: {}", msgBody);
-            // 加签校验
-            boolean isValid = DgPaySignUtils.verifySign(msgBody, PayCert.signSecret, sign);
 
-            log.info("dougong pay mall webhook valid: {}", isValid);
-            if (!isValid) {
-                log.error("dougong pay sign err");
+            // 空的请求体（浏览器直接访问、汇付连通性探测）：无业务行为直接返回
+            if (!StringUtils.hasText(msgBody)) {
                 return;
             }
 
-            JSONObject body = JSON.parseObject(msgBody);
-            // 获取事件类型
-            String eventDefineNo = body.getString("event_define_no");
+            String sign = request.getParameter("sign");
+            log.info("dougong pay mall webhook sign: {}", sign);
+            log.info("dougong pay mall webhook mgsBody: {}", msgBody);
+            boolean isValid = DgPaySignUtils.verifySign(msgBody, PayCert.signSecret, sign);
+            log.info("dougong pay mall webhook valid: {}", isValid);
 
+            // 报文必须先可解析，不可解析则拒收
+            JSONObject body;
+            try {
+                body = JSON.parseObject(msgBody);
+            } catch (Exception e) {
+                log.error("dougong pay webhook 报文非法 JSON，拒收", e);
+                response.sendError(400);
+                return;
+            }
+            if (body == null) {
+                log.error("dougong pay webhook 报文为空对象，拒收");
+                response.sendError(400);
+                return;
+            }
+
+            String eventDefineNo = body.getString("event_define_no");
             String transStat = body.getString("trans_stat");
             log.info("dougong pay mall webhook transStat: {}", transStat);
 
-            if (eventDefineNo.equals("refund.standard")) {
-                // 退款
+            // 退款事件只能凭签名放行。未验签时维持原行为（收下不处理），
+            // 因为退款状态由 refundPay 的同步返回落库，通知只是二次确认。
+            if ("refund.standard".equals(eventDefineNo)) {
+                if (!isValid) {
+                    log.error("dougong pay 退款通知未验签，跳过处理 org_req_seq_id={}",
+                            body.getString("org_req_seq_id"));
+                    return;
+                }
                 doHandleRefund(body);
                 return;
             }
 
-            if (!transStat.equals("S")) {
+            // opps-webhook 通知不附带任何签名（2026-12-17 抓包确认）；
+            // 支付事件未验签时通过主动查单核实，核实通过才允许结算
+            if (!isValid) {
+                if (!"S".equals(transStat) || !corroborateByQuery(body)) {
+                    response.sendError(400);
+                    return;
+                }
+            }
+
+            if (!"S".equals(transStat)) {
                 return;
             }
 
@@ -653,6 +679,75 @@ public class DyPayController {
             return giftCardPaymentService.buildQrPayOrder(orderSn, payChannel);
         }
         return orderService.getDougongWapPayOrder(orderSn);
+    }
+
+    /**
+     * 未验签的支付通知，先向汇付查单核实这笔收款是否真实成功。
+     * <p>
+     * opps-webhook 通道既不在 URL 上带 sign，也不带任何签名头，报文本身不可信。
+     * 查单走的是我们自己的商户证书 + 汇付 API，因此核实结果可信；
+     * 通知里的 mer_ord_id 只用来定位要查哪一笔，金额以查单返回为准。
+     *
+     * @return 查单确认收款成功且金额与通知一致返回 true
+     */
+    private boolean corroborateByQuery(JSONObject body) {
+        String merOrdId = body.getString("mer_ord_id");
+        // 查单要的是下单请求日期（org_req_date）；trans_order_info.req_date 是原值，
+        // 顶层 trans_date 是成交日期，跨零点付款时两者可能差一天，故优先前者
+        JSONObject orderInfo = body.getJSONObject("trans_order_info");
+        String reqDate = orderInfo == null ? null : orderInfo.getString("req_date");
+        if (!StringUtils.hasText(reqDate)) {
+            reqDate = body.getString("trans_date");
+        }
+        String notifyAmt = body.getString("trans_amt");
+        if (!StringUtils.hasText(merOrdId) || !StringUtils.hasText(reqDate)) {
+            log.warn("dougong webhook 核实失败：缺少 mer_ord_id 或请求日期");
+            return false;
+        }
+
+        // 商城订单按店铺选商户号；礼品卡/合并支付/品牌卡/联合权益没有 Order 行，
+        // 退而用通知里的 huifu_id（查单侧会校验必须是我方商户号之一）
+        Order order = orderService.getByOrderSn(cleanOrderSn(merOrdId));
+        Map<String, Object> resp = order != null
+                ? douGongPayClient.queryTransStat(order, merOrdId, reqDate)
+                : douGongPayClient.queryTransStat(body.getString("huifu_id"), merOrdId, reqDate);
+        if (resp == null) {
+            log.warn("dougong webhook 核实失败：查单无结果 merOrdId={} huifuId={}",
+                    merOrdId, body.getString("huifu_id"));
+            return false;
+        }
+        Object statObj = resp.get("trans_stat");
+        Object amtObj = resp.get("trans_amt");
+        if (statObj == null || amtObj == null) {
+            log.warn("dougong webhook 核实失败：查单无此交易 merOrdId={} reqDate={} resp_code={}",
+                    merOrdId, reqDate, resp.get("resp_code"));
+            return false;
+        }
+        if (!"S".equals(String.valueOf(statObj))) {
+            log.warn("dougong webhook 核实失败：交易未成功 merOrdId={} reqDate={} trans_stat={}",
+                    merOrdId, reqDate, statObj);
+            return false;
+        }
+
+        BigDecimal queriedAmt;
+        BigDecimal notifyAmount;
+        try {
+            queriedAmt = new BigDecimal(String.valueOf(amtObj));
+            notifyAmount = new BigDecimal(notifyAmt);
+        } catch (NumberFormatException e) {
+            log.error("dougong webhook 核实失败：金额无法解析 merOrdId={} queried={} notify={}",
+                    merOrdId, amtObj, notifyAmt);
+            return false;
+        }
+        if (queriedAmt.compareTo(notifyAmount) != 0) {
+            log.error("dougong webhook 核实失败：通知金额与查单金额不一致 merOrdId={} notify={} queried={}",
+                    merOrdId, notifyAmt, queriedAmt);
+            return false;
+        }
+
+        log.info("dougong webhook 查单核实通过 merOrdId={} reqDate={} trans_amt={}",
+                merOrdId, reqDate, queriedAmt);
+        return true;
     }
 
     private String cleanOrderSn(String orderSn) {

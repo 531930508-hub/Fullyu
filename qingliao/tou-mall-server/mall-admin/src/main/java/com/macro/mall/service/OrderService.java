@@ -27,6 +27,7 @@ import com.macro.mall.enums.*;
 import com.macro.mall.mapper.OrderMapper;
 import com.macro.mall.membercard.calc.MemberCardPriceEngine;
 import com.macro.mall.membercard.dto.MemberCardPriceOption;
+import com.macro.mall.pay.DouGongPayClient;
 import com.macro.mall.pay.PayService;
 import com.macro.mall.pay.RefundPayResult;
 import com.macro.mall.service.approval.RefundApplyService;
@@ -128,6 +129,8 @@ public class OrderService extends BaseService<OrderMapper, Order> {
     ShopService shopService;
     @Autowired
     private RedisService redisService;
+    @Autowired
+    private DouGongPayClient douGongPayClient;
     @Autowired
     private PayService payService;
     @Autowired
@@ -3585,6 +3588,8 @@ public class OrderService extends BaseService<OrderMapper, Order> {
         if (StringUtils.isEmpty(orderSn)) {
             return false;
         }
+        // 带随机码的流水号要原样留给汇付查单，截断只用于查本地订单
+        String merOrdId = orderSn;
         if (orderSn.contains("A")) {
             orderSn = orderSn.substring(0, orderSn.lastIndexOf("A"));
         }
@@ -3596,6 +3601,71 @@ public class OrderService extends BaseService<OrderMapper, Order> {
         if (OrderState.PAID_NOT_COMMENT.getValue().equals(state) || OrderState.PAID_COMMENTED.getValue().equals(state)) {
             return true;
         }
+        // opps-webhook 异步通知不可验签（2026-12-17 抓包确认），
+        // 小程序问「付没付」时必须以查单结果为准，否则客人扣款却显示未付并可再付一次
+        if (OrderState.NOT_PAY.getValue().equals(state) || OrderState.TIMEOUT.getValue().equals(state)) {
+            return settleByQuery(order, merOrdId);
+        }
+        return false;
+    }
+
+    /**
+     * 主动向汇付核实收款并在确认成功时补结算。
+     *
+     * @param order    本地订单
+     * @param merOrdId 带随机码的商户订单号，如 S202612170056220A557
+     * @return 汇付确认收款成功并已结算返回 true
+     */
+    private boolean settleByQuery(Order order, String merOrdId) {
+        if (StringUtils.isEmpty(merOrdId) || !merOrdId.contains("A")) {
+            return false;
+        }
+        LocalDate payDate = LocalDate.now();
+        for (int back = 0; back < 2; back++) {
+            String reqDate = payDate.minusDays(back).format(DateTimeFormatter.BASIC_ISO_DATE);
+            Map<String, Object> resp = douGongPayClient.queryTransStat(order, merOrdId, reqDate);
+            if (resp == null) {
+                continue;
+            }
+            Object statObj = resp.get("trans_stat");
+            if (statObj == null || StringUtils.isEmpty(String.valueOf(statObj))) {
+                continue;
+            }
+            String transStat = String.valueOf(statObj);
+            if (!"S".equals(transStat)) {
+                log.info("汇付查单未成功 orderSn={} merOrdId={} reqDate={} trans_stat={}",
+                        order.getCode(), merOrdId, reqDate, transStat);
+                return false;
+            }
+
+            Object amtObj = resp.get("trans_amt");
+            if (amtObj == null) {
+                log.warn("汇付查单成功但无交易金额 orderSn={} merOrdId={} reqDate={}",
+                        order.getCode(), merOrdId, reqDate);
+                return false;
+            }
+            String transAmt = String.valueOf(amtObj);
+            Map<String, Object> paramMap = new HashMap<>();
+            paramMap.put("mchOrderNo", merOrdId);
+            paramMap.put("merOrdId", merOrdId);
+            paramMap.put("amount", new BigDecimal(transAmt)
+                    .multiply(BigDecimal.valueOf(100)).setScale(0, RoundingMode.HALF_UP).toString());
+            if (resp.get("hf_seq_id") != null) {
+                paramMap.put("hfSeqId", resp.get("hf_seq_id"));
+            }
+            if (resp.get("out_trans_id") != null) {
+                paramMap.put("outTransId", resp.get("out_trans_id"));
+            }
+            if (resp.get("party_order_id") != null) {
+                paramMap.put("partyOrderId", resp.get("party_order_id"));
+            }
+
+            log.info("汇付查单确认已收款，补结算 orderSn={} merOrdId={} reqDate={} trans_amt={}",
+                    order.getCode(), merOrdId, reqDate, transAmt);
+            handlePaySuccess(paramMap);
+            return true;
+        }
+        log.warn("汇付查单两天内均无此笔交易 orderSn={} merOrdId={}", order.getCode(), merOrdId);
         return false;
     }
 

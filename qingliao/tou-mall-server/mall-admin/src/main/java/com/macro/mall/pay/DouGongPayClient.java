@@ -425,6 +425,83 @@ public class DouGongPayClient implements IPayClient {
         }
     }
 
+    /**
+     * 商户证书是 SDK 全局单例（doInit1/2/3 都往 "default" 这个 key 上覆盖），
+     * 切证书与发请求必须原子，否则并发下会拿 A 商户的私钥去签 B 商户的 huifu_id。
+     */
+    public static final Object MERCHANT_LOCK = new Object();
+
+    /**
+     * 主动查单，以汇付的返回作为这笔收款是否成功的唯一依据。
+     * <p>
+     * opps-webhook 通道的异步通知既不在 URL 上带 sign，也不带任何签名头
+     * （2026-12-17 在 120.55 抓包确认），无法验签，因此通知只能当触发信号，
+     * 结算前必须用本接口向汇付核实。
+     *
+     * @param order    本地订单，用于选定与当初收款一致的商户号
+     * @param merOrdId 带随机码的商户订单号，如 S202612170056220A557
+     * @param reqDate  该笔收款的请求日期 yyyyMMdd（下单接口用的是发起支付当天）
+     * @return 汇付返回的原始字段；查询失败返回 null
+     */
+    public Map<String, Object> queryTransStat(Order order, String merOrdId, String reqDate) {
+        synchronized (MERCHANT_LOCK) {
+            try {
+                String huifuId = initCertForShop(order);
+                V3TradePaymentScanpayQueryRequest request = new V3TradePaymentScanpayQueryRequest();
+                request.setHuifuId(huifuId);
+                request.setOrgReqSeqId(merOrdId);
+                request.setOrgReqDate(reqDate);
+                Map<String, Object> resp = BasePayClient.request(
+                        request, request.getFunctionCode().getCode(), "default", false);
+                log.info("汇付查单 merOrdId={} reqDate={} huifuId={} resp_code={} resp_desc={} trans_stat={} trans_amt={}",
+                        merOrdId, reqDate, huifuId, resp.get("resp_code"), resp.get("resp_desc"),
+                        resp.get("trans_stat"), resp.get("trans_amt"));
+                return resp;
+            } catch (Exception e) {
+                log.error("汇付查单异常 merOrdId={} reqDate={}", merOrdId, reqDate, e);
+                return null;
+            }
+        }
+    }
+
+    /**
+     * 同上，但按通知里携带的 huifu_id 选商户证书。礼品卡/合并支付/品牌卡/联合权益
+     * 没有 Order 行可反查店铺，只能凭这个商户号查单；不属于我方商户号的直接拒绝。
+     */
+    public Map<String, Object> queryTransStat(String huifuId, String merOrdId, String reqDate) {
+        if (huifuId == null || huifuId.trim().isEmpty()) {
+            return null;
+        }
+        huifuId = huifuId.trim();
+        synchronized (MERCHANT_LOCK) {
+            try {
+                if (huifuId.equals(PayCert.sysId1)) {
+                    doInit1();
+                } else if (huifuId.equals(PayCert.sysId2)) {
+                    doInit2();
+                } else if (huifuId.equals(PayCert.sysId3)) {
+                    doInit3();
+                } else {
+                    log.warn("汇付查单拒绝：huifu_id 不属于已知商户 merOrdId={} huifuId={}", merOrdId, huifuId);
+                    return null;
+                }
+                V3TradePaymentScanpayQueryRequest request = new V3TradePaymentScanpayQueryRequest();
+                request.setHuifuId(huifuId);
+                request.setOrgReqSeqId(merOrdId);
+                request.setOrgReqDate(reqDate);
+                Map<String, Object> resp = BasePayClient.request(
+                        request, request.getFunctionCode().getCode(), "default", false);
+                log.info("汇付查单(按huifu_id) merOrdId={} reqDate={} huifuId={} resp_code={} resp_desc={} trans_stat={} trans_amt={}",
+                        merOrdId, reqDate, huifuId, resp.get("resp_code"), resp.get("resp_desc"),
+                        resp.get("trans_stat"), resp.get("trans_amt"));
+                return resp;
+            } catch (Exception e) {
+                log.error("汇付查单异常(按huifu_id) merOrdId={} reqDate={} huifuId={}", merOrdId, reqDate, huifuId, e);
+                return null;
+            }
+        }
+    }
+
     public void queryOrderPaidPage(Integer tenantId, List<String> reqSeqList) {
         String huifuId = PayCert.sysId;
         String date = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyyMMdd"));
@@ -504,16 +581,17 @@ public class DouGongPayClient implements IPayClient {
         wxData.put("sub_openid", openId);
         request.addExtendInfo("wx_data", wxData);*/
 
-        // 可选：为本笔交易指定异步通知地址。仅隔离环境真实支付演练时通过
-        // -Dfullyu.pay.notify-url 打开；未配置时保持商户后台默认回调，生产行为不变。
-        String notifyUrlOverride = System.getProperty("fullyu.pay.notify-url", "");
-        if (notifyUrlOverride != null && !notifyUrlOverride.trim().isEmpty()) {
-            String target = notifyUrlOverride.trim();
-            if (!target.startsWith("virgo://")) {
-                target = "virgo://" + target;
-            }
-            request.addExtendInfo("notify_url", target);
+        // 按笔下发异步通知地址，不再依赖商户后台的 webhook 事件配置
+        // （2026-12-17 掉单根因：后台一处配置变更会切断所有走该通道的交易）。
+        // SDK 要求地址以 virgo:// 开头；演练环境可用 -Dfullyu.pay.notify-url 覆盖。
+        String notifyTarget = System.getProperty("fullyu.pay.notify-url", "").trim();
+        if (notifyTarget.isEmpty()) {
+            notifyTarget = "https://cityretreat.fullyu.cn/api/admin/open/dgpay/callback";
         }
+        if (!notifyTarget.startsWith("virgo://")) {
+            notifyTarget = "virgo://" + notifyTarget;
+        }
+        request.addExtendInfo("notify_url", notifyTarget);
 
         Map<String, Object> response = BasePayClient.request(request, request.getFunctionCode().getCode(), merchKey, false);
 
