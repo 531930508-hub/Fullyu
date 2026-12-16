@@ -704,3 +704,17 @@ env（新生成两对生产 HMAC 密钥，值只落在 600 权限 env 文件，�
 发布：`1130654` 经 main 同步为 `ea252ec`（`d772e34..ea252ec`，仅 3 个 miniprogram 文件），已推 main，presence CI（ci-deploy + mp-env-gate）由推送触发；本次因 GitHub API 限额未读到 run 结论，server/admin/H5 无代码差异。`build:mp-weixin` + `mp-release-gate` OK，快照 `~/Desktop/_releases/presence/20261211-223712-v1.0.20261211.2`（含本改动，目录名沿用构建时版本号）。开发版先传 `1.0.20261211.2`（与当日分享修复上传重号，微信不校验唯一性，仅影响辨认），随即补传 `1.0.20261211.3`（`__FULL__` 1,015,593 B，同一产物）；体验版/提审/发布以 `1.0.20261211.3` 为准。
 
 回滚：公众平台回退开发版/线上版本；代码 revert `ea252ec`。
+
+---
+
+**2026-12-17 轻疗退款单收口修复：汇付退款查单必须按退款全局流水号查，且不能带日期。**
+
+背景：测试单 56221（177 元）汇付已退款成功、用户银行已到账，本地订单一直停在 state=5「退款中」。根因链：① 退款请求不带 notify_url，退款结果唯一主动通道是 opps-webhook 事件，而该事件不可验签（2026-12-17 抓包确认），修复后的代码只把未验签事件当触发信号去查单核实；② 首版核实用「原支付流水号 + 支付日期」查退款（`org_req_seq_id`/`org_hf_seq_id` 传支付侧），汇付一律返回 `23000001 原交易不存在`——经生产只读探针实测：退款查单的 `org_*` 指**退款交易本身**，传退款全局流水号（`refund_hf_seq_id`）或退款请求流水号才能查到；且 `org_req_date` 会按**退款日期**匹配，传支付日期/错误日期即「原交易不存在」，日期未知时**不能传**；③ 付款走「查单补结算」的订单 `hf_seq_id` 未落库：V3 支付查单响应的支付流水字段名是 `org_hf_seq_id`，原代码只取 `hf_seq_id` 导致漏存，也让退款查单少了一条定位途径。
+
+修复（commit `cf7a8b5c`，4 文件）：`DouGongPayClient` 新增 `queryRefundStateByRefundHfId`（按退款全局流水、不传日期）；`OrderService.settleRefundByQuery(order, refundHfSeqId)` 改为按退款流水核实，S 时沿用 `handleRefundNotify2` 收敛（仅退款单回未付款、取消单转已退款）；`settleByQuery` 补 `org_hf_seq_id` 落库；`DyPayController.corroborateRefundByQuery` 优先用事件 `remark` 定位订单、用事件 `hf_seq_id` 核实；`RefundReconcileScheduled` 每 3 分钟扫 state=5/refund_state=0/refund_hf_seq_id 非空且 3 天内的单主动查单收口（测试模式跳过）。
+
+验证与发布：测试 `deploy-test.sh` 备份 `deploy-20261217-0330`、健康 200；生产 `deploy-prod.sh` GO 0 FAIL、健康 OK、冒烟 3 项 PASS、新 jar sha256 `65ee9c64…`、回滚包 `/server/java/fully/backup/20261217-033352`（替换前 jar `d0c0928e…` = `cc05be8`）、库快照 179 表。上线后 03:36:01 对账任务日志「汇付退款查单(按退款流水) refundHfSeqId=003100HS11A261217025336P5850a4f257b00000 … trans_stat=S ord_amt=177.00」，`s_order` 56221 → state=6/refund_state=1/has_refund_amount=177.00。
+
+附带处置：56220 同一订单重复支付的第二笔 62 元（A356 支付流水，经支付查单确认 trans_stat=S、62.00）在生产用一次性程序按原商户号发起退款（reqSeq `S202612170056220-R6200-20261217004542`），退款全局流水 `003100HS10A261217033732P0770a4f26c900000`，03:37:32 查单确认 trans_stat=S；该笔本无本地订单记录，不回写 DB。56220 经审批的 62 元仍待 Bella（ums_admin 37，审批 1847 节点 5660）本人通过后自动退款，通过后即使事件丢失也会被对账任务 3 分钟内收口。
+
+回滚：代码 revert `cf7a8b5c`；生产按发布规范重发 `cc05be8` 版 jar（回滚包含旧 jar 与 MANIFEST）。注意：回滚会带回「退款查单用支付流水」的缺陷，56221 这类停留退款中的单需人工核对汇付。另发现 SDK `BasePay.debug=true` 会把商户私钥打印到应用日志（`PRIVATE_KEY=` 前缀），属既有行为，建议后续关闭 debug 并清理历史日志敏感行。
