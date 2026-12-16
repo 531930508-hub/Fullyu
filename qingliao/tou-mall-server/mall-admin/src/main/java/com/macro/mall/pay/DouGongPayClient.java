@@ -53,10 +53,10 @@ public class DouGongPayClient implements IPayClient {
     private static Snowflake snowflake = new Snowflake(1, 2);
 
 
-// 退款异步通知地址：改为「不在此处指定」，由汇付商户后台的默认回调地址决定。
+// 异步通知地址：不在此处指定，由汇付商户后台的默认回调地址决定。
     // 原值写死 https://fullytherapy.com/...（该域仅剩 301 且目标无业务路由，回调会 404）。
-    // 商户后台应配 https://cityretreat.fullyu.cn/admin/open/dgpay/refund/notify
-    // ——2026-11-22 核实：该路径在本域与 manage 均 200，在 fullyu.cn 为 404。
+    // 商户后台应配 https://cityretreat.fullyu.cn/api/admin/open/dgpay/callback
+    // （DyPayController 的 callback 同时处理支付与退款事件；refund/notify 处理器已注释，经 /api 前缀访问实测 404）。
 
     /***
      * @Description: 初始化设置商户公共参数（全局只需设置一次）
