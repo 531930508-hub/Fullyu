@@ -182,7 +182,7 @@
                      @click="refund(orderDetail.order)">仅退款
           </el-button>
           <el-button class="btn-B"
-                     v-if="orderDetail.order && orderDetail.order.type == 0 && (orderDetail.order.appointmentState==2)"
+                     v-if="orderDetail.order && orderDetail.order.type == 0 && (orderDetail.order.state==1 || orderDetail.order.state==2) && (orderDetail.order.appointmentState==0 || orderDetail.order.appointmentState==1 || orderDetail.order.appointmentState==2)"
                      @click="printOrder(orderDetail.order)">打印小票
           </el-button>
         </div>

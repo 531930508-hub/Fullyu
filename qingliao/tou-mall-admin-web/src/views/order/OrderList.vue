@@ -294,7 +294,7 @@
                 @click="errorRefundOrder(scope.row)">退款重提
               </el-button>
               <el-button size="mini"
-                         type="text" v-if="type == 0 && (scope.row.appointmentState==2)"
+                         type="text" v-if="type == 0 && (scope.row.state==1 || scope.row.state==2) && (scope.row.appointmentState==0 || scope.row.appointmentState==1 || scope.row.appointmentState==2)"
                          @click="printOrder(scope.row)">打印小票
               </el-button>
               <el-button size="mini"
