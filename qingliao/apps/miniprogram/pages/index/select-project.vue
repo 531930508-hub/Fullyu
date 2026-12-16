@@ -266,6 +266,9 @@
 
 	const payModelPageRef = ref(null)
 
+	// 同一轮支付只允许跳一次成功页：查单侧任何重复回调都不能叠出第二层预约成功页
+	let paymentNavTimer = null;
+
 	const handlePaymentConfirm = (paymentData) => {
 		console.log('支付信息:', paymentData);
 		showPaymentModal.value = false;
@@ -282,11 +285,12 @@
 				});
 			}, 1000)
 		} else {
-			console.log("----------------------+++++++++++++++++++++")
+			if (paymentNavTimer) return
 			uni.showToast({
 				title: t('支付成功！'),
 			}, 2000);
-			setTimeout(() => {
+			paymentNavTimer = setTimeout(() => {
+				paymentNavTimer = null
 				uni.navigateTo({
 					url: '/pages/index/pay-success/appointment-success?topdisplayStatus=true&orderId=' +
 						paymentData

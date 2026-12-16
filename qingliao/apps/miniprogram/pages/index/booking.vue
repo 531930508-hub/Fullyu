@@ -503,6 +503,9 @@
 		showModifyModal.value = false;
 	};
 
+	// 同一轮支付只允许跳一次成功页：查单侧任何重复回调都不能叠出第二层预约成功页
+	let paymentNavTimer = null;
+
 	// 处理支付确认
 	const handlePaymentConfirm = (paymentData) => {
 		console.log('支付信息:', paymentData);
@@ -520,10 +523,12 @@
 				});
 			}, 2000)
 		} else {
+			if (paymentNavTimer) return
 			uni.showToast({
 				title: t('支付成功！'),
 			}, 2000);
-			setTimeout(() => {
+			paymentNavTimer = setTimeout(() => {
+				paymentNavTimer = null
 				uni.hideLoading()
 				uni.navigateTo({
 					url: '/pages/index/pay-success/appointment-success?topdisplayStatus=true&orderId=' +
@@ -760,6 +765,11 @@
 	onBeforeUnmount(() => {
 		// 清除定时器
 		clearInterval(recordInterval.value);
+		// 页面已离开就别再把成功页推到别的页面上
+		if (paymentNavTimer) {
+			clearTimeout(paymentNavTimer);
+			paymentNavTimer = null;
+		}
 
 		// 销毁录音管理器和音频上下文
 		if (recorderManager) {

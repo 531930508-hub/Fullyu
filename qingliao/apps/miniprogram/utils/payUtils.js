@@ -74,11 +74,24 @@ export default {
                     })
 
                     let tryCount = 0;
-                    this.timer = setInterval(async () => {
+                    // 一次微信支付只能有一个终态：setInterval + async 回调会在查单接口
+                    // 慢于 500ms 时并发发出多次查询，先后都拿到 true 就会把成功回调（跳成功页）
+                    // 执行两次——2026-12-17 用户实测跳了两次预约成功页。改成串行 setTimeout：
+                    // 上一次回来才发下一次，并用 settled 兜住迟到响应。
+                    let settled = false;
+                    let timer = null;
+                    const stopPolling = () => {
+                        settled = true;
+                        if (timer) {
+                            clearTimeout(timer)
+                            timer = null
+                        }
+                    }
+                    const poll = async () => {
+                        if (settled) return
                         tryCount++
                         if (tryCount > 30) {
-                            clearInterval(this.timer)
-                            this.timer = null
+                            stopPolling()
                             uni.hideLoading();
                             uni.showModal({
                                 showCancel: false,
@@ -88,15 +101,15 @@ export default {
                                 success: function (res) {
                                 }
                             });
-                            reject.call(e)
+                            reject()
                             return
                         }
 
                         try {
                             let queryResult = await queryResultCall();
+                            if (settled) return
                             if (queryResult) {
-                                clearInterval(this.timer)
-                                this.timer = null
+                                stopPolling()
                                 uni.hideLoading();
                                 resolve.call()
                                 if (cbFunc.success) {
@@ -104,10 +117,11 @@ export default {
                                 } else {
                                     defaultSuccess()
                                 }
+                                return
                             }
+                            timer = setTimeout(poll, 500)
                         } catch (e) {
-                            clearInterval(this.timer)
-                            this.timer = null
+                            stopPolling()
                             uni.hideLoading();
                             uni.showModal({
                                 showCancel: false,
@@ -120,7 +134,8 @@ export default {
                             });
                             reject.call(e)
                         }
-                    }, 500)
+                    }
+                    timer = setTimeout(poll, 500)
                 }
 
                 const defaultFail = (res) => {
