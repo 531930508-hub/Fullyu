@@ -44,7 +44,7 @@ public class RefundReconcileScheduled {
         }
         for (Order order : orders) {
             try {
-                orderService.settleRefundByQuery(order, order.getMerOrdId());
+                orderService.settleRefundByQuery(order, order.getRefundHfSeqId());
             } catch (Exception e) {
                 log.warn("退款对账查单失败 orderId={} reason={}", order.getId(), e.getMessage());
             }

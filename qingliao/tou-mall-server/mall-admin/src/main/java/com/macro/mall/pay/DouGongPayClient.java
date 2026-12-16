@@ -723,28 +723,27 @@ public class DouGongPayClient implements IPayClient {
     }
 
     /**
-     * 按原支付请求流水号查退款进度。
-     * 收款是查单补结算的订单可能没有落 hf_seq_id，退款只能靠商户流水号定位。
+     * 按退款全局流水号查退款进度。
+     * 退款查单的 org_* 指退款交易本身（传支付流水会报「原交易不存在」，2026-12-17 实测），
+     * 且带日期会按退款日期匹配，日期未知时不能传。
      */
-    public Map<String, Object> queryRefundStateByMerOrdId(Order order, String merOrdId) {
-        if (order == null || order.getPayTime() == null || merOrdId == null || merOrdId.trim().isEmpty()) {
+    public Map<String, Object> queryRefundStateByRefundHfId(Order order, String refundHfSeqId) {
+        if (order == null || refundHfSeqId == null || refundHfSeqId.trim().isEmpty()) {
             return null;
         }
-        String payTimeStr = order.getPayTime().format(DateTimeFormatter.ofPattern("yyyyMMdd"));
         synchronized (MERCHANT_LOCK) {
             try {
                 String huifuId = initCertForShop(order);
                 V2TradePaymentScanpayRefundqueryRequest request = new V2TradePaymentScanpayRefundqueryRequest();
                 request.setHuifuId(huifuId);
-                request.setOrgReqDate(payTimeStr);
-                request.setOrgReqSeqId(merOrdId);
+                request.setOrgHfSeqId(refundHfSeqId);
                 Map<String, Object> resp = BasePayClient.request(request, request.getFunctionCode().getCode(), "default", false);
-                log.info("汇付退款查单(按merOrdId) merOrdId={} reqDate={} resp_code={} resp_desc={} trans_stat={} ord_amt={}",
-                        merOrdId, payTimeStr, resp.get("resp_code"), resp.get("resp_desc"),
+                log.info("汇付退款查单(按退款流水) refundHfSeqId={} resp_code={} resp_desc={} trans_stat={} ord_amt={}",
+                        refundHfSeqId, resp.get("resp_code"), resp.get("resp_desc"),
                         resp.get("trans_stat"), resp.get("ord_amt"));
                 return resp;
             } catch (Exception e) {
-                log.error("汇付退款查单失败 merOrdId={} reqDate={} reason={}", merOrdId, payTimeStr, e.getMessage());
+                log.error("汇付退款查单失败 refundHfSeqId={} reason={}", refundHfSeqId, e.getMessage());
                 return null;
             }
         }

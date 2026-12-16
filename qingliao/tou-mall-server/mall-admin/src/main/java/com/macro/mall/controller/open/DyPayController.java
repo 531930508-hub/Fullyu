@@ -751,20 +751,28 @@ public class DyPayController {
     }
 
     /**
-     * 退款事件不可验签，只能当触发信号：按原支付流水号主动查退款进度，
+     * 退款事件不可验签，只能当触发信号：按退款全局流水号主动查退款进度，
      * 查单确认成功才结算，未验签报文不允许直接改资金状态。
      */
     private void corroborateRefundByQuery(JSONObject body) {
-        String orgRef = body.getString("org_req_seq_id");
-        if (!"S".equals(body.getString("trans_stat")) || !StringUtils.hasText(orgRef)) {
+        if (!"S".equals(body.getString("trans_stat"))) {
             return;
         }
-        Order order = orderService.getByOrderSn(cleanOrderSn(orgRef));
+        // remark 是退款发起时写入的订单号，最可靠；老单据没带时退回按原支付流水号剥后缀
+        String remark = body.getString("remark");
+        Order order = StringUtils.hasText(remark) ? orderService.getByOrderSn(remark) : null;
+        if (order == null) {
+            String orgRef = body.getString("org_req_seq_id");
+            if (!StringUtils.hasText(orgRef)) {
+                return;
+            }
+            order = orderService.getByOrderSn(cleanOrderSn(orgRef));
+        }
         if (order == null) {
             return;
         }
-        boolean settled = orderService.settleRefundByQuery(order, orgRef);
-        log.info("dougong 退款事件查单核实 orgRef={} settled={}", orgRef, settled);
+        boolean settled = orderService.settleRefundByQuery(order, body.getString("hf_seq_id"));
+        log.info("dougong 退款事件查单核实 orgRef={} settled={}", body.getString("org_req_seq_id"), settled);
     }
 
     private String cleanOrderSn(String orderSn) {

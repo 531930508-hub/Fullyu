@@ -3650,8 +3650,10 @@ public class OrderService extends BaseService<OrderMapper, Order> {
             paramMap.put("merOrdId", merOrdId);
             paramMap.put("amount", new BigDecimal(transAmt)
                     .multiply(BigDecimal.valueOf(100)).setScale(0, RoundingMode.HALF_UP).toString());
-            if (resp.get("hf_seq_id") != null) {
-                paramMap.put("hfSeqId", resp.get("hf_seq_id"));
+            // V3 查单响应的支付全局流水叫 org_hf_seq_id；hf_seq_id 是通知体里的叫法
+            Object hfSeqId = resp.get("hf_seq_id") != null ? resp.get("hf_seq_id") : resp.get("org_hf_seq_id");
+            if (hfSeqId != null) {
+                paramMap.put("hfSeqId", hfSeqId);
             }
             if (resp.get("out_trans_id") != null) {
                 paramMap.put("outTransId", resp.get("out_trans_id"));
@@ -3674,12 +3676,12 @@ public class OrderService extends BaseService<OrderMapper, Order> {
      * 退款结果没有可靠的通知通道（退款请求不带 notify_url，事件通知又不可验签），
      * 「退款中」的订单只能靠查单收口，否则会永远停在退款中。
      *
-     * @param order    本地订单（仍处于退款中）
-     * @param merOrdId 原支付的商户请求流水号（带随机码，如 S202612170056221A180）
+     * @param order         本地订单（仍处于退款中）
+     * @param refundHfSeqId 退款全局流水号；为空时取订单上已记录的退款流水
      * @return 汇付确认退款成功并已结算返回 true
      */
-    public boolean settleRefundByQuery(Order order, String merOrdId) {
-        if (order == null || StringUtils.isEmpty(merOrdId) || !merOrdId.contains("A")) {
+    public boolean settleRefundByQuery(Order order, String refundHfSeqId) {
+        if (order == null) {
             return false;
         }
         if (!OrderState.REFUNDING.getValue().equals(order.getState())) {
@@ -3688,7 +3690,11 @@ public class OrderService extends BaseService<OrderMapper, Order> {
         if (RefundState.SUCCESS.getValue().equals(order.getRefundState())) {
             return true;
         }
-        Map<String, Object> resp = douGongPayClient.queryRefundStateByMerOrdId(order, merOrdId);
+        String hfSeqId = StringUtils.hasText(refundHfSeqId) ? refundHfSeqId : order.getRefundHfSeqId();
+        if (StringUtils.isEmpty(hfSeqId)) {
+            return false;
+        }
+        Map<String, Object> resp = douGongPayClient.queryRefundStateByRefundHfId(order, hfSeqId);
         if (resp == null) {
             return false;
         }
@@ -3703,21 +3709,17 @@ public class OrderService extends BaseService<OrderMapper, Order> {
                 } catch (NumberFormatException ignored) {
                 }
             }
-            String refundHfSeqId = resp.get("hf_seq_id") == null ? null : String.valueOf(resp.get("hf_seq_id"));
-            if (StringUtils.isEmpty(refundHfSeqId)) {
-                refundHfSeqId = order.getRefundHfSeqId();
-            }
-            log.info("汇付退款查单确认成功，补结算 orderSn={} merOrdId={} refundHfSeqId={} ord_amt={}",
-                    order.getCode(), merOrdId, refundHfSeqId, refundAmount);
-            handleRefundNotify2(order.getCode(), refundHfSeqId, refundAmount, "S", "success");
+            log.info("汇付退款查单确认成功，补结算 orderSn={} refundHfSeqId={} ord_amt={}",
+                    order.getCode(), hfSeqId, refundAmount);
+            handleRefundNotify2(order.getCode(), hfSeqId, refundAmount, "S", "success");
             return true;
         }
         if ("P".equals(transStat)) {
-            log.info("汇付退款查单处理中 orderSn={} merOrdId={}", order.getCode(), merOrdId);
+            log.info("汇付退款查单处理中 orderSn={} refundHfSeqId={}", order.getCode(), hfSeqId);
             return false;
         }
-        log.warn("汇付退款查单未成功 orderSn={} merOrdId={} trans_stat={} resp_desc={}",
-                order.getCode(), merOrdId, transStat, resp.get("resp_desc"));
+        log.warn("汇付退款查单未成功 orderSn={} refundHfSeqId={} trans_stat={} resp_desc={}",
+                order.getCode(), hfSeqId, transStat, resp.get("resp_desc"));
         return false;
     }
 
