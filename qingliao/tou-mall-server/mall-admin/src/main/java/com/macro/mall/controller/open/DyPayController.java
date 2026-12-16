@@ -122,12 +122,12 @@ public class DyPayController {
             String transStat = body.getString("trans_stat");
             log.info("dougong pay mall webhook transStat: {}", transStat);
 
-            // 退款事件只能凭签名放行。未验签时维持原行为（收下不处理），
-            // 因为退款状态由 refundPay 的同步返回落库，通知只是二次确认。
+            // 退款事件同样不可验签：只当触发信号，退款是否成功以退款查单为准。
+            // 退款请求不带 notify_url，事件是唯一会主动到达的通知，
+            // 漏掉它订单会一直停在「退款中」。
             if ("refund.standard".equals(eventDefineNo)) {
                 if (!isValid) {
-                    log.error("dougong pay 退款通知未验签，跳过处理 org_req_seq_id={}",
-                            body.getString("org_req_seq_id"));
+                    corroborateRefundByQuery(body);
                     return;
                 }
                 doHandleRefund(body);
@@ -748,6 +748,23 @@ public class DyPayController {
         log.info("dougong webhook 查单核实通过 merOrdId={} reqDate={} trans_amt={}",
                 merOrdId, reqDate, queriedAmt);
         return true;
+    }
+
+    /**
+     * 退款事件不可验签，只能当触发信号：按原支付流水号主动查退款进度，
+     * 查单确认成功才结算，未验签报文不允许直接改资金状态。
+     */
+    private void corroborateRefundByQuery(JSONObject body) {
+        String orgRef = body.getString("org_req_seq_id");
+        if (!"S".equals(body.getString("trans_stat")) || !StringUtils.hasText(orgRef)) {
+            return;
+        }
+        Order order = orderService.getByOrderSn(cleanOrderSn(orgRef));
+        if (order == null) {
+            return;
+        }
+        boolean settled = orderService.settleRefundByQuery(order, orgRef);
+        log.info("dougong 退款事件查单核实 orgRef={} settled={}", orgRef, settled);
     }
 
     private String cleanOrderSn(String orderSn) {

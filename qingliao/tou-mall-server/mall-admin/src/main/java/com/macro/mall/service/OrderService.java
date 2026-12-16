@@ -3670,6 +3670,58 @@ public class OrderService extends BaseService<OrderMapper, Order> {
     }
 
     /**
+     * 主动向汇付核实退款结果并在确认成功后补结算。
+     * 退款结果没有可靠的通知通道（退款请求不带 notify_url，事件通知又不可验签），
+     * 「退款中」的订单只能靠查单收口，否则会永远停在退款中。
+     *
+     * @param order    本地订单（仍处于退款中）
+     * @param merOrdId 原支付的商户请求流水号（带随机码，如 S202612170056221A180）
+     * @return 汇付确认退款成功并已结算返回 true
+     */
+    public boolean settleRefundByQuery(Order order, String merOrdId) {
+        if (order == null || StringUtils.isEmpty(merOrdId) || !merOrdId.contains("A")) {
+            return false;
+        }
+        if (!OrderState.REFUNDING.getValue().equals(order.getState())) {
+            return false;
+        }
+        if (RefundState.SUCCESS.getValue().equals(order.getRefundState())) {
+            return true;
+        }
+        Map<String, Object> resp = douGongPayClient.queryRefundStateByMerOrdId(order, merOrdId);
+        if (resp == null) {
+            return false;
+        }
+        Object statObj = resp.get("trans_stat");
+        String transStat = statObj == null ? null : String.valueOf(statObj);
+        if ("S".equals(transStat)) {
+            BigDecimal refundAmount = null;
+            Object amtObj = resp.get("ord_amt");
+            if (amtObj != null) {
+                try {
+                    refundAmount = new BigDecimal(String.valueOf(amtObj));
+                } catch (NumberFormatException ignored) {
+                }
+            }
+            String refundHfSeqId = resp.get("hf_seq_id") == null ? null : String.valueOf(resp.get("hf_seq_id"));
+            if (StringUtils.isEmpty(refundHfSeqId)) {
+                refundHfSeqId = order.getRefundHfSeqId();
+            }
+            log.info("汇付退款查单确认成功，补结算 orderSn={} merOrdId={} refundHfSeqId={} ord_amt={}",
+                    order.getCode(), merOrdId, refundHfSeqId, refundAmount);
+            handleRefundNotify2(order.getCode(), refundHfSeqId, refundAmount, "S", "success");
+            return true;
+        }
+        if ("P".equals(transStat)) {
+            log.info("汇付退款查单处理中 orderSn={} merOrdId={}", order.getCode(), merOrdId);
+            return false;
+        }
+        log.warn("汇付退款查单未成功 orderSn={} merOrdId={} trans_stat={} resp_desc={}",
+                order.getCode(), merOrdId, transStat, resp.get("resp_desc"));
+        return false;
+    }
+
+    /**
      * 获取订单+详情
      *
      * @param id

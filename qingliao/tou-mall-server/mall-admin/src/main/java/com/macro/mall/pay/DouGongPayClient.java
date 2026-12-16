@@ -722,6 +722,34 @@ public class DouGongPayClient implements IPayClient {
         }
     }
 
+    /**
+     * 按原支付请求流水号查退款进度。
+     * 收款是查单补结算的订单可能没有落 hf_seq_id，退款只能靠商户流水号定位。
+     */
+    public Map<String, Object> queryRefundStateByMerOrdId(Order order, String merOrdId) {
+        if (order == null || order.getPayTime() == null || merOrdId == null || merOrdId.trim().isEmpty()) {
+            return null;
+        }
+        String payTimeStr = order.getPayTime().format(DateTimeFormatter.ofPattern("yyyyMMdd"));
+        synchronized (MERCHANT_LOCK) {
+            try {
+                String huifuId = initCertForShop(order);
+                V2TradePaymentScanpayRefundqueryRequest request = new V2TradePaymentScanpayRefundqueryRequest();
+                request.setHuifuId(huifuId);
+                request.setOrgReqDate(payTimeStr);
+                request.setOrgReqSeqId(merOrdId);
+                Map<String, Object> resp = BasePayClient.request(request, request.getFunctionCode().getCode(), "default", false);
+                log.info("汇付退款查单(按merOrdId) merOrdId={} reqDate={} resp_code={} resp_desc={} trans_stat={} ord_amt={}",
+                        merOrdId, payTimeStr, resp.get("resp_code"), resp.get("resp_desc"),
+                        resp.get("trans_stat"), resp.get("ord_amt"));
+                return resp;
+            } catch (Exception e) {
+                log.error("汇付退款查单失败 merOrdId={} reqDate={} reason={}", merOrdId, payTimeStr, e.getMessage());
+                return null;
+            }
+        }
+    }
+
     /** 与退款发起保持同一个商户号，否则查不到别的商户下的交易 */
     private String initCertForShop(Order order) {
         try {
