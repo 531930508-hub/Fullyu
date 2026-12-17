@@ -756,3 +756,19 @@ env（新生成两对生产 HMAC 密钥，值只落在 600 权限 env 文件，�
 2. **取消单后到账无人认领**：state=4（已取消）不在对账范围；客户先打开收银台、随后取消订单再完成支付，会出现扣款不入账且无告警。建议把近 24h 已取消且带尝试单号的订单纳入扫描，查到 S 时告警并原路退款。
 3. **多实例约束**：`handlePaySuccess` 幂等依赖 JVM 内 `synchronized` 与读后写，多实例部署前必须改为 DB 条件更新或分布式锁，否则并发通知/轮询/对账会双结算。
 4. **支付/退款发起的证书竞态**：查单路径已用 `MERCHANT_LOCK` 原子切证书，但 `createPayOrder`/`refundPay` 的「切证书→发请求」未加锁，多门店并发时可能签名商户不匹配导致偶发支付失败（不串账）。另 SDK `BasePay.debug=true` 会把商户私钥打进日志（既有项），建议关闭并清理历史敏感行。
+
+---
+
+**2026-12-17 掉单复盘遗留风险全部修复（commit `08f4dce`，4 文件，未部署）。**
+
+对应上一条遗留风险 1–4：
+1. 重复发起支付：`generatePayInfo` 换新单号前先对旧 `mer_ord_id` 查单（today/yesterday），确认 S 且金额一致即补结算并提示「上一笔已入账」；`payTime` 非空或有已退金额的退款轮回单不查，避免误把已退款旧交易二次入账。
+2. 取消单到账：对账任务新增近 24h `state=4` 且带「A」尝试单号订单的扫描（同样 10 分钟节流）；`reconcileCanceledPay` 查实 S、金额与订单一致后补齐 pay_time/hf_seq_id/out_trans_id（退款按原交易定位），走 `refundOrder(..., RefundType.CANCEL)` 自动原路退款；渠道拒绝落 refund_state=-1 留运营处理，受理/未知落 REFUNDING 由退款对账收敛，中途异常（有 pay_time 无退款记录）下轮重试。
+3. 多实例幂等：`handlePaySuccess` 在状态前置检查后增加 DB 条件更新（state ∈ {0,3} → 1）原子抢占，抢不到直接让出；`synchronized` 仅作单实例内短路，不再承担幂等职责。
+4. 证书竞态与调试日志：`PayService.generatePay/refundPay/queryRefundState/validRefundSign` 与 `DouGongPayClient.queryRefundState` 全部纳入 `MERCHANT_LOCK`（锁序恒为 orderLock → MERCHANT_LOCK，无反向路径）；`BasePay.debug` 5 处全部置 false。副作用：单实例内收款/退款请求串行化（商城单量下可接受，验证码并发不可再依赖）。
+另：`settleByQuery` 抽出 `queryPaidTrans`/`PaidTrans` 复用，补结算与查单收口共用同一实现。
+
+验证：`mvn compile`（JDK8 target）EXIT=0；`DgPayNotifyParserTest` 3/3；`scripts/release-check.sh --project qingliao-mall --allow-dirty` 通过（警告仅脏树与手工构建说明，本地已用 mvn 实测）。未部署、未在测试环境跑真实查单/退款路径（测试环境无证书且 `fullyu.test-mode` 跳过对账），取消单自动退款待测试环境样例单验证。
+
+未做：历史日志中 `PRIVATE_KEY` 敏感行清理需单独授权；多实例部署前建议给 `reconcileCanceledPay` 的退款发起再加一层分布式互斥（当前 10 分钟节流 + refundState 记录已足够单实例）。
+回滚：revert `08f4dce` 重发上一版 jar；无 DDL。
