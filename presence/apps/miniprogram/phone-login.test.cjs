@@ -119,6 +119,7 @@ function createHarness(overrides = {}, { consent = true } = {}) {
     if (id.includes('utils/capsule')) return { readCapsuleLayout: () => ({ statusBarHeight: 0, headerTop: 16, capsuleRight: 0, navBarHeight: 44, hasCapsule: false }) }
     if (id.includes('utils/share')) return { consumeShareJump: () => state.shareJump }
     if (id.includes('utils/trainer-request')) return { getTrainerToken: () => '' }
+    if (id.includes('utils/request')) return { setAuthExpiredHandler: () => {} }
     if (id.includes('utils/dict')) return { hydrateDicts: () => {}, warmupDicts: () => {} }
     if (id.endsWith('.vue')) return {}
     return api

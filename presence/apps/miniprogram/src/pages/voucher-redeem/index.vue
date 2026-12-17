@@ -78,6 +78,9 @@ import PageState from '@/components/PageState.vue'
 import FloatingBack from '@/components/FloatingBack.vue'
 
 const CODE_LENGTH = 8
+/** 登录失效跳去登录前暂存券码，登录回来自动兑换 */
+const PENDING_KEY = 'voucher_redeem_pending'
+const PENDING_TTL = 30 * 60 * 1000
 
 const userStore = useUserStore()
 const capsule = readCapsuleLayout()
@@ -100,6 +103,25 @@ let autoAttempted = false
 function normalizeCode(raw: unknown) {
   if (typeof raw !== 'string') return ''
   return raw.toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1').slice(0, CODE_LENGTH)
+}
+
+function savePending(value: string) {
+  if (value.length !== CODE_LENGTH) return
+  uni.setStorageSync(PENDING_KEY, JSON.stringify({ code: value, ts: Date.now() }))
+}
+
+function takePending(): string {
+  const raw = uni.getStorageSync(PENDING_KEY)
+  if (!raw) return ''
+  uni.removeStorageSync(PENDING_KEY)
+  try {
+    const data = typeof raw === 'string' ? JSON.parse(raw) : raw
+    if (!data || typeof data.code !== 'string') return ''
+    if (Date.now() - Number(data.ts || 0) > PENDING_TTL) return ''
+    return normalizeCode(data.code)
+  } catch {
+    return ''
+  }
 }
 
 function formatTime(value?: string) {
@@ -148,6 +170,7 @@ async function submit() {
   }
   submitting.value = true
   errorText.value = ''
+  uni.removeStorageSync(PENDING_KEY)
   try {
     const result = await redeemVoucher(code.value)
     if (!result?.voucher) throw new Error(tr('兑换未完成，请重试。', 'The redemption did not complete. Please retry.'))
@@ -156,8 +179,14 @@ async function submit() {
     pendingAuto.value = ''
     uni.showToast({ title: justRedeemed.value ? tr('兑换成功', 'Redeemed') : tr('你已兑换过该券', 'Already redeemed'), icon: 'success' })
   } catch (error) {
-    // 券码不存在、已被兑换、已过期、尝试过于频繁等文案由服务端给出，原样展示
-    errorText.value = error instanceof Error && error.message ? error.message : tr('兑换失败，请稍后重试。', 'Redemption failed. Please retry later.')
+    if ((error as { status?: number })?.status === 401) {
+      // 登录态失效：请求层已统一提示并切到「我的」重新登录，这里留好券码，登录回来自动兑换
+      savePending(code.value)
+      errorText.value = ''
+    } else {
+      // 券码不存在、已被兑换、已过期、尝试过于频繁等文案由服务端给出，原样展示
+      errorText.value = error instanceof Error && error.message ? error.message : tr('兑换失败，请稍后重试。', 'Redemption failed. Please retry later.')
+    }
   } finally {
     submitting.value = false
   }
@@ -179,10 +208,13 @@ function reset() {
   autoFocus.value = true
 }
 function goVouchers() { uni.navigateTo({ url: '/pages/assets/index?tab=vouchers' }) }
-function goLogin() { uni.switchTab({ url: '/pages/profile/index' }) }
+function goLogin() {
+  savePending(code.value)
+  uni.switchTab({ url: '/pages/profile/index' })
+}
 
 onLoad((query) => {
-  const preset = normalizeCode(query?.code ? decodeURIComponent(String(query.code)) : '')
+  const preset = normalizeCode(query?.code ? decodeURIComponent(String(query.code)) : '') || takePending()
   if (!preset) {
     autoFocus.value = true
     return
@@ -191,6 +223,8 @@ onLoad((query) => {
   pendingAuto.value = preset
 })
 onShow(() => {
+  // 401 后请求层只清了 storage；这里同步内存 store，页面立即回到访客态
+  if (!uni.getStorageSync('token') && userStore.isLoggedIn) userStore.logout()
   tryAutoRedeem()
   if (!pendingAuto.value && !redeemed.value) autoFocus.value = !code.value
 })

@@ -3,6 +3,7 @@ import { onLaunch, onShow } from '@dcloudio/uni-app'
 import { useUserStore } from './stores/user'
 import { updateTabBarLanguage } from './locale'
 import { hydrateDicts, warmupDicts } from './utils/dict'
+import { setAuthExpiredHandler } from './utils/request'
 
 function captureTeacherInvite(options: any) {
   if (uni.getStorageSync('token')) return
@@ -14,6 +15,8 @@ onLaunch((options) => {
   captureTeacherInvite(options)
   const userStore = useUserStore()
   userStore.initFromStorage()
+  // 请求层 401 时同步清内存登录态，避免页面停留在「已登录」假象
+  setAuthExpiredHandler(() => userStore.logout())
   updateTabBarLanguage()
   // 值集（分类/标签等）先吃本地缓存再后台刷新，页面文案不再写死
   hydrateDicts()

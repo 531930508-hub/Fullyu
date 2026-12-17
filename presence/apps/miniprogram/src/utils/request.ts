@@ -3,7 +3,7 @@
  * 基于 uni.request，对接后端 NestJS（全局前缀 api/v1）
  * - 注入 Bearer token
  * - 解包统一响应结构 { code, message, data }
- * - 统一错误提示，401 清除登录态并跳转登录
+ * - 统一错误提示，401 清除登录态（storage + Pinia）并跳转「我的」Tab 登录
  */
 
 // 后端基础地址：mp-weixin 需完整域名并在小程序后台配置合法域名；H5 可走相对路径
@@ -74,27 +74,46 @@ interface RequestOptions {
   data?: any
   /** 是否静默（不弹出错误 toast） */
   silent?: boolean
-  /** 是否需要登录态（默认 true），未登录直接 reject */
+  /** 是否涉及登录态（默认 true）：401 时按登录失效处理；公开接口传 false，401 只抛错不清态 */
   auth?: boolean
   header?: Record<string, string>
 }
 
-/** 跳转登录（去重） */
-let redirecting = false
-function goLogin() {
+/** 登录入口：登录弹层在「我的」Tab 内，其他页面只能切过去 */
+const AUTH_TAB_PATH = '/pages/profile/index'
+
+/**
+ * 登录态失效回调：App 启动时注入 userStore.logout。
+ * 请求层不直接 import stores（stores → api → request 会成环）。
+ */
+let authExpiredHandler: (() => void) | null = null
+export function setAuthExpiredHandler(handler: () => void) {
+  authExpiredHandler = handler
+}
+
+/** 同时清 storage 与内存 store，否则页面仍按「已登录」渲染，重试永远 401 */
+function clearLoginState() {
   uni.removeStorageSync('token')
   uni.removeStorageSync('userInfo')
+  authExpiredHandler?.()
+}
+
+/** 跳转登录（去重）：提示后统一回「我的」Tab，由用户重新走微信手机号登录 */
+let redirecting = false
+function goLogin() {
+  clearLoginState()
   if (redirecting) return
   redirecting = true
   uni.showToast({ title: uiText('登录已过期，请重新登录', 'Session expired. Please log in again.'), icon: 'none' })
   setTimeout(() => {
     redirecting = false
-  }, 1500)
+    uni.switchTab({ url: AUTH_TAB_PATH, fail: () => {} })
+  }, 600)
 }
 
 /** 核心请求方法：返回解包后的 data */
 export function request<T = any>(options: RequestOptions): Promise<T> {
-  const { url, method = 'GET', data, silent = false, header = {} } = options
+  const { url, method = 'GET', data, silent = false, auth = true, header = {} } = options
   const token = uni.getStorageSync('token')
 
   return new Promise<T>((resolve, reject) => {
@@ -113,14 +132,15 @@ export function request<T = any>(options: RequestOptions): Promise<T> {
 
         // HTTP 层错误
         if (status === 401) {
-          // 静默请求（未登录预加载等）不打扰用户，仅清理本地登录态
-          if (silent) {
-            uni.removeStorageSync('token')
-            uni.removeStorageSync('userInfo')
-          } else {
-            goLogin()
+          if (auth) {
+            // 静默请求（未登录预加载等）不打扰用户；其余一律清态并引导重新登录，
+            // 否则页面停在「已登录」假象里反复 401（兑换券码「未授权」事故）。
+            if (silent) clearLoginState()
+            else goLogin()
           }
-          reject(new Error('未授权'))
+          const error = new Error(uiText('登录已过期，请重新登录', 'Session expired. Please log in again.')) as Error & { status?: number }
+          error.status = 401
+          reject(error)
           return
         }
         if (status === 403) {
