@@ -734,3 +734,25 @@ env（新生成两对生产 HMAC 密钥，值只落在 600 权限 env 文件，�
 验证：新增 `test/trainer-application-settlement.spec.ts`（9 用例：缺结算/旧载荷升级提示/证件号非法/成功提交规范化/花名建档+settle_* 落列/历史申请兜底/重名拒绝/详情花名与 settlement 块）。`release-check.sh --project presence` 全绿。测试环境（8.133，`fullyu_test` 加列 + deploy-test-env + shared dist 同步）：旧载荷→4002 升级提示；缺结算→4002；证件号非法→4002；合法提交落库 displayName/规范化 settlement/nickname=花名 均正确（测试数据已清理）；管理端分块含「结算信息」。生产（120.55，先加列）：CI `49975460042` build-check + deploy 全绿；health 200 / admin 200；旧载荷→4002 升级提示（未落库，探测用手机号已确认 0 行）；证件号非法→「证件号格式不正确」（shared 重编生效）；PM2 fullyu-api 重启 online；管理端分块 `index-legacy-CFzKwvVC.js` 含「结算信息」；tag `prod-presence-20261217-1229`。快照 `~/Desktop/_releases/presence/20261217-122539-v1.0.20261217.1`（含回滚步骤）。小程序开发版 `1.0.20261217.1` 已上传（__FULL__ 1,026,089 B），体验版/提审/发布仍在微信公众平台手动操作。
 
 回滚：代码 revert `1142e9d` 重发上版；生产 DB 的 settle_* 列保留（旧代码不引用，无需删列）；测试环境解 `test-presence-20261217-122020.tar.gz` 与 `test-presence-shared-dist-20261217-1222.tar.gz`；小程序在公众平台回退版本。未做：结算导出/对账侧尚未消费 settle_*（后续结算模块用）；旧 pending 申请不回填结算信息。
+
+---
+
+**2026-12-17 轻疗商城掉单二次事故：表单回调报文被安全过滤器耗尽；参数表验签 + 商城单补结算 + 支付对账兜底。**
+
+背景：订单 S202612170056318（id 56318，299 元，手机尾号 0938）客户银行已扣款、后台一直未付款。排查结论：① 汇付查单 A277（S202612170056318A277）`trans_stat=S`、`trans_amt=299.00`，确已收款；② nginx 与日志显示 20:24:59/20:25:00 两笔表单通知已到达（`dougong form notify sign err, len=0`）——`DynamicSecurityFilter` 白名单分支取 `request.getParameter("auth_token")`，表单 POST 被 Tomcat 提前解析成参数表、请求体被耗尽，控制器 `readRequestBody()` 只读到空串，验签失败后处理器仍返回 200，汇付视为投递成功不再重试；③ 该客户支付后未停留在小程序，客户端轮询也未发生，通知与轮询双丢失。另发现表单通知分支只结算退款/礼品卡/合并支付/品牌卡/联合权益，从来不含普通商城单（S/E/H/X），即便验签通过也不入账。当日 15 对通知中仅此单卡住（13 单靠小程序轮询查单救回，1 对无对应订单，1 单已退款，1 单美团支付）。
+
+修复（commit `23b07d5`，6 文件）：
+- `DgPayNotifyParser` 新增参数表验签重载（参数值已完成 URL 解码，不再二次解码），raw-body 入口委托同一实现；
+- `DyPayController.handleFormNotify` 改为从参数表验签，失败 `sendError(400)`（非 200 汇付才重试）；新增普通商城单结算分支（单号 S/E/H/X 且无 org_req_seq_id、`trans_stat=S`、`resp_code=00000000`；`trans_amt` 缺失返回 400），组装后走 `orderService.handlePaySuccess`；
+- `PayService.generatePay` 在下单成功后把带随机码尝试单号登记到 `s_order.mer_ord_id`（仅 S/E/H/X，复用现有列，无 DDL）；
+- 新增 `PayReconcileScheduled`：每 3 分钟扫描近 24h 未付款/超时且已登记尝试单号的订单主动查单（同单 10 分钟节流、`org_hf_seq_id` 落库），确认 S 且金额一致后补结算，测试模式跳过；`DgPayNotifyParserTest` 3/3。
+
+验证与发布：测试环境结构探针——回调返回 400、日志 `dougong form notify verify failed, len=0, … params=3`，证明报文耗尽时仍能取到参数表（测试环境无汇付证书，正向验签只能等生产下一笔真实支付验证）。生产 `deploy-prod.sh` 预检 GO 0 FAIL、健康 OK、新 pid 954903 启动 66.8s、jar sha256 `87af5ebd…`（MANIFEST `23b07d5`、bytecode 52）、新进程 ERROR 0；冒烟两项告警均为假警（`/api/product/list` 503 为冷启动瞬态、ERROR 计数 109 为旧进程全天累计）。tag `prod-qingliao-mall-api-20261217-2124`。上线后 21:30:30 对账任务对 56318（经授权先补 SQL `mer_ord_id=S202612170056318A277`，state=0 守卫）查单收口：「汇付查单确认已收款，补结算 … trans_amt=299.00」→「支付对账补结算成功 orderId=56318」，库内 state=1、hf_seq_id=`002900HS11A261217202452P1930a4f264500000`、pay_time=21:30:31、appointment_state=1、cancel_order_type=5；近 24h 无其他卡单。预约成功通知异步推送失败（获取公众号openId失败）为既有常态（当日 48 次），不影响入账。
+
+回滚：代码 revert `23b07d5` 重发上一版 jar `65ee9c64…`（回滚包 `/server/java/fully/backup/20261217-212425`；DB 快照 `/opt/fullyu-mall-backups/db/tou_mall_current-20261217T132303Z.sql.gz`）。回滚会带回三缺陷：验签失败仍 200、商城单通知不入账、无支付对账兜底，需同步恢复人工轮询与手工对账。
+
+遗留风险（本次代码审视结论，未修复，建议下版处理）：
+1. **重复发起支付覆盖尝试单号**：state=0 时客户可再次发起支付，`mer_ord_id` 只保留最新一次；若前一次已扣款而后一次未付，对账只查最新单号会永久漏结。建议在登记新单号前先对旧单号查单收口。
+2. **取消单后到账无人认领**：state=4（已取消）不在对账范围；客户先打开收银台、随后取消订单再完成支付，会出现扣款不入账且无告警。建议把近 24h 已取消且带尝试单号的订单纳入扫描，查到 S 时告警并原路退款。
+3. **多实例约束**：`handlePaySuccess` 幂等依赖 JVM 内 `synchronized` 与读后写，多实例部署前必须改为 DB 条件更新或分布式锁，否则并发通知/轮询/对账会双结算。
+4. **支付/退款发起的证书竞态**：查单路径已用 `MERCHANT_LOCK` 原子切证书，但 `createPayOrder`/`refundPay` 的「切证书→发请求」未加锁，多门店并发时可能签名商户不匹配导致偶发支付失败（不串账）。另 SDK `BasePay.debug=true` 会把商户私钥打进日志（既有项），建议关闭并清理历史敏感行。
