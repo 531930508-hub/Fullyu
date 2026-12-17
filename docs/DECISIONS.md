@@ -772,3 +772,18 @@ env（新生成两对生产 HMAC 密钥，值只落在 600 权限 env 文件，�
 
 未做：历史日志中 `PRIVATE_KEY` 敏感行清理需单独授权；多实例部署前建议给 `reconcileCanceledPay` 的退款发起再加一层分布式互斥（当前 10 分钟节流 + refundState 记录已足够单实例）。
 回滚：生产恢复 `/server/java/fully/backup/20261217-223744` 的旧 jar（`87af5ebd…`）重启；库快照见上；无 DDL。
+
+---
+
+**2026-12-17 在场小程序登录失效统一清态并跳登录（开发版 `1.0.20261217.2`）。**
+
+背景：顾客兑换代金券输入券码后红字「未授权」。生产 nginx（120.55）实证：该设备（鸿蒙，正式版 v11）21:53:15–19 连续 6 次 `POST /api/v1/vouchers/redeem` 均 401，响应体 49 B = 服务端默认 `{"code":401,"message":"Unauthorized","data":null}`（JWT 验签/过期阶段拒绝，非账号被删）；当日另有 2 笔兑换 201 成功，服务端无回归。生产 `JWT_EXPIRES_IN=7d`，失效来源为登录态过期或体验版/开发版（测试库独立 JWT_SECRET）签发的 token 打开正式版后验签被拒。客户端两处缺陷把用户困住：`request.ts` 对 401 只清 storage + toast，不清 Pinia 登录态、不跳登录，错误文案写死「未授权」；兑换页只读 Store `isLoggedIn`，页面停留在「已登录」表单，重试全 401（首跳失败后 storage 已清，后续请求连 token 都不带，命中 6 连 401）。
+
+决定与实现（commit `387048e`，5 文件）：
+- 请求层统一兜底（所有页面生效）：401 时 storage 与 Pinia store 一起清（`setAuthExpiredHandler` 由 App.vue 启动注入 `userStore.logout`，避免 stores→api→request 循环依赖）；非静默请求提示「登录已过期，请重新登录」后 600ms 切「我的」Tab（登录入口在该 Tab），并发 401 去重只处理一次；静默预加载只清态不打扰；`auth:false` 公开接口 401 不清态不跳转；错误对象带 `status=401`。对齐导师门户 `trainer-request.ts` 既有模式。
+- 兑换页：401 时把券码存 `voucher_redeem_pending`（30 分钟 TTL），登录后回页自动带出并兑换（扫码 `pendingAuto` 同链路跨登录保留）；`onShow` 校验 storage 与 Store 同步，失效即回访客态；业务错误（券码不存在/已兑/过期）仍原样透传服务端文案。
+- 登录接口本身失败走业务错误码（HTTP 200），不会被误判为登录失效。
+
+验证：新增 `presence/apps/miniprogram/auth-401.test.cjs`（5 用例：清态+跳转、并发去重、静默不打扰、公开接口不误伤、业务错误透传）；`node --test` 103/103 通过；`vue-tsc --noEmit` 通过；`build:mp-weixin` + `mp-release-gate` OK。快照 `~/Desktop/_releases/presence/20261217-222602-v1.0.20261217.2`（含回滚步骤）。开发版 `1.0.20261217.2` 已上传（miniprogram-ci，`__FULL__` 1,026,905 B）；体验版/提审/发布仍在微信公众平台手动操作。commit 未推送（本地 main 落后 origin/main 3 个轻疗提交，推送时会触发 presence 生产 CI，另轮授权后处理）。
+
+回滚：公众平台回指上一开发版 `1.0.20261217.1`；代码 `git revert 387048e` 重发。过渡期用户侧：杀小程序重进、重新登录即可兑换，券码不受 401 影响不会被消耗。
