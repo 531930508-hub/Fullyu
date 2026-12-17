@@ -1942,6 +1942,16 @@ public class OrderService extends BaseService<OrderMapper, Order> {
                 log.warn("订单状态异常");
                 return;
             }
+            // 通知、客户端轮询、对账任务可能并发结算同一单；synchronized 不跨 JVM，
+            // 多实例下靠条件更新原子抢占，抢不到说明已有一方结算过，直接让出
+            boolean claimed = update(new LambdaUpdateWrapper<Order>()
+                    .eq(Order::getId, orderId)
+                    .in(Order::getState, OrderState.NOT_PAY.getValue(), OrderState.TIMEOUT.getValue())
+                    .set(Order::getState, OrderState.PAID_NOT_COMMENT.getValue()));
+            if (!claimed) {
+                log.warn("订单已被并发结算，让出 orderId={}", orderId);
+                return;
+            }
 //            if (OrderState.TIMEOUT.getValue().equals(state)) {
 //                log.warn("超时自动退款，orderId={}", orderId);
 //                self.doRefundOrder(orderId, payAmount, type);
@@ -2198,6 +2208,18 @@ public class OrderService extends BaseService<OrderMapper, Order> {
             Integer state = order.getState();
             if (!OrderState.NOT_PAY.getValue().equals(state)) {
                 throw new ApiException("订单状态异常");
+            }
+
+            // 换新尝试单号前先把上一笔收口：若上一次已扣款而通知和轮询都丢了，
+            // 单号一旦被覆盖，对账就只剩新单号可查，旧扣款将永远对不上。
+            // 退款轮回（payTime 非空/有已退金额）的单不在此列——旧交易的钱已经退回去了。
+            String prevMerOrdId = order.getMerOrdId();
+            BigDecimal prevRefunded = order.getHasRefundAmount();
+            if (!StringUtils.isEmpty(prevMerOrdId) && prevMerOrdId.contains("A")
+                    && order.getPayTime() == null
+                    && (prevRefunded == null || prevRefunded.signum() == 0)
+                    && settleByQuery(order, prevMerOrdId)) {
+                throw new ApiException("上一笔支付已确认成功，订单已入账，请刷新查看");
             }
 
             // TODO 检查产品 检查类型 检查支付方式
@@ -3617,8 +3639,58 @@ public class OrderService extends BaseService<OrderMapper, Order> {
      * @return 汇付确认收款成功并已结算返回 true
      */
     private boolean settleByQuery(Order order, String merOrdId) {
-        if (StringUtils.isEmpty(merOrdId) || !merOrdId.contains("A")) {
+        PaidTrans paid = queryPaidTrans(order, merOrdId);
+        if (paid == null) {
             return false;
+        }
+        Object amtObj = paid.resp.get("trans_amt");
+        if (amtObj == null) {
+            log.warn("汇付查单成功但无交易金额 orderSn={} merOrdId={} reqDate={}",
+                    order.getCode(), merOrdId, paid.reqDate);
+            return false;
+        }
+        String transAmt = String.valueOf(amtObj);
+        Map<String, Object> paramMap = new HashMap<>();
+        paramMap.put("mchOrderNo", merOrdId);
+        paramMap.put("merOrdId", merOrdId);
+        paramMap.put("amount", new BigDecimal(transAmt)
+                .multiply(BigDecimal.valueOf(100)).setScale(0, RoundingMode.HALF_UP).toString());
+        // V3 查单响应的支付全局流水叫 org_hf_seq_id；hf_seq_id 是通知体里的叫法
+        Object hfSeqId = paid.resp.get("hf_seq_id") != null ? paid.resp.get("hf_seq_id") : paid.resp.get("org_hf_seq_id");
+        if (hfSeqId != null) {
+            paramMap.put("hfSeqId", hfSeqId);
+        }
+        if (paid.resp.get("out_trans_id") != null) {
+            paramMap.put("outTransId", paid.resp.get("out_trans_id"));
+        }
+        if (paid.resp.get("party_order_id") != null) {
+            paramMap.put("partyOrderId", paid.resp.get("party_order_id"));
+        }
+
+        log.info("汇付查单确认已收款，补结算 orderSn={} merOrdId={} reqDate={} trans_amt={}",
+                order.getCode(), merOrdId, paid.reqDate, transAmt);
+        handlePaySuccess(paramMap);
+        return true;
+    }
+
+    /** 查单定位到的收款交易 */
+    private static class PaidTrans {
+        final Map<String, Object> resp;
+        final String reqDate;
+
+        PaidTrans(Map<String, Object> resp, String reqDate) {
+            this.resp = resp;
+            this.reqDate = reqDate;
+        }
+    }
+
+    /**
+     * 按带随机码的商户订单号向汇付查单，确认收款（trans_stat=S）时返回交易与查单日期。
+     * 下单与查单可能跨零点，今天查不到再按昨天查一次。
+     */
+    private PaidTrans queryPaidTrans(Order order, String merOrdId) {
+        if (StringUtils.isEmpty(merOrdId) || !merOrdId.contains("A")) {
+            return null;
         }
         LocalDate payDate = LocalDate.now();
         for (int back = 0; back < 2; back++) {
@@ -3635,40 +3707,12 @@ public class OrderService extends BaseService<OrderMapper, Order> {
             if (!"S".equals(transStat)) {
                 log.info("汇付查单未成功 orderSn={} merOrdId={} reqDate={} trans_stat={}",
                         order.getCode(), merOrdId, reqDate, transStat);
-                return false;
+                return null;
             }
-
-            Object amtObj = resp.get("trans_amt");
-            if (amtObj == null) {
-                log.warn("汇付查单成功但无交易金额 orderSn={} merOrdId={} reqDate={}",
-                        order.getCode(), merOrdId, reqDate);
-                return false;
-            }
-            String transAmt = String.valueOf(amtObj);
-            Map<String, Object> paramMap = new HashMap<>();
-            paramMap.put("mchOrderNo", merOrdId);
-            paramMap.put("merOrdId", merOrdId);
-            paramMap.put("amount", new BigDecimal(transAmt)
-                    .multiply(BigDecimal.valueOf(100)).setScale(0, RoundingMode.HALF_UP).toString());
-            // V3 查单响应的支付全局流水叫 org_hf_seq_id；hf_seq_id 是通知体里的叫法
-            Object hfSeqId = resp.get("hf_seq_id") != null ? resp.get("hf_seq_id") : resp.get("org_hf_seq_id");
-            if (hfSeqId != null) {
-                paramMap.put("hfSeqId", hfSeqId);
-            }
-            if (resp.get("out_trans_id") != null) {
-                paramMap.put("outTransId", resp.get("out_trans_id"));
-            }
-            if (resp.get("party_order_id") != null) {
-                paramMap.put("partyOrderId", resp.get("party_order_id"));
-            }
-
-            log.info("汇付查单确认已收款，补结算 orderSn={} merOrdId={} reqDate={} trans_amt={}",
-                    order.getCode(), merOrdId, reqDate, transAmt);
-            handlePaySuccess(paramMap);
-            return true;
+            return new PaidTrans(resp, reqDate);
         }
         log.warn("汇付查单两天内均无此笔交易 orderSn={} merOrdId={}", order.getCode(), merOrdId);
-        return false;
+        return null;
     }
 
     /**
@@ -3688,6 +3732,77 @@ public class OrderService extends BaseService<OrderMapper, Order> {
             return false;
         }
         return settleByQuery(order, merOrdId);
+    }
+
+    /**
+     * 取消单到账收口：客户在取消前已打开收银台、取消后才完成支付时，
+     * 通知会被 handlePaySuccess 的状态闸门拒收，支付对账也不扫取消单，
+     * 钱会一直挂在渠道上。这里查单确认后自动原路退款（走后台取消退款同一条链路），
+     * 退款终态由退款对账任务收敛。
+     *
+     * @return 发起了自动退款返回 true
+     */
+    public boolean reconcileCanceledPay(Order order) {
+        if (order == null || !OrderState.CANCELED.getValue().equals(order.getState())) {
+            return false;
+        }
+        String merOrdId = order.getMerOrdId();
+        if (StringUtils.isEmpty(merOrdId) || !merOrdId.contains("A")) {
+            return false;
+        }
+        // 已有退款记录的单不再重复发起：受理/未知会落在退款中由退款对账收敛，
+        // 渠道拒绝会落退款失败等运营处理；payTime 有值但无退款记录说明上次发起中途异常，可以重试
+        if (order.getPayTime() != null && order.getRefundState() != null) {
+            return false;
+        }
+        BigDecimal hasRefund = order.getHasRefundAmount();
+        if (hasRefund != null && hasRefund.signum() > 0) {
+            return false;
+        }
+        PaidTrans paid = queryPaidTrans(order, merOrdId);
+        if (paid == null) {
+            return false;
+        }
+        Object amtObj = paid.resp.get("trans_amt");
+        BigDecimal payAmount = order.getPayAmount();
+        if (amtObj == null || payAmount == null) {
+            log.error("取消单查到收款但缺少金额，需人工核对 orderId={} code={} merOrdId={}",
+                    order.getId(), order.getCode(), merOrdId);
+            return false;
+        }
+        BigDecimal transCents = new BigDecimal(String.valueOf(amtObj))
+                .multiply(BigDecimal.valueOf(100)).setScale(0, RoundingMode.HALF_UP);
+        if (transCents.compareTo(payAmount.multiply(BigDecimal.valueOf(100))) != 0) {
+            log.error("取消单收款金额与订单不符，需人工处理 orderId={} code={} merOrdId={} transAmt={} payAmount={}",
+                    order.getId(), order.getCode(), merOrdId, amtObj, payAmount);
+            return false;
+        }
+        // 退款请求要按原支付交易定位，补齐当时没落库的流水信息
+        order.setPayTime(LocalDate.parse(paid.reqDate, DateTimeFormatter.BASIC_ISO_DATE).atTime(12, 0));
+        Object hfSeqId = paid.resp.get("hf_seq_id") != null ? paid.resp.get("hf_seq_id") : paid.resp.get("org_hf_seq_id");
+        if (hfSeqId != null) {
+            order.setHfSeqId(String.valueOf(hfSeqId));
+        }
+        if (paid.resp.get("out_trans_id") != null) {
+            order.setOutTransId(String.valueOf(paid.resp.get("out_trans_id")));
+        }
+        if (paid.resp.get("party_order_id") != null) {
+            order.setPartyOrderId(String.valueOf(paid.resp.get("party_order_id")));
+        }
+        if (order.getPayType() == null) {
+            order.setPayType(OrderPayType.WECHAT.getValue());
+        }
+        updateById(order);
+        log.warn("取消单核实已收款，自动发起原路退款 orderId={} code={} merOrdId={} reqDate={} trans_amt={}",
+                order.getId(), order.getCode(), merOrdId, paid.reqDate, amtObj);
+        try {
+            refundOrder(order.getId(), payAmount, RefundType.CANCEL.getValue());
+            return true;
+        } catch (Exception e) {
+            log.error("取消单自动退款发起失败，需人工处理 orderId={} code={} merOrdId={} reason={}",
+                    order.getId(), order.getCode(), merOrdId, e.getMessage(), e);
+            return false;
+        }
     }
 
     /**

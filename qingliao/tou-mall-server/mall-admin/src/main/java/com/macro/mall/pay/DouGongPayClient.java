@@ -67,7 +67,8 @@ public class DouGongPayClient implements IPayClient {
     public void doInit() throws Exception {
         log.info("Start Init DouGong Pay");
         PayConfigGuard.require("默认商户(兜底)", PayCert.sysId, "PAY_SYS_ID", PayCert.paySecret, "PAY_SECRET");
-        BasePay.debug = true;
+        // debug 会把商户私钥与完整报文打进应用日志，生产必须关闭
+        BasePay.debug = false;
         if (active.equals("prod")) {
             BasePay.prodMode = BasePay.MODE_PROD;
         } else {
@@ -89,7 +90,8 @@ public class DouGongPayClient implements IPayClient {
     public void doInit1() throws Exception {
         log.info("Start Init DouGong Pay");
         PayConfigGuard.require("总公司", PayCert.sysId1, "PAY_SYS_ID_1", PayCert.paySecret1, "PAY_SECRET_1");
-        BasePay.debug = true;
+        // debug 会把商户私钥与完整报文打进应用日志，生产必须关闭
+        BasePay.debug = false;
         if (active.equals("prod")) {
             BasePay.prodMode = BasePay.MODE_PROD;
         } else {
@@ -111,7 +113,8 @@ public class DouGongPayClient implements IPayClient {
     public void doInit2() throws Exception {
         log.info("Start Init DouGong Pay");
         PayConfigGuard.require("来福士", PayCert.sysId2, "PAY_SYS_ID_2", PayCert.paySecret2, "PAY_SECRET_2");
-        BasePay.debug = true;
+        // debug 会把商户私钥与完整报文打进应用日志，生产必须关闭
+        BasePay.debug = false;
         if (active.equals("prod")) {
             BasePay.prodMode = BasePay.MODE_PROD;
         } else {
@@ -133,7 +136,8 @@ public class DouGongPayClient implements IPayClient {
     public void doInit3() throws Exception {
         log.info("Start Init DouGong Pay");
         PayConfigGuard.require("世纪汇", PayCert.sysId3, "PAY_SYS_ID_3", PayCert.paySecret3, "PAY_SECRET_3");
-        BasePay.debug = true;
+        // debug 会把商户私钥与完整报文打进应用日志，生产必须关闭
+        BasePay.debug = false;
         if (active.equals("prod")) {
             BasePay.prodMode = BasePay.MODE_PROD;
         } else {
@@ -168,7 +172,7 @@ public class DouGongPayClient implements IPayClient {
     }
 
     public static void testPay() throws Exception {
-        BasePay.debug = true;
+        BasePay.debug = false;
 
         /**
          * prodMode 模式，默认为生产模式
@@ -706,19 +710,21 @@ public class DouGongPayClient implements IPayClient {
         if (order.getPayTime() == null || order.getHfSeqId() == null) {
             throw new ApiException("缺少支付流水信息，无法查询退款");
         }
-        String payTimeStr = order.getPayTime().format(DateTimeFormatter.ofPattern("yyyyMMdd"));
-        String huifuId = initCertForShop(order);
-        // 按「原支付交易的全局流水号」查退款，不是退款流水号
-        V2TradePaymentScanpayRefundqueryRequest request = new V2TradePaymentScanpayRefundqueryRequest();
-        request.setHuifuId(huifuId);
-        request.setOrgReqDate(payTimeStr);
-        request.setOrgHfSeqId(order.getHfSeqId());
+        synchronized (MERCHANT_LOCK) {
+            String payTimeStr = order.getPayTime().format(DateTimeFormatter.ofPattern("yyyyMMdd"));
+            String huifuId = initCertForShop(order);
+            // 按「原支付交易的全局流水号」查退款，不是退款流水号
+            V2TradePaymentScanpayRefundqueryRequest request = new V2TradePaymentScanpayRefundqueryRequest();
+            request.setHuifuId(huifuId);
+            request.setOrgReqDate(payTimeStr);
+            request.setOrgHfSeqId(order.getHfSeqId());
 
-        try {
-            Map<String, Object> resp = BasePayClient.request(request, request.getFunctionCode().getCode(), "default", false);
-            return JSON.parseObject(JSON.toJSONString(resp));
-        } catch (Exception e) {
-            throw new ApiException("查询退款失败");
+            try {
+                Map<String, Object> resp = BasePayClient.request(request, request.getFunctionCode().getCode(), "default", false);
+                return JSON.parseObject(JSON.toJSONString(resp));
+            } catch (Exception e) {
+                throw new ApiException("查询退款失败");
+            }
         }
     }
 

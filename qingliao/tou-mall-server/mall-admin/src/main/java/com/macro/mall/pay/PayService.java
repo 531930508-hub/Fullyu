@@ -58,81 +58,85 @@ public class PayService {
         if (Boolean.parseBoolean(System.getProperty("fullyu.test-mode", "false"))) {
             throw new ApiException("当前为测试环境，不发起真实支付");
         }
-        DouGongPayClient douGongPayClient=new DouGongPayClient();
-        String PayCertsysId3="";
-        try{
-            //正式上线需要添加以前的订单使用之前的商户号-------------------------------------------------------luxin---------支付退款
-            if(order.getShopId()!=null&&order.getShopId()==8){
-                douGongPayClient.doInit3();
-                PayCertsysId3=PayCert.sysId3;
+        // 证书初始化改的是 SDK 全局状态，「切商户 → 发请求」必须在同一把锁内完成，
+        // 否则多门店并发时请求可能被别的线程切换后的证书签名（表现为偶发支付失败）
+        synchronized (DouGongPayClient.MERCHANT_LOCK) {
+            DouGongPayClient douGongPayClient=new DouGongPayClient();
+            String PayCertsysId3="";
+            try{
+                //正式上线需要添加以前的订单使用之前的商户号-------------------------------------------------------luxin---------支付退款
+                if(order.getShopId()!=null&&order.getShopId()==8){
+                    douGongPayClient.doInit3();
+                    PayCertsysId3=PayCert.sysId3;
+                }
+                else if(order.getShopId()!=null&&order.getShopId()==1){
+                    douGongPayClient.doInit2();
+                    PayCertsysId3=PayCert.sysId2;
+                }else{
+                    douGongPayClient.doInit1();
+                    PayCertsysId3=PayCert.sysId1;
+                }
+            }catch (Exception e){
+                log.error("支付初始化失败 orderId={} shopId={} reason={}", order.getId(), order.getShopId(), e.getMessage(), e);
+                throw new ApiException("支付失败: 系统异常");
             }
-            else if(order.getShopId()!=null&&order.getShopId()==1){
-                douGongPayClient.doInit2();
-                PayCertsysId3=PayCert.sysId2;
-            }else{
-                douGongPayClient.doInit1();
-                PayCertsysId3=PayCert.sysId1;
+
+            Integer payType = order.getPayType();
+            String orderSn = order.getCode();
+            BigDecimal payAmount = order.getPayAmount();
+
+            if (payAmount.compareTo(BigDecimal.valueOf(0.01)) < 0) {
+                throw new ApiException("支付失败: 支付金额不能低于0.01");
             }
-        }catch (Exception e){
-            log.error("支付初始化失败 orderId={} shopId={} reason={}", order.getId(), order.getShopId(), e.getMessage(), e);
-            throw new ApiException("支付失败: 系统异常");
-        }
 
-        Integer payType = order.getPayType();
-        String orderSn = order.getCode();
-        BigDecimal payAmount = order.getPayAmount();
-
-        if (payAmount.compareTo(BigDecimal.valueOf(0.01)) < 0) {
-            throw new ApiException("支付失败: 支付金额不能低于0.01");
-        }
-
-        if (StringUtils.isEmpty(productName)) {
-            productName = "Full愈券包";
-        }
-
-        orderSn = orderSn + "A" + String.format("%03d", random.nextInt(990) + 1);
-
-        Map<String, Object> payParam = new HashMap<>();
-        payParam.put("openId", payOpenId);
-
-        try {
-            System.out.println("PayAmount ==> " + payAmount);
-
-            String payChannel = order.getPayChannel();
-            if (StringUtils.isEmpty(payChannel)) {
-                payChannel = PayChannel.WX_MINI;
+            if (StringUtils.isEmpty(productName)) {
+                productName = "Full愈券包";
             }
-            // 获取支付渠道
-            Map<String, String> retMap = new HashMap<>();
-            if (PayChannel.WX_MINI.equals(payChannel)) {
-                payParam.put("tradeType", DouGongPayClient.TradeType.T_MINIAPP);
-                retMap = douGongPayClient.createPayOrder(orderSn, payAmount, productName, productName, payParam,PayCertsysId3);
-            } else if (PayChannel.A_NATIVE.equals(payChannel)) {
-                payParam.put("tradeType", DouGongPayClient.TradeType.A_NATIVE);
-                retMap = douGongPayClient.createPayOrder(orderSn, payAmount, productName, productName, payParam,PayCertsysId3);
-            } else if (PayChannel.WX_WAP_SCAN.equals(payChannel)) {
-                payParam.put("tradeType", DouGongPayClient.TradeType.T_JSAPI);
-                retMap = douGongPayClient.genWxPayQrCode(orderSn);
-                retMap.put("retCode", "SUCCESS");
-            } else if (PayChannel.WX_WAP_PAY.equals(payChannel)) {
-                payParam.put("tradeType", DouGongPayClient.TradeType.T_JSAPI);
-                retMap = douGongPayClient.createPayOrder(orderSn, payAmount, productName, productName, payParam,PayCertsysId3);
-            } else {
-                throw new ApiException("未知支付方式");
+
+            orderSn = orderSn + "A" + String.format("%03d", random.nextInt(990) + 1);
+
+            Map<String, Object> payParam = new HashMap<>();
+            payParam.put("openId", payOpenId);
+
+            try {
+                System.out.println("PayAmount ==> " + payAmount);
+
+                String payChannel = order.getPayChannel();
+                if (StringUtils.isEmpty(payChannel)) {
+                    payChannel = PayChannel.WX_MINI;
+                }
+                // 获取支付渠道
+                Map<String, String> retMap = new HashMap<>();
+                if (PayChannel.WX_MINI.equals(payChannel)) {
+                    payParam.put("tradeType", DouGongPayClient.TradeType.T_MINIAPP);
+                    retMap = douGongPayClient.createPayOrder(orderSn, payAmount, productName, productName, payParam,PayCertsysId3);
+                } else if (PayChannel.A_NATIVE.equals(payChannel)) {
+                    payParam.put("tradeType", DouGongPayClient.TradeType.A_NATIVE);
+                    retMap = douGongPayClient.createPayOrder(orderSn, payAmount, productName, productName, payParam,PayCertsysId3);
+                } else if (PayChannel.WX_WAP_SCAN.equals(payChannel)) {
+                    payParam.put("tradeType", DouGongPayClient.TradeType.T_JSAPI);
+                    retMap = douGongPayClient.genWxPayQrCode(orderSn);
+                    retMap.put("retCode", "SUCCESS");
+                } else if (PayChannel.WX_WAP_PAY.equals(payChannel)) {
+                    payParam.put("tradeType", DouGongPayClient.TradeType.T_JSAPI);
+                    retMap = douGongPayClient.createPayOrder(orderSn, payAmount, productName, productName, payParam,PayCertsysId3);
+                } else {
+                    throw new ApiException("未知支付方式");
+                }
+                if (Objects.equals(retMap.get("retCode"), "FAIL")) {
+                    throw new ApiException("支付失败");
+                }
+                registerPayAttempt(order, orderSn);
+                retMap.put("orderId", String.valueOf(order.getId()));
+                retMap.put("orderSn", orderSn);
+                retMap.put("payChannel", payChannel);
+                retMap.put("payType", String.valueOf(payType));
+                return retMap;
+            } catch (Exception e) {
+                log.error("支付接口调用异常 orderSn={} channel={} amount={} e={}",
+                        orderSn, order.getPayChannel(), order.getPayAmount(), e.getMessage(), e);
+                throw new ApiException("支付失败: 支付平台异常");
             }
-            if (Objects.equals(retMap.get("retCode"), "FAIL")) {
-                throw new ApiException("支付失败");
-            }
-            registerPayAttempt(order, orderSn);
-            retMap.put("orderId", String.valueOf(order.getId()));
-            retMap.put("orderSn", orderSn);
-            retMap.put("payChannel", payChannel);
-            retMap.put("payType", String.valueOf(payType));
-            return retMap;
-        } catch (Exception e) {
-            log.error("支付接口调用异常 orderSn={} channel={} amount={} e={}",
-                    orderSn, order.getPayChannel(), order.getPayAmount(), e.getMessage(), e);
-            throw new ApiException("支付失败: 支付平台异常");
         }
     }
 
@@ -193,26 +197,30 @@ public class PayService {
             throw new ApiException("退款中订单不可重复操作退款");
         }
 
-        DouGongPayClient douGongPayClient = new DouGongPayClient();
-        String PayCertsysId3 = "";
-        try {
-            //正式上线需要添加以前的订单使用之前的商户号-------------------------------------------------------luxin---------支付退款
-            if (order.getShopId() != null && order.getShopId() == 8) {
-                douGongPayClient.doInit3();
-                PayCertsysId3 = PayCert.sysId3;
-            } else if (order.getShopId() != null && order.getShopId() == 1) {
-                douGongPayClient.doInit2();
-                PayCertsysId3 = PayCert.sysId2;
-            } else {
-                douGongPayClient.doInit1();
-                PayCertsysId3 = PayCert.sysId1;
+        String refundReqSeqId = buildRefundReqSeqId(order, refundAmount);
+        // 与收款同一竞态：切证书与发退款请求必须原子
+        synchronized (DouGongPayClient.MERCHANT_LOCK) {
+            DouGongPayClient douGongPayClient = new DouGongPayClient();
+            String PayCertsysId3 = "";
+            try {
+                //正式上线需要添加以前的订单使用之前的商户号-------------------------------------------------------luxin---------支付退款
+                if (order.getShopId() != null && order.getShopId() == 8) {
+                    douGongPayClient.doInit3();
+                    PayCertsysId3 = PayCert.sysId3;
+                } else if (order.getShopId() != null && order.getShopId() == 1) {
+                    douGongPayClient.doInit2();
+                    PayCertsysId3 = PayCert.sysId2;
+                } else {
+                    douGongPayClient.doInit1();
+                    PayCertsysId3 = PayCert.sysId1;
+                }
+            } catch (Exception e) {
+                log.error("退款初始化失败 orderId={} shopId={} reason={}", order.getId(), order.getShopId(), e.getMessage(), e);
+                throw new ApiException("支付失败: 系统异常");
             }
-        } catch (Exception e) {
-            log.error("退款初始化失败 orderId={} shopId={} reason={}", order.getId(), order.getShopId(), e.getMessage(), e);
-            throw new ApiException("支付失败: 系统异常");
+            // 网关调用本身的异常由 client 落成 UNKNOWN；这里只透传结果，不再把未知吞成 null
+            return douGongPayClient.refundPay(order, refundAmount, PayCertsysId3, refundReqSeqId);
         }
-        // 网关调用本身的异常由 client 落成 UNKNOWN；这里只透传结果，不再把未知吞成 null
-        return douGongPayClient.refundPay(order, refundAmount, PayCertsysId3, buildRefundReqSeqId(order, refundAmount));
     }
 
     /**
@@ -237,15 +245,17 @@ public class PayService {
 
     public JSONObject queryRefundState(Order order) {
         try {
-            DouGongPayClient douGongPayClient=new DouGongPayClient();
-            try{
-                douGongPayClient.doInit();
-            }catch (Exception e){
-                log.error("退款查单初始化失败 orderId={} reason={}", order.getId(), e.getMessage(), e);
-                throw new ApiException("支付失败: 系统异常");
-            }
+            synchronized (DouGongPayClient.MERCHANT_LOCK) {
+                DouGongPayClient douGongPayClient=new DouGongPayClient();
+                try{
+                    douGongPayClient.doInit();
+                }catch (Exception e){
+                    log.error("退款查单初始化失败 orderId={} reason={}", order.getId(), e.getMessage(), e);
+                    throw new ApiException("支付失败: 系统异常");
+                }
 
-            return douGongPayClient.queryRefundState(order);
+                return douGongPayClient.queryRefundState(order);
+            }
         } catch (Exception e) {
             log.error("查询退款状态失败 orderId={}", order.getId(), e);
             throw new ApiException("查询退款状态失败");
@@ -253,14 +263,16 @@ public class PayService {
     }
 
     public boolean validRefundSign(Long orderId, String sign) {
-        DouGongPayClient douGongPayClient=new DouGongPayClient();
-        try{
-            douGongPayClient.doInit();
-        }catch (Exception e){
-            log.error("退款验签初始化失败 orderId={} reason={}", orderId, e.getMessage(), e);
-            throw new ApiException("支付失败: 系统异常");
+        synchronized (DouGongPayClient.MERCHANT_LOCK) {
+            DouGongPayClient douGongPayClient=new DouGongPayClient();
+            try{
+                douGongPayClient.doInit();
+            }catch (Exception e){
+                log.error("退款验签初始化失败 orderId={} reason={}", orderId, e.getMessage(), e);
+                throw new ApiException("支付失败: 系统异常");
+            }
+            return douGongPayClient.validateRefundSign(orderId, sign);
         }
-        return douGongPayClient.validateRefundSign(orderId, sign);
     }
 
     public String getWapOpenId(String code) {
