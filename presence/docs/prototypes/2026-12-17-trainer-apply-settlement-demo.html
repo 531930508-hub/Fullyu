@@ -1,0 +1,738 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>在场 · 导师入驻信息改造 Demo</title>
+<style>
+  :root {
+    --c-primary: #683611;
+    --c-brown: #96581c;
+    --c-ink: #3a2a1a;
+    --c-cream: #f5f6ed;
+    --c-card: #ffffff;
+    --c-card-2: #f3efe0;
+    --c-muted: #756a55;
+    --c-secondary: #9a8f7a;
+    --c-error: #a03d2a;
+    --c-success: #5c6b34;
+    --line-soft: #e6dcc4;
+    --radius-card: 16px;
+    --radius-button: 12px;
+    --shadow-card: 0 2px 10px rgba(104, 54, 17, .05);
+    --font-serif: 'Noto Serif SC', 'Songti SC', 'STSong', serif;
+    --font-sans: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+    --ant-primary: #1677ff;
+    --ant-border: #f0f0f0;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: var(--font-sans);
+    background: #e9e4d7;
+    color: var(--c-ink);
+    font-size: 14px;
+    line-height: 1.7;
+  }
+
+  /* ===== Demo 外壳 ===== */
+  .demo-bar {
+    position: sticky; top: 0; z-index: 10;
+    background: rgba(233, 228, 215, .92);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid #d8d0bc;
+    padding: 14px 24px 12px;
+    display: flex; flex-direction: column; gap: 10px; align-items: center;
+  }
+  .demo-title { font-family: var(--font-serif); font-weight: 600; font-size: 16px; color: var(--c-ink); }
+  .demo-notes { font-size: 12px; color: var(--c-muted); }
+  .demo-notes b { color: var(--c-primary); font-weight: 600; }
+  .tabs { display: flex; gap: 8px; }
+  .tab {
+    border: 1px solid #d8d0bc; background: #fff; color: var(--c-muted);
+    padding: 7px 18px; border-radius: 999px; font-size: 13px; cursor: pointer;
+    font-family: inherit;
+  }
+  .tab.active { background: var(--c-primary); border-color: var(--c-primary); color: #f5f6ed; font-weight: 600; }
+  .panel { display: none; padding: 32px 16px 80px; justify-content: center; }
+  .panel.active { display: flex; }
+
+  /* ===== 手机壳 ===== */
+  .phone {
+    width: 400px; max-width: 100%;
+    background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,.004) 2px, rgba(0,0,0,.004) 4px);
+    background-color: var(--c-cream);
+    border-radius: 44px;
+    border: 10px solid #2f2620;
+    box-shadow: 0 24px 60px rgba(58, 42, 26, .28);
+    overflow: hidden;
+  }
+  .phone-status {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 12px 26px 4px; font-size: 12px; color: var(--c-ink);
+  }
+  .capsule {
+    display: inline-flex; align-items: center; gap: 8px;
+    background: rgba(0,0,0,.06); border-radius: 999px; padding: 3px 10px; font-size: 11px;
+  }
+  .capsule .dot { width: 4px; height: 4px; border-radius: 50%; background: var(--c-ink); }
+  .mp-page { padding: 0 18px 40px; }
+
+  .mp-nav { display: flex; align-items: center; gap: 12px; padding: 10px 0 4px; }
+  .nav-back {
+    width: 32px; height: 32px; flex-shrink: 0; border: 0; border-radius: 50%;
+    background: var(--c-card); box-shadow: var(--shadow-card); cursor: pointer;
+    display: flex; align-items: center; justify-content: center; color: var(--c-ink);
+  }
+  .nav-titles { display: flex; flex-direction: column; }
+  .nav-title { font-family: var(--font-serif); font-weight: 600; font-size: 18px; }
+  .nav-sub { font-size: 11px; color: var(--c-muted); }
+
+  /* ===== 卡片与字段 ===== */
+  .card {
+    position: relative;
+    background: var(--c-card); border-radius: var(--radius-card);
+    padding: 20px 18px; margin-top: 14px; box-shadow: var(--shadow-card);
+  }
+  .block-title { display: flex; align-items: center; gap: 8px; font-family: var(--font-serif); font-weight: 600; font-size: 16px; }
+  .block-hint { display: block; font-size: 11.5px; color: var(--c-muted); margin-top: 4px; line-height: 1.6; }
+  .field { display: flex; flex-direction: column; gap: 6px; margin-top: 14px; }
+  .field-label { font-size: 12px; color: var(--c-muted); display: flex; align-items: center; gap: 4px; }
+  .req { color: var(--c-error); font-weight: 600; }
+  .field-input, .field-textarea {
+    width: 100%; border: 1px solid transparent; background: var(--c-cream);
+    border-radius: 10px; padding: 12px 14px; font-size: 14px; color: var(--c-ink);
+    font-family: inherit; outline: none; transition: border-color .15s;
+  }
+  .field-input:focus, .field-textarea:focus { border-color: var(--c-primary); }
+  .field-input.latin { font-variant-numeric: tabular-nums; }
+  .field-textarea { min-height: 120px; resize: vertical; line-height: 1.7; }
+  .ph-note { font-size: 11px; color: var(--c-secondary); line-height: 1.6; }
+  .counter { text-align: right; font-size: 11px; color: var(--c-muted); }
+  .field.invalid .field-input, .field.invalid .field-textarea { border-color: var(--c-error); background: #fdf6f5; }
+  .field-error { display: none; font-size: 11.5px; color: var(--c-error); }
+  .field.invalid .field-error { display: block; }
+
+  /* chips */
+  .chip-wrap { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 4px 12px; font-size: 12px; border-radius: 999px;
+    background: var(--c-card-2); color: var(--c-primary); cursor: pointer;
+  }
+  .chip.apricot { background: #fbf1df; color: #8a5a17; }
+  .chip .x { opacity: .55; font-size: 13px; }
+  .inline-add { display: flex; gap: 8px; margin-top: 10px; }
+  .inline-add .field-input { flex: 1; }
+  .mini-btn {
+    flex-shrink: 0; border: 0; background: var(--c-primary); color: var(--c-rice, #f5f6ed);
+    border-radius: 10px; padding: 0 16px; font-size: 12px; cursor: pointer; font-family: inherit;
+  }
+
+  /* 作品格 */
+  .portfolio-grid { display: flex; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
+  .portfolio-item {
+    position: relative; width: 90px; height: 90px; border-radius: 10px; overflow: hidden;
+    background: linear-gradient(135deg, #f3efe0, #e6dcc4);
+    display: flex; align-items: center; justify-content: center; font-size: 11px; color: var(--c-secondary);
+  }
+  .portfolio-item .del {
+    position: absolute; top: 4px; right: 4px; width: 18px; height: 18px; border-radius: 50%;
+    background: rgba(0,0,0,.5); color: #fff; border: 0; font-size: 11px; cursor: pointer; line-height: 1;
+  }
+  .portfolio-add {
+    width: 90px; height: 90px; border-radius: 10px; border: 1.5px dashed #cfc6ad; background: transparent;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 2px; color: var(--c-muted); cursor: pointer; font-family: inherit; font-size: 11px;
+  }
+  .portfolio-add .plus { font-size: 18px; line-height: 1; }
+
+  /* 改动标记 */
+  .delta {
+    position: absolute; top: -9px; right: 14px;
+    font-size: 10.5px; font-weight: 600; letter-spacing: .5px;
+    border-radius: 999px; padding: 2px 10px;
+  }
+  .delta.new { background: #5c6b34; color: #f6f7ea; }
+  .delta.edit { background: #d2973e; color: #fff; }
+
+  /* 分段选择 */
+  .seg {
+    display: flex; background: var(--c-cream); border-radius: 10px; padding: 3px; gap: 3px;
+  }
+  .seg button {
+    flex: 1; border: 0; background: transparent; padding: 8px 4px; border-radius: 8px;
+    font-size: 12.5px; color: var(--c-muted); cursor: pointer; font-family: inherit;
+    transition: all .15s;
+  }
+  .seg button.on { background: var(--c-primary); color: #f5f6ed; font-weight: 600; }
+
+  /* 敏感信息提示 */
+  .privacy-note {
+    display: flex; gap: 8px; align-items: flex-start;
+    background: var(--c-card-2); border-radius: 10px; padding: 10px 12px; margin-top: 12px;
+    font-size: 11.5px; color: var(--c-muted); line-height: 1.65;
+  }
+  .privacy-note svg { flex-shrink: 0; margin-top: 2px; }
+  .badge-private {
+    display: inline-flex; align-items: center; gap: 4px;
+    background: #fbf1df; color: #8a5a17; font-size: 10.5px; font-weight: 600;
+    border-radius: 999px; padding: 1px 9px;
+  }
+  .same-name {
+    margin-left: auto; border: 0; background: transparent; color: var(--c-brown);
+    font-size: 11px; cursor: pointer; font-family: inherit; padding: 0;
+  }
+
+  .error-box {
+    display: none; font-size: 12.5px; color: var(--c-error); background: #fbeceb;
+    border-radius: 10px; padding: 10px 14px; margin-top: 14px; line-height: 1.6;
+  }
+  .error-box.show { display: block; }
+
+  .btn-primary {
+    width: 100%; border: 0; border-radius: var(--radius-button);
+    background: var(--c-primary); color: #f5f6ed; font-size: 15px; font-weight: 500;
+    padding: 14px; margin-top: 18px; cursor: pointer; font-family: inherit;
+  }
+  .btn-primary:disabled { background: #e9e4d4; color: var(--c-muted); cursor: default; }
+  .footnote { display: block; text-align: center; font-size: 11px; color: var(--c-muted); margin-top: 12px; line-height: 1.6; }
+
+  /* 成功页 */
+  .success-view { display: none; text-align: center; padding: 90px 24px 60px; }
+  .success-view.show { display: block; }
+  .success-icon {
+    width: 64px; height: 64px; margin: 0 auto 18px; border-radius: 50%;
+    background: #eef0e2; color: var(--c-success);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .success-title { font-family: var(--font-serif); font-weight: 600; font-size: 20px; }
+  .success-sub { font-size: 13px; color: var(--c-muted); margin-top: 8px; line-height: 1.8; }
+  .success-view .btn-primary { max-width: 240px; margin: 28px auto 0; }
+
+  /* ===== 教务端 ===== */
+  .admin-stage {
+    width: 760px; max-width: 100%;
+    background: #f5f5f5; border-radius: 8px;
+    box-shadow: 0 24px 60px rgba(58, 42, 26, .22);
+    padding: 28px; min-height: 640px;
+    font-size: 13px;
+  }
+  .admin-page-title { font-size: 18px; font-weight: 600; color: rgba(0,0,0,.88); }
+  .admin-page-sub { font-size: 12.5px; color: rgba(0,0,0,.45); margin-top: 2px; }
+  .ant-btn {
+    border-radius: 6px; border: 1px solid #d9d9d9; background: #fff; color: rgba(0,0,0,.88);
+    padding: 4px 14px; font-size: 13px; cursor: pointer; font-family: inherit;
+  }
+  .ant-btn.primary { background: var(--ant-primary); border-color: var(--ant-primary); color: #fff; }
+  .ant-btn.danger-ghost { border-color: #ffccc7; color: #ff4d4f; background: #fff2f0; }
+  .ant-btn.link { border: 0; background: transparent; color: var(--ant-primary); padding: 0; font-size: 12.5px; }
+
+  .drawer {
+    margin-top: 20px; background: #fff; border-radius: 8px;
+    box-shadow: 0 6px 16px rgba(0,0,0,.08), 0 9px 28px rgba(0,0,0,.05);
+    max-width: 680px;
+  }
+  .drawer-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 20px; border-bottom: 1px solid var(--ant-border);
+    font-size: 15px; font-weight: 600; color: rgba(0,0,0,.88);
+  }
+  .drawer-close { border: 0; background: transparent; font-size: 15px; color: rgba(0,0,0,.45); cursor: pointer; }
+  .drawer-body { padding: 18px 20px 22px; }
+
+  .detail-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+  .detail-name { font-size: 19px; font-weight: 600; }
+  .detail-ident { font-size: 12.5px; color: rgba(0,0,0,.5); margin-bottom: 14px; }
+  .tag {
+    display: inline-block; font-size: 11.5px; border-radius: 4px; padding: 0 8px; line-height: 20px;
+    border: 1px solid transparent;
+  }
+  .tag.gold { color: #d48806; background: #fffbe6; border-color: #ffe58f; }
+  .tag.red { color: #cf1322; background: #fff1f0; border-color: #ffa39e; }
+  .tag.blue { color: var(--ant-primary); background: #e6f4ff; border-color: #91caff; }
+
+  .ant-alert {
+    display: flex; gap: 8px; align-items: flex-start;
+    background: #e6f4ff; border: 1px solid #91caff; border-radius: 6px;
+    padding: 9px 12px; font-size: 12.5px; color: rgba(0,0,0,.75); margin: 12px 0 16px;
+  }
+  .ant-alert svg { flex-shrink: 0; margin-top: 2px; color: var(--ant-primary); }
+
+  .block-head {
+    display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 13.5px;
+    color: rgba(0,0,0,.88); margin: 18px 0 8px;
+  }
+  .desc-table { border: 1px solid var(--ant-border); border-radius: 6px; overflow: hidden; }
+  .desc-row { display: flex; border-top: 1px solid var(--ant-border); }
+  .desc-row:first-child { border-top: 0; }
+  .desc-label {
+    width: 136px; flex-shrink: 0; background: #fafafa; color: rgba(0,0,0,.65);
+    padding: 9px 12px; font-size: 12.5px;
+  }
+  .desc-value { flex: 1; padding: 9px 12px; font-size: 12.5px; color: rgba(0,0,0,.88); word-break: break-all; }
+  .desc-value .muted { color: rgba(0,0,0,.35); }
+  .chips-inline { display: flex; gap: 4px; flex-wrap: wrap; }
+  .tag-plain {
+    background: #fafafa; border: 1px solid #d9d9d9; color: rgba(0,0,0,.75);
+    border-radius: 4px; padding: 0 7px; font-size: 12px; line-height: 20px;
+  }
+  .portfolio-thumbs { display: flex; gap: 8px; }
+  .thumb {
+    width: 64px; height: 64px; border-radius: 6px;
+    background: linear-gradient(135deg, #f3efe0, #e6dcc4);
+    display: flex; align-items: center; justify-content: center; font-size: 10px; color: #9a8f7a;
+  }
+  .reveal-row { display: flex; align-items: center; gap: 8px; }
+  .masked { font-variant-numeric: tabular-nums; letter-spacing: .5px; }
+  .drawer-footer {
+    display: flex; justify-content: flex-end; gap: 8px;
+    padding: 12px 20px; border-top: 1px solid var(--ant-border);
+  }
+  .settle-note { font-size: 12px; color: rgba(0,0,0,.45); margin-top: 6px; }
+
+  @media (max-width: 520px) {
+    .demo-bar { padding: 10px 12px; }
+    .tab { padding: 6px 12px; font-size: 12px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="demo-bar">
+  <div class="demo-title">在场 · 导师入驻信息改造 · 页面 Demo</div>
+  <div class="demo-notes">改动 ① 原「真实姓名」改为 <b>花名（对外展示）</b>，课程页只露花名　改动 ② 新增 <b>结算信息板块</b>（真实姓名 / 证件 / 银行卡，仅教务可见，必填）</div>
+  <div class="tabs">
+    <button class="tab active" data-panel="mp">① 导师端 · 申请入驻</button>
+    <button class="tab" data-panel="admin">② 教务端 · 审核详情</button>
+  </div>
+</header>
+
+<main>
+  <!-- ================= 导师端申请页 ================= -->
+  <section class="panel active" id="panel-mp">
+    <div class="phone">
+      <div class="phone-status">
+        <span>9:41</span>
+        <span class="capsule"><span class="dot"></span><span class="dot"></span><span class="dot"></span></span>
+      </div>
+
+      <div class="mp-page" id="apply-form">
+        <div class="mp-nav">
+          <button class="nav-back" aria-label="返回">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+          </button>
+          <div class="nav-titles">
+            <span class="nav-title">申请成为导师</span>
+            <span class="nav-sub">资料越完整，审核越快</span>
+          </div>
+        </div>
+
+        <!-- 对外展示资料 -->
+        <div class="card">
+          <span class="delta edit">语义调整</span>
+          <span class="block-title">对外展示资料</span>
+          <span class="block-hint">以下资料会展示在课程页与导师主页，学员可见。</span>
+
+          <div class="field" id="f-stageName">
+            <label class="field-label">花名（对外展示名）<span class="req">*</span></label>
+            <input class="field-input" id="stageName" maxlength="20" placeholder="例如：阿九 / Grace">
+            <span class="ph-note">课程页与导师主页只展示花名，不会出现真实姓名</span>
+            <span class="field-error">请填写花名（至少 2 个字）</span>
+          </div>
+
+          <div class="field">
+            <label class="field-label">所在城市</label>
+            <input class="field-input" maxlength="40" placeholder="例如：上海">
+          </div>
+
+          <div class="field">
+            <label class="field-label">从业年限</label>
+            <input class="field-input latin" inputmode="numeric" maxlength="2" placeholder="填写数字">
+          </div>
+
+          <div class="field">
+            <label class="field-label">一句话介绍</label>
+            <input class="field-input" maxlength="60" placeholder="例如：10 年阴瑜伽与呼吸练习">
+          </div>
+        </div>
+
+        <!-- 擅长方向 -->
+        <div class="card">
+          <span class="block-title">擅长方向</span>
+          <div class="chip-wrap" id="specialty-chips">
+            <span class="chip">阴瑜伽 <span class="x">×</span></span>
+            <span class="chip">呼吸训练 <span class="x">×</span></span>
+            <span class="chip">产后修复 <span class="x">×</span></span>
+          </div>
+          <div class="inline-add">
+            <input class="field-input" id="specialty-input" maxlength="60" placeholder="输入后点添加">
+            <button class="mini-btn" id="specialty-add">添加</button>
+          </div>
+        </div>
+
+        <!-- 个人介绍 -->
+        <div class="card">
+          <span class="block-title">个人介绍</span>
+          <textarea class="field-textarea" id="intro" maxlength="600" placeholder="教学经历、师承、擅长的课程类型…" rows="5"></textarea>
+          <div class="counter"><span id="intro-count">0</span> / 600</div>
+          <div class="field">
+            <label class="field-label">资质证书</label>
+            <div class="chip-wrap" id="cert-chips">
+              <span class="chip apricot">RYT-200 <span class="x">×</span></span>
+            </div>
+            <div class="inline-add">
+              <input class="field-input" id="cert-input" maxlength="60" placeholder="证书名称">
+              <button class="mini-btn" id="cert-add">添加</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 作品 -->
+        <div class="card">
+          <span class="block-title">作品 / 证明</span>
+          <span class="block-hint">可选，最多 3 张，照片或证书截图。</span>
+          <div class="portfolio-grid" id="portfolio-grid">
+            <button class="portfolio-add" id="portfolio-add">
+              <span class="plus">＋</span>
+              <span>上传</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 为什么加入 -->
+        <div class="card">
+          <span class="block-title">为什么想加入 Full愈</span>
+          <textarea class="field-textarea" style="min-height:96px;margin-top:10px" maxlength="600" placeholder="想和什么样的学员一起练习？" rows="3"></textarea>
+        </div>
+
+        <!-- 登录账号 -->
+        <div class="card">
+          <span class="delta edit">拆分自基本信息</span>
+          <span class="block-title">登录账号</span>
+          <div class="field" id="f-phone">
+            <label class="field-label">手机号<span class="req">*</span></label>
+            <input class="field-input latin" id="phone" inputmode="numeric" maxlength="11" placeholder="用于登录导师门户">
+            <span class="ph-note">仅用于登录导师门户与教务联系，不对外展示</span>
+            <span class="field-error">请填写正确的 11 位手机号</span>
+          </div>
+        </div>
+
+        <!-- 结算信息（新增） -->
+        <div class="card" id="settlement-card">
+          <span class="delta new">新增</span>
+          <span class="block-title">
+            结算信息
+            <span class="badge-private">
+              <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5Zm-3 8V7a3 3 0 1 1 6 0v3H9Z"/></svg>
+              仅教务可见
+            </span>
+          </span>
+          <div class="privacy-note">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#96581c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            <span>以下信息仅用于与合作导师的费用结算，不会出现在课程页、导师主页或任何对外渠道。</span>
+          </div>
+
+          <div class="field" id="f-realName">
+            <label class="field-label">真实姓名<span class="req">*</span></label>
+            <input class="field-input" id="realName" maxlength="40" placeholder="与证件一致">
+            <span class="field-error">请填写真实姓名</span>
+          </div>
+
+          <div class="field" id="f-idType">
+            <label class="field-label">证件类型<span class="req">*</span></label>
+            <div class="seg" id="id-type-seg">
+              <button type="button" class="on" data-type="idcard">身份证</button>
+              <button type="button" data-type="passport">护照</button>
+              <button type="button" data-type="residence">港澳台居住证</button>
+            </div>
+          </div>
+
+          <div class="field" id="f-idNo">
+            <label class="field-label">证件号<span class="req">*</span></label>
+            <input class="field-input latin" id="idNo" maxlength="18" placeholder="18 位身份证号">
+            <span class="field-error" id="idNo-error">请填写正确的证件号</span>
+          </div>
+
+          <div class="field" id="f-bankName">
+            <label class="field-label">开户银行<span class="req">*</span></label>
+            <input class="field-input" id="bankName" maxlength="60" placeholder="例如：招商银行上海分行">
+            <span class="field-error">请填写开户银行（建议写到分行/支行）</span>
+          </div>
+
+          <div class="field" id="f-accountName">
+            <label class="field-label">户名<button class="same-name" id="same-name" type="button">与真实姓名一致</button><span class="req">*</span></label>
+            <input class="field-input" id="accountName" maxlength="40" placeholder="银行账户姓名">
+            <span class="ph-note">须为本人账户，与真实姓名一致</span>
+            <span class="field-error">请填写户名</span>
+          </div>
+
+          <div class="field" id="f-accountNo">
+            <label class="field-label">银行卡号 / 账号<span class="req">*</span></label>
+            <input class="field-input latin" id="accountNo" inputmode="numeric" maxlength="27" placeholder="本人储蓄卡卡号">
+            <span class="field-error">请填写正确的银行卡号（8–23 位数字）</span>
+          </div>
+        </div>
+
+        <div class="error-box" id="error-box"></div>
+
+        <button class="btn-primary" id="submit-btn">提交申请</button>
+        <span class="footnote">提交后由教务联系你，通常 3 个工作日内答复。<br>结算信息加密保存，仅在结算时使用。</span>
+      </div>
+
+      <!-- 提交成功 -->
+      <div class="success-view" id="success-view">
+        <div class="success-icon">
+          <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>
+        </div>
+        <div class="success-title">提交成功</div>
+        <div class="success-sub">教务会在 3 个工作日内联系你，<br>请保持手机畅通。</div>
+        <button class="btn-primary" id="reset-btn">返回登录</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 教务端审核详情 ================= -->
+  <section class="panel" id="panel-admin">
+    <div class="admin-stage">
+      <div style="display:flex;justify-content:space-between;align-items:flex-end">
+        <div>
+          <div class="admin-page-title">导师入驻审核</div>
+          <div class="admin-page-sub">门户提交的入驻申请在这里核对；通过后自动建导师档案并开通登录账号</div>
+        </div>
+        <button class="ant-btn">刷新</button>
+      </div>
+
+      <div class="drawer">
+        <div class="drawer-head">
+          <span>入驻申请详情</span>
+          <button class="drawer-close" aria-label="关闭">✕</button>
+        </div>
+        <div class="drawer-body">
+          <div class="detail-head">
+            <div class="detail-name">阿九</div>
+            <span class="tag gold">待审核</span>
+          </div>
+          <div class="detail-ident">真实姓名：陈某某（证件名） · 手机号：138****8000 · 提交于 2026-12-17 10:24</div>
+
+          <div class="ant-alert">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm1 15h-2v-6h2v6Zm0-8h-2V7h2v2Z"/></svg>
+            <span>通过后将用花名「阿九」建立导师档案，课程页对外展示花名；真实姓名与结算信息仅教务可见。</span>
+          </div>
+
+          <div class="block-head">对外展示资料</div>
+          <div class="desc-table">
+            <div class="desc-row"><div class="desc-label">花名</div><div class="desc-value">阿九</div></div>
+            <div class="desc-row"><div class="desc-label">手机号</div><div class="desc-value">13800008000</div></div>
+            <div class="desc-row"><div class="desc-label">所在城市</div><div class="desc-value">上海</div></div>
+            <div class="desc-row"><div class="desc-label">从业年限</div><div class="desc-value">10 年</div></div>
+            <div class="desc-row"><div class="desc-label">一句话介绍</div><div class="desc-value">10 年阴瑜伽与呼吸练习</div></div>
+            <div class="desc-row"><div class="desc-label">擅长方向</div><div class="desc-value"><div class="chips-inline"><span class="tag-plain">阴瑜伽</span><span class="tag-plain">呼吸训练</span><span class="tag-plain">产后修复</span></div></div></div>
+            <div class="desc-row"><div class="desc-label">个人介绍</div><div class="desc-value">多年一线教学经验，师从……（略）</div></div>
+            <div class="desc-row"><div class="desc-label">资质证书</div><div class="desc-value"><div class="chips-inline"><span class="tag-plain">RYT-200</span></div></div></div>
+            <div class="desc-row"><div class="desc-label">作品 / 证明</div><div class="desc-value"><div class="portfolio-thumbs"><div class="thumb">作品 1</div><div class="thumb">作品 2</div></div></div></div>
+            <div class="desc-row"><div class="desc-label">为什么想加入</div><div class="desc-value">想和更多零基础学员一起练习……（略）</div></div>
+          </div>
+
+          <div class="block-head">
+            结算信息
+            <span class="tag red">
+              <svg width="9" height="9" viewBox="0 0 24 24" fill="currentColor" style="margin-right:2px;vertical-align:-1px"><path d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5Zm-3 8V7a3 3 0 1 1 6 0v3H9Z"/></svg>
+              敏感 · 仅结算使用
+            </span>
+          </div>
+          <div class="desc-table">
+            <div class="desc-row"><div class="desc-label">真实姓名</div><div class="desc-value">陈某某</div></div>
+            <div class="desc-row"><div class="desc-label">证件类型</div><div class="desc-value">身份证</div></div>
+            <div class="desc-row">
+              <div class="desc-label">证件号</div>
+              <div class="desc-value"><div class="reveal-row"><span class="masked" data-mask="3101**********1234" data-real="310101199001011234">3101**********1234</span><button class="ant-btn link reveal">显示</button></div></div>
+            </div>
+            <div class="desc-row"><div class="desc-label">开户银行</div><div class="desc-value">招商银行上海分行</div></div>
+            <div class="desc-row"><div class="desc-label">户名</div><div class="desc-value">陈某某</div></div>
+            <div class="desc-row">
+              <div class="desc-label">银行卡号 / 账号</div>
+              <div class="desc-value"><div class="reveal-row"><span class="masked" data-mask="**** **** **** 1234" data-real="6225 8888 8888 1234">**** **** **** 1234</span><button class="ant-btn link reveal">显示</button></div></div>
+            </div>
+          </div>
+          <div class="settle-note">默认脱敏展示；查看完整信息会记录操作日志（落地时接权限码与审计）。</div>
+        </div>
+        <div class="drawer-footer">
+          <button class="ant-btn danger-ghost">驳回</button>
+          <button class="ant-btn primary">通过并开通账号</button>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+  // ---------- Tab 切换 ----------
+  document.querySelectorAll('.tab').forEach((tab) => {
+    tab.addEventListener('click', () => {
+      document.querySelectorAll('.tab').forEach((t) => t.classList.remove('active'));
+      document.querySelectorAll('.panel').forEach((p) => p.classList.remove('active'));
+      tab.classList.add('active');
+      document.getElementById('panel-' + tab.dataset.panel).classList.add('active');
+    });
+  });
+
+  // ---------- chips ----------
+  function bindChips(wrapId, inputId, btnId) {
+    const wrap = document.getElementById(wrapId);
+    const input = document.getElementById(inputId);
+    const btn = document.getElementById(btnId);
+    function add() {
+      const v = input.value.trim();
+      if (!v) return;
+      const chip = document.createElement('span');
+      chip.className = 'chip' + (wrapId === 'cert-chips' ? ' apricot' : '');
+      chip.innerHTML = v + ' <span class="x">×</span>';
+      wrap.appendChild(chip);
+      input.value = '';
+    }
+    btn.addEventListener('click', add);
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } });
+    wrap.addEventListener('click', (e) => {
+      if (e.target.classList.contains('x')) e.target.closest('.chip').remove();
+    });
+  }
+  bindChips('specialty-chips', 'specialty-input', 'specialty-add');
+  bindChips('cert-chips', 'cert-input', 'cert-add');
+
+  // ---------- 个人介绍字数 ----------
+  const intro = document.getElementById('intro');
+  const introCount = document.getElementById('intro-count');
+  intro.addEventListener('input', () => { introCount.textContent = intro.value.length; });
+
+  // ---------- 作品上传（模拟） ----------
+  const portfolioGrid = document.getElementById('portfolio-grid');
+  const portfolioAdd = document.getElementById('portfolio-add');
+  let portfolioCount = 0;
+  portfolioAdd.addEventListener('click', () => {
+    if (portfolioCount >= 3) return;
+    portfolioCount += 1;
+    const item = document.createElement('div');
+    item.className = 'portfolio-item';
+    item.innerHTML = '<span>作品 ' + portfolioCount + '</span><button class="del" type="button">×</button>';
+    item.querySelector('.del').addEventListener('click', () => {
+      item.remove();
+      portfolioCount -= 1;
+      portfolioAdd.style.display = '';
+    });
+    portfolioGrid.insertBefore(item, portfolioAdd);
+    if (portfolioCount >= 3) portfolioAdd.style.display = 'none';
+  });
+
+  // ---------- 证件类型 ----------
+  let idType = 'idcard';
+  const ID_RULES = {
+    idcard:    { ph: '18 位身份证号', max: 18, test: (v) => /^\d{17}[\dXx]$/.test(v), msg: '请填写正确的 18 位身份证号' },
+    passport:  { ph: '护照号，如 E12345678', max: 18, test: (v) => /^[A-Za-z][A-Za-z0-9]{5,17}$/.test(v), msg: '请填写正确的护照号' },
+    residence: { ph: '18 位港澳台居民居住证号', max: 18, test: (v) => /^\d{17}[\dXx]$/.test(v), msg: '请填写正确的 18 位居住证号' },
+  };
+  const idNoInput = document.getElementById('idNo');
+  const idNoError = document.getElementById('idNo-error');
+  document.querySelectorAll('#id-type-seg button').forEach((b) => {
+    b.addEventListener('click', () => {
+      document.querySelectorAll('#id-type-seg button').forEach((x) => x.classList.remove('on'));
+      b.classList.add('on');
+      idType = b.dataset.type;
+      const rule = ID_RULES[idType];
+      idNoInput.placeholder = rule.ph;
+      idNoInput.maxLength = rule.max;
+      idNoError.textContent = rule.msg;
+      idNoInput.closest('.field').classList.remove('invalid');
+    });
+  });
+
+  // ---------- 户名快捷填充 ----------
+  document.getElementById('same-name').addEventListener('click', () => {
+    const realName = document.getElementById('realName').value.trim();
+    if (realName) {
+      document.getElementById('accountName').value = realName;
+      document.getElementById('f-accountName').classList.remove('invalid');
+    }
+  });
+
+  // ---------- 银行卡号格式化 ----------
+  const accountNo = document.getElementById('accountNo');
+  accountNo.addEventListener('input', () => {
+    const digits = accountNo.value.replace(/\D/g, '').slice(0, 23);
+    accountNo.value = digits.replace(/(\d{4})(?=\d)/g, '$1 ');
+  });
+
+  // ---------- 校验与提交 ----------
+  function setInvalid(id, invalid) {
+    document.getElementById(id).classList.toggle('invalid', invalid);
+    return !invalid;
+  }
+
+  document.getElementById('submit-btn').addEventListener('click', async () => {
+    const stageName = document.getElementById('stageName').value.trim();
+    const phone = document.getElementById('phone').value.trim();
+    const realName = document.getElementById('realName').value.trim();
+    const idNo = idNoInput.value.trim();
+    const bankName = document.getElementById('bankName').value.trim();
+    const accountName = document.getElementById('accountName').value.trim();
+    const accountDigits = accountNo.value.replace(/\D/g, '');
+
+    let firstBad = null;
+    function check(fieldId, ok, errText) {
+      if (!setInvalid(fieldId, !ok)) {
+        if (!firstBad) firstBad = document.getElementById(fieldId);
+      } else if (errText) {
+        const box = document.querySelector('#' + fieldId + ' .field-error');
+        if (box) box.textContent = errText;
+      }
+      return ok;
+    }
+
+    const checks = [
+      check('f-stageName', stageName.length >= 2),
+      check('f-phone', /^1[3-9]\d{9}$/.test(phone)),
+      check('f-realName', realName.length >= 2),
+      check('f-idNo', ID_RULES[idType].test(idNo)),
+      check('f-bankName', bankName.length >= 2),
+      check('f-accountName', accountName.length >= 2),
+      check('f-accountNo', /^\d{8,23}$/.test(accountDigits)),
+    ];
+
+    const errorBox = document.getElementById('error-box');
+    if (checks.includes(false)) {
+      errorBox.textContent = '还有 ' + checks.filter((c) => !c).length + ' 项未填或格式不正确，请检查标红字段。';
+      errorBox.classList.add('show');
+      if (firstBad) firstBad.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+    errorBox.classList.remove('show');
+
+    const btn = document.getElementById('submit-btn');
+    btn.disabled = true;
+    btn.textContent = '提交中…';
+    await new Promise((r) => setTimeout(r, 700));
+    document.getElementById('apply-form').style.display = 'none';
+    document.getElementById('success-view').classList.add('show');
+  });
+
+  document.getElementById('reset-btn').addEventListener('click', () => {
+    document.getElementById('success-view').classList.remove('show');
+    const form = document.getElementById('apply-form');
+    form.style.display = '';
+    const btn = document.getElementById('submit-btn');
+    btn.disabled = false;
+    btn.textContent = '提交申请';
+    form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+
+  // ---------- 教务端脱敏切换 ----------
+  document.querySelectorAll('.reveal').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const span = btn.parentElement.querySelector('.masked');
+      const showing = btn.textContent === '隐藏';
+      span.textContent = showing ? span.dataset.mask : span.dataset.real;
+      btn.textContent = showing ? '显示' : '隐藏';
+    });
+  });
+</script>
+</body>
+</html>

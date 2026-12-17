@@ -1,16 +1,26 @@
 <template>
   <view class="page">
     <PortalNav :title="tr('申请成为导师', 'Apply to teach')" :sub="tr('资料越完整，审核越快', 'The fuller your profile, the faster the review')" fallback="/pages/trainer-portal/login/index" />
-    <view class="container form-body">
+
+    <!-- 提交成功视图 -->
+    <view v-if="submitted" class="container success-body">
+      <view class="card success-card">
+        <view class="success-icon">✓</view>
+        <text class="success-title serif">{{ tr('提交成功', 'Submitted') }}</text>
+        <text class="success-text">{{ tr('教务会在 3 个工作日内联系你，请保持手机畅通。', 'Our team will contact you within 3 working days.') }}</text>
+        <button class="btn-primary" @tap="goLogin">{{ tr('返回登录', 'Back to sign in') }}</button>
+      </view>
+    </view>
+
+    <view v-else class="container form-body">
+      <!-- 对外展示资料 -->
       <view class="card">
-        <text class="block-title serif">{{ tr('基本信息', 'Basics') }}</text>
+        <text class="block-title serif">{{ tr('对外展示资料', 'Public profile') }}</text>
+        <text class="block-hint">{{ tr('以下资料会展示在课程页与导师主页，学员可见。', 'These are shown on course pages and your trainer profile.') }}</text>
         <view class="field">
-          <text class="field-label">{{ tr('真实姓名', 'Full name') }}</text>
-          <input v-model="form.realName" class="field-input" maxlength="40" :placeholder="tr('与证件一致', 'As on your ID')" placeholder-class="ph" />
-        </view>
-        <view class="field">
-          <text class="field-label">{{ tr('手机号', 'Phone') }}</text>
-          <input v-model="form.phone" class="field-input latin" type="number" maxlength="11" :placeholder="tr('用于登录门户', 'Used to sign in')" placeholder-class="ph" />
+          <text class="field-label">{{ tr('花名（对外展示名）', 'Stage name (public)') }} *</text>
+          <input v-model="form.displayName" class="field-input" maxlength="20" :placeholder="tr('请填写花名（至少 2 个字）', 'At least 2 characters')" placeholder-class="ph" />
+          <text class="field-hint">{{ tr('课程页与导师主页只展示花名，不会出现真实姓名', 'Only your stage name is shown publicly; your real name stays private.') }}</text>
         </view>
         <view class="field">
           <text class="field-label">{{ tr('所在城市', 'City') }}</text>
@@ -77,18 +87,82 @@
         <textarea v-model="form.motivation" class="field-textarea small" maxlength="600" :placeholder="tr('想和什么样的学员一起练习？', 'Who do you want to practise with?')" placeholder-class="ph" />
       </view>
 
+      <view class="card">
+        <text class="block-title serif">{{ tr('登录账号', 'Sign-in account') }}</text>
+        <view class="field">
+          <text class="field-label">{{ tr('手机号', 'Phone') }} *</text>
+          <input v-model="form.phone" class="field-input latin" type="number" maxlength="11" :placeholder="tr('请填写正确的 11 位手机号', '11-digit mobile number')" placeholder-class="ph" />
+          <text class="field-hint">{{ tr('仅用于登录导师门户与教务联系，不对外展示', 'Only used to sign in and for our team to reach you; never shown publicly.') }}</text>
+        </view>
+      </view>
+
+      <!-- 结算信息：仅教务可见 -->
+      <view class="card">
+        <view class="block-title-row">
+          <text class="block-title serif">{{ tr('结算信息', 'Settlement details') }}</text>
+          <text class="private-badge">{{ tr('仅教务可见', 'Staff only') }}</text>
+        </view>
+        <text class="privacy-note">{{ tr('以下信息仅用于与合作导师的费用结算，不会出现在课程页、导师主页或任何对外渠道。', 'Used only for settlement with you. Never shown in course pages, your profile or any public channel.') }}</text>
+
+        <view class="field">
+          <text class="field-label">{{ tr('真实姓名', 'Real name') }} *</text>
+          <input v-model="settlement.realName" class="field-input" maxlength="40" :placeholder="tr('请填写真实姓名', 'Your legal name')" placeholder-class="ph" />
+        </view>
+
+        <view class="field">
+          <text class="field-label">{{ tr('证件类型', 'ID type') }} *</text>
+          <view class="seg">
+            <view
+              v-for="opt in idTypeOptions"
+              :key="opt.value"
+              class="seg-item"
+              :class="{ active: settlement.idType === opt.value }"
+              @tap="settlement.idType = opt.value"
+            >
+              <text>{{ tr(opt.label, opt.enLabel) }}</text>
+            </view>
+          </view>
+        </view>
+
+        <view class="field">
+          <text class="field-label">{{ tr('证件号', 'ID number') }} *</text>
+          <input v-model="settlement.idNo" class="field-input latin" :maxlength="18" :placeholder="idNoPlaceholder" placeholder-class="ph" @input="onIdNoInput" />
+        </view>
+
+        <view class="field">
+          <text class="field-label">{{ tr('开户银行', 'Bank name') }} *</text>
+          <input v-model="settlement.bankName" class="field-input" maxlength="60" :placeholder="tr('请填写开户银行（建议写到分行/支行）', 'e.g. bank and branch')" placeholder-class="ph" />
+        </view>
+
+        <view class="field">
+          <view class="field-label-row">
+            <text class="field-label">{{ tr('户名', 'Account holder') }} *</text>
+            <text class="same-name" @tap="fillAccountName">{{ tr('与真实姓名一致', 'Same as real name') }}</text>
+          </view>
+          <input v-model="settlement.accountName" class="field-input" maxlength="40" :placeholder="tr('请填写户名', 'Name on the account')" placeholder-class="ph" />
+          <text class="field-hint">{{ tr('须为本人账户，与真实姓名一致', 'Must be your own account, matching your real name.') }}</text>
+        </view>
+
+        <view class="field">
+          <text class="field-label">{{ tr('银行卡号 / 账号', 'Bank card / account no.') }} *</text>
+          <input v-model="accountNoInput" class="field-input latin" type="number" maxlength="27" :placeholder="tr('请填写正确的银行卡号（8–23 位数字）', '8–23 digits')" placeholder-class="ph" @input="onAccountNoInput" />
+        </view>
+      </view>
+
       <view v-if="error" class="error-box">{{ error }}</view>
       <button class="btn-primary" :class="{ 'btn-disabled': submitting }" :disabled="submitting" @tap="submit">
         {{ submitting ? tr('提交中…', 'Submitting…') : tr('提交申请', 'Submit application') }}
       </button>
       <text class="footnote">{{ tr('提交后由教务联系你，通常 3 个工作日内答复。', 'Our team will contact you, usually within 3 working days.') }}</text>
+      <text class="footnote">{{ tr('结算信息加密保存，仅在结算时使用。', 'Settlement details are stored securely and used only for payouts.') }}</text>
       <view class="safe-area-bottom"></view>
     </view>
   </view>
 </template>
 
 <script setup lang="ts">
-import { reactive, ref } from 'vue'
+import { computed, reactive, ref } from 'vue'
+import { TRAINER_ID_TYPE_OPTIONS, isValidBankAccountNo, isValidTrainerIdNo, normalizeBankAccountNo } from '@fullyu/shared'
 import { tr } from '@/locale'
 import { portalApply } from '@/api/trainer-portal'
 import { compressImageToDataUrl } from '@/utils/image'
@@ -101,22 +175,54 @@ interface PortfolioItem {
 }
 
 const form = reactive({
-  realName: '',
+  displayName: '',
   phone: '',
   city: '',
   headline: '',
   specialties: [] as string[],
   intro: '',
-  experienceYears: 0,
   certificates: [] as string[],
   portfolio: [] as PortfolioItem[],
   motivation: '',
 })
 
+/** 结算信息：仅教务可见，随申请 JSON 一起提交，审核通过后落到导师档案 */
+const settlement = reactive({
+  realName: '',
+  idType: 'ID_CARD' as (typeof TRAINER_ID_TYPE_OPTIONS)[number]['value'],
+  idNo: '',
+  bankName: '',
+  accountName: '',
+})
+
+const accountNoInput = ref('')
+const idTypeOptions = TRAINER_ID_TYPE_OPTIONS
+
+const idNoPlaceholder = computed(() => {
+  if (settlement.idType === 'PASSPORT') return tr('例如：E12345678', 'e.g. E12345678')
+  if (settlement.idType === 'RESIDENCE_PERMIT') return tr('18 位港澳台居住证号', '18-digit residence permit no.')
+  return tr('18 位身份证号', '18-digit ID number')
+})
+
+function onIdNoInput(e: any) {
+  settlement.idNo = String(e.detail.value || '').toUpperCase().slice(0, 18)
+}
+
+/** 卡号输入按 4 位分组展示，提交前统一去空格 */
+function onAccountNoInput(e: any) {
+  const digits = String(e.detail.value || '').replace(/\D/g, '').slice(0, 23)
+  accountNoInput.value = digits.replace(/(\d{4})(?=\d)/g, '$1 ')
+}
+
+function fillAccountName() {
+  settlement.accountName = settlement.realName.trim()
+}
+
 const specialtyInput = ref('')
 const certInput = ref('')
 const yearsInput = ref('')
 const submitting = ref(false)
+const submitted = ref(false)
 const error = ref('')
 
 function addSpecialty() {
@@ -169,29 +275,68 @@ async function addPortfolio() {
   }
 }
 
+function goLogin() {
+  uni.reLaunch({ url: '/pages/trainer-portal/login/index' })
+}
+
 async function submit() {
   if (submitting.value) return
   error.value = ''
   // 只做「提交前一眼能看出」的校验；格式规则以后端为准，错误直接展示
-  if (form.realName.trim().length < 2) {
-    error.value = tr('请填写真实姓名', 'Please fill in your name')
+  if (form.displayName.trim().length < 2) {
+    error.value = tr('请填写花名（至少 2 个字）', 'Please enter a stage name (at least 2 characters)')
     return
   }
   if (!/^1\d{10}$/.test(form.phone.trim())) {
     error.value = tr('请填写正确的手机号', 'Please enter a valid phone number')
     return
   }
+  if (settlement.realName.trim().length < 2) {
+    error.value = tr('请填写结算真实姓名', 'Please enter your real name for settlement')
+    return
+  }
+  if (!isValidTrainerIdNo(settlement.idType, settlement.idNo)) {
+    error.value = tr('请填写正确的证件号', 'Please enter a valid ID number')
+    return
+  }
+  if (settlement.bankName.trim().length < 2) {
+    error.value = tr('请填写开户银行', 'Please enter the bank name')
+    return
+  }
+  if (settlement.accountName.trim().length < 2) {
+    error.value = tr('请填写银行户名', 'Please enter the account holder name')
+    return
+  }
+  const accountNo = normalizeBankAccountNo(accountNoInput.value)
+  if (!isValidBankAccountNo(accountNo)) {
+    error.value = tr('请填写正确的银行卡号（8–23 位数字）', 'Please enter a valid bank card number (8–23 digits)')
+    return
+  }
   submitting.value = true
   try {
     const years = Number(yearsInput.value)
     await portalApply({
-      ...form,
-      realName: form.realName.trim(),
+      displayName: form.displayName.trim(),
       phone: form.phone.trim(),
+      city: form.city,
+      headline: form.headline,
+      specialties: form.specialties,
+      intro: form.intro,
       experienceYears: Number.isFinite(years) && years >= 0 ? years : 0,
+      certificates: form.certificates,
+      portfolio: form.portfolio,
+      motivation: form.motivation,
+      settlement: {
+        realName: settlement.realName.trim(),
+        idType: settlement.idType,
+        idNo: settlement.idNo.trim().toUpperCase(),
+        bankName: settlement.bankName.trim(),
+        accountName: settlement.accountName.trim(),
+        accountNo,
+      },
     })
-    uni.showToast({ title: tr('已提交，请等待教务联系', 'Submitted'), icon: 'none' })
-    setTimeout(() => uni.reLaunch({ url: '/pages/trainer-portal/login/index' }), 1200)
+    submitted.value = true
+    uni.pageScrollTo({ scrollTop: 0, duration: 0 })
   } catch (e: any) {
     error.value = e?.message || tr('提交失败，请重试', 'Submit failed, please retry')
   } finally {
@@ -210,6 +355,32 @@ async function submit() {
   color: var(--c-ink);
   margin-bottom: 8rpx;
 }
+.block-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8rpx;
+}
+.block-title-row .block-title {
+  margin-bottom: 0;
+}
+.private-badge {
+  font-size: 20rpx;
+  color: #8a5a17;
+  background: #fbf1df;
+  border-radius: 10rpx;
+  padding: 4rpx 14rpx;
+}
+.privacy-note {
+  display: block;
+  font-size: 22rpx;
+  color: var(--c-muted);
+  line-height: 1.6;
+  background: var(--c-cream);
+  border-radius: 14rpx;
+  padding: 16rpx 20rpx;
+  margin: 12rpx 0 4rpx;
+}
 .block-hint {
   display: block;
   font-size: 23rpx;
@@ -223,9 +394,19 @@ async function submit() {
   gap: 10rpx;
   margin-top: 24rpx;
 }
+.field-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
 .field-label {
   font-size: 24rpx;
   color: var(--c-muted);
+}
+.field-hint {
+  font-size: 21rpx;
+  color: var(--c-muted);
+  line-height: 1.5;
 }
 .field-input {
   height: 88rpx;
@@ -293,10 +474,6 @@ async function submit() {
   background: #fbf1df;
   color: #8a5a17;
 }
-.chip-idle {
-  background: var(--c-cream);
-  color: var(--c-muted);
-}
 .chip-x {
   font-size: 26rpx;
   opacity: 0.6;
@@ -309,6 +486,33 @@ async function submit() {
   color: var(--c-rice);
   font-size: 24rpx;
   line-height: 72rpx;
+}
+.seg {
+  display: flex;
+  gap: 12rpx;
+}
+.seg-item {
+  flex: 1;
+  height: 76rpx;
+  border-radius: 16rpx;
+  background: var(--c-cream);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24rpx;
+  color: var(--c-muted);
+  border: 2rpx solid transparent;
+}
+.seg-item.active {
+  background: var(--c-card-2);
+  color: var(--c-primary);
+  border-color: var(--c-primary);
+  font-weight: 500;
+}
+.same-name {
+  font-size: 22rpx;
+  color: var(--c-primary);
+  text-decoration: underline;
 }
 .portfolio-grid {
   display: flex;
@@ -375,5 +579,39 @@ async function submit() {
   color: var(--c-muted);
   text-align: center;
   line-height: 1.6;
+}
+.success-body {
+  padding-top: 120rpx;
+}
+.success-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 72rpx 40rpx;
+  gap: 20rpx;
+}
+.success-icon {
+  width: 108rpx;
+  height: 108rpx;
+  border-radius: 50%;
+  background: var(--c-card-2);
+  color: var(--c-primary);
+  font-size: 56rpx;
+  line-height: 108rpx;
+  text-align: center;
+}
+.success-title {
+  font-size: 40rpx;
+  color: var(--c-ink);
+}
+.success-text {
+  font-size: 26rpx;
+  color: var(--c-muted);
+  line-height: 1.7;
+}
+.success-card .btn-primary {
+  margin-top: 24rpx;
+  width: 100%;
 }
 </style>

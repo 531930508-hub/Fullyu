@@ -18,9 +18,10 @@ export const TRAINER_APPLICATION_STATUS_META: Record<
   REJECTED: { text: '已驳回', color: 'red' },
 }
 
-/** 入驻申请表字段：key 与提交 JSON 一致，用于后台逐项展示与勾选驳回原因 */
+/** 入驻申请表字段：key 与提交 JSON 一致，用于后台逐项展示与勾选驳回原因。
+ *  2026-12 起对外展示资料以「花名 displayName」为首字段；结算信息单独成块，不在此列表。 */
 export const TRAINER_APPLICATION_FIELDS: Array<{ key: string; label: string }> = [
-  { key: 'realName', label: '真实姓名' },
+  { key: 'displayName', label: '花名（对外展示）' },
   { key: 'phone', label: '手机号' },
   { key: 'city', label: '所在城市' },
   { key: 'headline', label: '一句话介绍' },
@@ -33,6 +34,57 @@ export const TRAINER_APPLICATION_FIELDS: Array<{ key: string; label: string }> =
   { key: 'availableDays', label: '可授课时间（旧：星期）' },
   { key: 'motivation', label: '为什么想加入 Full愈' },
 ]
+
+/** 申请人对外名：新表单为 displayName；2026-12 前旧申请只有 realName（当时即对外名） */
+export function trainerApplicationDisplayName(form: any): string {
+  const source = form && typeof form === 'object' ? form : {}
+  return String(source.displayName || source.realName || '').trim()
+}
+
+// ===== 导师结算信息（仅入驻审核与结算使用，任何对外接口不得返回） =====
+
+export type TrainerSettlementIdType = 'ID_CARD' | 'PASSPORT' | 'RESIDENCE_PERMIT'
+
+export const TRAINER_ID_TYPE_OPTIONS: Array<{
+  value: TrainerSettlementIdType
+  label: string
+  enLabel: string
+}> = [
+  { value: 'ID_CARD', label: '身份证', enLabel: 'ID card' },
+  { value: 'PASSPORT', label: '护照', enLabel: 'Passport' },
+  { value: 'RESIDENCE_PERMIT', label: '港澳台居住证', enLabel: 'Residence permit' },
+]
+
+export const TRAINER_ID_TYPE_LABEL: Record<string, string> = Object.fromEntries(
+  TRAINER_ID_TYPE_OPTIONS.map((o) => [o.value, o.label]),
+)
+
+export interface TrainerSettlementInfo {
+  /** 结算用真实姓名（不与对外花名混用） */
+  realName: string
+  idType: TrainerSettlementIdType
+  idNo: string
+  bankName: string
+  accountName: string
+  accountNo: string
+}
+
+/** 证件号校验：身份证 / 港澳台居住证 18 位（末位可为 X）；护照字母开头 6–18 位字母数字 */
+export function isValidTrainerIdNo(idType: string, idNo: string): boolean {
+  const v = String(idNo || '').trim()
+  if (idType === 'PASSPORT') return /^[A-Za-z][A-Za-z0-9]{5,17}$/.test(v)
+  if (idType === 'ID_CARD' || idType === 'RESIDENCE_PERMIT') return /^\d{17}[\dXx]$/.test(v)
+  return false
+}
+
+/** 银行卡号统一去空格存储；展示时再按 4 位分组 */
+export function normalizeBankAccountNo(v: unknown): string {
+  return String(v || '').replace(/\s+/g, '')
+}
+
+export function isValidBankAccountNo(v: string): boolean {
+  return /^\d{8,23}$/.test(v)
+}
 
 // ===== 课程提案 =====
 

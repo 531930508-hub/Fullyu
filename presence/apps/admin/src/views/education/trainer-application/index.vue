@@ -6,7 +6,7 @@
         <div class="page-sub">门户提交的入驻申请在这里核对；通过后自动建导师档案并开通登录账号</div>
       </div>
       <a-space wrap>
-        <a-input-search v-model:value="keyword" placeholder="姓名 / 手机号" allow-clear style="width: 220px" @search="load" />
+        <a-input-search v-model:value="keyword" placeholder="花名 / 真实姓名 / 手机号" allow-clear style="width: 220px" @search="load" />
         <a-select v-model:value="status" style="width: 130px" @change="load">
           <a-select-option value="">全部状态</a-select-option>
           <a-select-option v-for="(meta, key) in APP_STATUS" :key="key" :value="key">{{ meta.text }}</a-select-option>
@@ -28,7 +28,10 @@
         <template #bodyCell="{ column, record }">
           <template v-if="column.key === 'applicant'">
             <div class="applicant">
-              <div class="applicant-name">{{ record.realName || '—' }}</div>
+              <div class="applicant-name">
+                {{ record.displayName || '—' }}
+                <span v-if="record.realName" class="applicant-real">（{{ record.realName }}）</span>
+              </div>
               <div class="applicant-phone">{{ record.phone || '—' }}</div>
             </div>
           </template>
@@ -62,11 +65,21 @@
         <template v-if="detail">
           <div class="detail-head">
             <div>
-              <div class="detail-name">{{ detail.realName || '—' }}</div>
-              <div class="muted">{{ detail.phone || '—' }}</div>
+              <div class="detail-name">{{ detail.displayName || '—' }}</div>
+              <div class="muted">
+                真实姓名：{{ detail.realName || '—' }} · 手机号：{{ detail.phone || '—' }}
+              </div>
             </div>
             <a-tag :color="APP_STATUS[detail.status]?.color">{{ detail.statusText }}</a-tag>
           </div>
+
+          <a-alert
+            v-if="detail.status === 'PENDING'"
+            type="info"
+            show-icon
+            :message="`通过后将用花名「${detail.displayName || '—'}」建立导师档案，课程页对外展示花名；真实姓名与结算信息仅教务可见。`"
+            style="margin-bottom: 16px"
+          />
 
           <a-alert
             v-if="detail.status === 'REJECTED' && detail.rejectReason"
@@ -110,6 +123,34 @@
             </a-descriptions-item>
           </a-descriptions>
 
+          <!-- 结算信息：敏感字段默认脱敏，点开才展示完整值 -->
+          <div class="settlement-head">
+            <span class="settlement-title">结算信息</span>
+            <a-tag color="orange">敏感 · 仅结算使用</a-tag>
+          </div>
+          <template v-if="detail.settlement">
+            <a-descriptions :column="1" bordered size="small">
+              <a-descriptions-item label="真实姓名">{{ detail.settlement.realName || '—' }}</a-descriptions-item>
+              <a-descriptions-item label="证件类型">{{ detail.settlement.idTypeLabel || '—' }}</a-descriptions-item>
+              <a-descriptions-item label="证件号">
+                <span class="mono">{{ revealed.idNo ? detail.settlement.idNo : maskIdNo(detail.settlement.idNo) }}</span>
+                <a-button type="link" size="small" @click="toggleReveal('idNo')">{{ revealed.idNo ? '隐藏' : '显示' }}</a-button>
+              </a-descriptions-item>
+              <a-descriptions-item label="开户银行">{{ detail.settlement.bankName || '—' }}</a-descriptions-item>
+              <a-descriptions-item label="户名">{{ detail.settlement.accountName || '—' }}</a-descriptions-item>
+              <a-descriptions-item label="银行卡号 / 账号">
+                <span class="mono">{{ revealed.accountNo ? groupAccountNo(detail.settlement.accountNo) : maskAccountNo(detail.settlement.accountNo) }}</span>
+                <a-button type="link" size="small" @click="toggleReveal('accountNo')">{{ revealed.accountNo ? '隐藏' : '显示' }}</a-button>
+              </a-descriptions-item>
+            </a-descriptions>
+          </template>
+          <a-alert
+            v-else
+            type="warning"
+            show-icon
+            message="该申请未采集结算信息（2026-12 前的旧版表单提交），结算前需线下补录。"
+          />
+
           <a-descriptions :column="1" size="small" style="margin-top: 16px">
             <a-descriptions-item label="提交时间">{{ formatTime(detail.submittedAt) }}</a-descriptions-item>
             <a-descriptions-item label="审核人">{{ detail.reviewerName || '—' }}</a-descriptions-item>
@@ -139,7 +180,7 @@
       <a-alert
         type="info"
         show-icon
-        message="通过后会用申请人的手机号开通导师门户账号，初始密码请当面或短信交付。"
+        message="通过后用申请人的花名建立导师档案，并以该手机号开通门户账号；初始密码请当面或短信交付。"
         style="margin-bottom: 16px"
       />
       <a-form layout="vertical">
@@ -291,11 +332,37 @@ function formatTime(t?: string | null) {
 const detailOpen = ref(false)
 const detailLoading = ref(false)
 const detail = ref<any>(null)
+/** 证件号/卡号默认脱敏，逐次会话内点开查看 */
+const revealed = reactive({ idNo: false, accountNo: false })
+
+function toggleReveal(key: 'idNo' | 'accountNo') {
+  revealed[key] = !revealed[key]
+}
+
+function maskIdNo(v?: string) {
+  const s = String(v || '')
+  if (s.length <= 6) return s ? '****' : '—'
+  return `${s.slice(0, 4)}${'*'.repeat(Math.max(4, s.length - 8))}${s.slice(-4)}`
+}
+
+function groupAccountNo(v?: string) {
+  const s = String(v || '')
+  if (!s) return '—'
+  return s.replace(/(\d{4})(?=\d)/g, '$1 ')
+}
+
+function maskAccountNo(v?: string) {
+  const s = String(v || '')
+  if (s.length <= 4) return s ? '****' : '—'
+  return `**** **** **** ${s.slice(-4)}`
+}
 
 async function openDetail(id: string) {
   detailOpen.value = true
   detailLoading.value = true
   detail.value = null
+  revealed.idNo = false
+  revealed.accountNo = false
   try {
     detail.value = await getTrainerApplication(id)
   } catch (e: any) {
@@ -423,6 +490,24 @@ onMounted(async () => {
 }
 .applicant-name {
   font-weight: 500;
+}
+.applicant-real {
+  font-weight: 400;
+  font-size: 12px;
+  color: #8c8c8c;
+}
+.settlement-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 20px 0 12px;
+}
+.settlement-title {
+  font-size: 14px;
+  font-weight: 600;
+}
+.mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 .applicant-phone {
   font-size: 12px;

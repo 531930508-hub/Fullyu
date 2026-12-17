@@ -22,7 +22,7 @@
           <view class="identity">
             <text class="name serif">{{ me.displayName }}</text>
             <text class="meta">{{ tr(`L${me.level} 导师`, `Level ${me.level}`) }} · {{ masked }}</text>
-            <text class="meta-note">{{ tr('姓名、手机号与等级由教务维护', 'Name, phone and level are managed by the team') }}</text>
+            <text class="meta-note">{{ tr('花名、手机号与等级由教务维护', 'Stage name, phone and level are managed by the team') }}</text>
           </view>
         </view>
 

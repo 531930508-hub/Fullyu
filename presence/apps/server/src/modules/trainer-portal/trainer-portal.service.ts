@@ -4,9 +4,14 @@ import { ConfigService } from '@nestjs/config'
 import {
   COURSE_PROPOSAL_REJECT_FIELDS,
   courseProposalStatusText,
+  isValidBankAccountNo,
+  isValidTrainerIdNo,
+  normalizeBankAccountNo,
   resolveCourseLifecycle,
+  TRAINER_ID_TYPE_LABEL,
   type CourseProposalStatus,
   type TrainerAvailabilityEntry,
+  type TrainerSettlementIdType,
 } from '@fullyu/shared'
 import {
   AvailabilityInputError,
@@ -25,9 +30,22 @@ import { PasswordPolicyService } from '../../common/password-policy.service'
 import { StorageService } from '../../common/storage/storage.service'
 import type { TrainerContext } from './trainer-jwt.strategy'
 
+/** 结算信息提交体：仅用于结算，不对外展示 */
+export interface TrainerSettlementInput {
+  realName?: string
+  idType?: string
+  idNo?: string
+  bankName?: string
+  accountName?: string
+  accountNo?: string
+}
+
 /** 入驻申请提交体（数据库存整份 JSON，便于后台逐项复核与留档） */
 export interface TrainerApplicationInput {
-  realName: string
+  /** 花名：对外展示名（课程页、导师主页唯一出现的名字） */
+  displayName?: string
+  /** @deprecated 2026-12 前旧客户端只传 realName（当时即对外名），现按花名兜底并给出升级提示 */
+  realName?: string
   phone: string
   city?: string
   headline?: string
@@ -40,6 +58,8 @@ export interface TrainerApplicationInput {
   /** @deprecated 旧版申请页的星期多选，仅兼容已发布客户端 */
   availableDays?: string[]
   motivation?: string
+  /** 结算信息（必填）：真实姓名、证件、银行卡 */
+  settlement?: TrainerSettlementInput
 }
 
 /** 课程提案表单：5 步表单合并成一个对象，草稿允许缺项 */
@@ -86,10 +106,18 @@ export class TrainerPortalService {
   // ===================== 公开：入驻申请 =====================
 
   async submitApplication(input: TrainerApplicationInput) {
-    const realName = String(input.realName || '').trim()
+    const displayName = String(input.displayName || input.realName || '').trim()
     const phone = String(input.phone || '').trim()
-    if (realName.length < 2) throw new BusinessException('请填写真实姓名', 4002)
+    if (!input.settlement) {
+      // 旧版小程序没有结算表单，直接返回升级提示，避免申请人照着新字段反复试
+      if (input.realName && !input.displayName) {
+        throw new BusinessException('入驻表单已升级，请更新小程序后重新提交', 4002)
+      }
+      throw new BusinessException('请填写结算信息（真实姓名、证件与银行卡）', 4002)
+    }
+    if (displayName.length < 2) throw new BusinessException('请填写花名（对外展示名）', 4002)
     if (!PHONE_RE.test(phone)) throw new BusinessException('手机号格式不正确', 4002)
+    const settlement = this.normalizeSettlement(input.settlement)
 
     const existingUser = await this.prisma.user.findUnique({
       where: { phone },
@@ -111,7 +139,7 @@ export class TrainerPortalService {
     const availability = await this.validateAvailability(input.availability)
 
     const form = {
-      realName,
+      displayName,
       phone,
       city: input.city || '',
       headline: input.headline || '',
@@ -123,13 +151,14 @@ export class TrainerPortalService {
       availability,
       availableDays: input.availableDays || [],
       motivation: input.motivation || '',
+      settlement,
     }
 
     const application = await this.prisma.$transaction(async (tx) => {
       const user =
         existingUser ||
         (await tx.user.create({
-          data: { phone, nickname: realName },
+          data: { phone, nickname: displayName },
           select: { id: true },
         }))
       return tx.trainerProposal.create({
@@ -144,6 +173,28 @@ export class TrainerPortalService {
       statusText: '待教务审核',
       submittedAt: application.createdAt.toISOString(),
     }
+  }
+
+  /** 结算信息规范化与校验：证件号/卡号按证件类型规则，去空格存储 */
+  private normalizeSettlement(raw: TrainerSettlementInput) {
+    if (!raw || typeof raw !== 'object') {
+      throw new BusinessException('请填写结算信息（真实姓名、证件与银行卡）', 4002)
+    }
+    const realName = String(raw.realName || '').trim().slice(0, 40)
+    const idType = String(raw.idType || '').trim()
+    const idNo = String(raw.idNo || '').replace(/\s+/g, '').toUpperCase()
+    const bankName = String(raw.bankName || '').trim().slice(0, 60)
+    const accountName = String(raw.accountName || '').trim().slice(0, 40)
+    const accountNo = normalizeBankAccountNo(raw.accountNo)
+
+    if (realName.length < 2) throw new BusinessException('请填写结算真实姓名', 4002)
+    if (!TRAINER_ID_TYPE_LABEL[idType]) throw new BusinessException('请选择证件类型', 4002)
+    if (!isValidTrainerIdNo(idType, idNo)) throw new BusinessException('证件号格式不正确', 4002)
+    if (bankName.length < 2) throw new BusinessException('请填写开户银行', 4002)
+    if (accountName.length < 2) throw new BusinessException('请填写银行户名', 4002)
+    if (!isValidBankAccountNo(accountNo)) throw new BusinessException('银行卡号格式不正确', 4002)
+
+    return { realName, idType: idType as TrainerSettlementIdType, idNo, bankName, accountName, accountNo }
   }
 
   // ===================== 登录与账号 =====================

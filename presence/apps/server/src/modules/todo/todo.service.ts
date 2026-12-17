@@ -352,7 +352,7 @@ export class TodoService {
     if (!rows.length) return []
     return rows.map((row) => {
       const form = (row.form || {}) as any
-      const realName = form.realName || '申请人'
+      const realName = form.displayName || form.realName || '申请人'
       const specialties: string[] = Array.isArray(form.specialties) ? form.specialties : []
       return {
         id: `trainer-apply-${row.id}`,

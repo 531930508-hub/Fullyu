@@ -2,7 +2,9 @@ import { Injectable } from '@nestjs/common'
 import {
   COURSE_PROPOSAL_REJECT_FIELDS,
   TRAINER_APPLICATION_FIELDS,
+  TRAINER_ID_TYPE_LABEL,
   courseProposalStatusText,
+  trainerApplicationDisplayName,
   trainerApplicationStatusText,
 } from '@fullyu/shared'
 import { PrismaService } from '../../common/prisma.service'
@@ -66,7 +68,8 @@ export class TrainerPortalAdminService {
         if (!keyword) return true
         const form = (r.form || {}) as any
         return (
-          String(form.realName || '').includes(keyword) ||
+          trainerApplicationDisplayName(form).includes(keyword) ||
+          String(form.settlement?.realName || '').includes(keyword) ||
           String(form.phone || '').includes(keyword) ||
           String(r.user.phone || '').includes(keyword)
         )
@@ -87,8 +90,12 @@ export class TrainerPortalAdminService {
       fields: TRAINER_APPLICATION_FIELDS.map((f) => ({
         key: f.key,
         label: f.label,
-        value: (row.form as any)?.[f.key],
+        value:
+          f.key === 'displayName'
+            ? trainerApplicationDisplayName(row.form)
+            : (row.form as any)?.[f.key],
       })),
+      settlement: this.settlementDto(row.form),
       trainer: row.trainerId
         ? await this.prisma.trainerProfile.findUnique({
             where: { id: row.trainerId },
@@ -116,8 +123,8 @@ export class TrainerPortalAdminService {
     this.passwordPolicy.assertValid(input.initialPassword)
 
     const form = (row.form || {}) as any
-    const displayName = String(form.realName || '').trim()
-    if (!displayName) throw new BusinessException('申请缺少姓名，无法创建档案', 4002)
+    const displayName = trainerApplicationDisplayName(form)
+    if (!displayName) throw new BusinessException('申请缺少花名，无法创建档案', 4002)
     const duplicated = await this.prisma.trainerProfile.findUnique({
       where: { displayName },
       select: { id: true },
@@ -130,6 +137,8 @@ export class TrainerPortalAdminService {
 
     const bcrypt = require('bcrypt')
     const passwordHash = await bcrypt.hash(input.initialPassword, 10)
+    // 结算信息随档案落列；历史申请（2026-12 前）没有采集，保持为空
+    const settle = form.settlement && typeof form.settlement === 'object' ? form.settlement : null
 
     const trainerId = await this.prisma.$transaction(async (tx) => {
       const trainer = await tx.trainerProfile.create({
@@ -147,6 +156,12 @@ export class TrainerPortalAdminService {
           city: form.city || null,
           portfolio: json(form.portfolio),
           availability: json(form.availability),
+          settleRealName: settle?.realName ? String(settle.realName) : null,
+          settleIdType: settle?.idType ? String(settle.idType) : null,
+          settleIdNo: settle?.idNo ? String(settle.idNo) : null,
+          settleBankName: settle?.bankName ? String(settle.bankName) : null,
+          settleAccountName: settle?.accountName ? String(settle.accountName) : null,
+          settleAccountNo: settle?.accountNo ? String(settle.accountNo) : null,
         },
         select: { id: true },
       })
@@ -420,7 +435,8 @@ export class TrainerPortalAdminService {
       id: row.id,
       status: row.status,
       statusText: trainerApplicationStatusText(row.status),
-      realName: form.realName || row.user?.nickname || '',
+      displayName: trainerApplicationDisplayName(form) || row.user?.nickname || '',
+      realName: form.settlement?.realName || '',
       phone: form.phone || row.user?.phone || '',
       city: form.city || '',
       headline: form.headline || '',
@@ -433,6 +449,21 @@ export class TrainerPortalAdminService {
       submittedAt: row.createdAt.toISOString(),
       userId: row.userId,
       isTrainer: row.user?.isTrainer,
+    }
+  }
+
+  /** 结算信息详情块：历史申请未采集时返回 null，由前端提示补录 */
+  private settlementDto(form: any) {
+    const s = form?.settlement
+    if (!s || typeof s !== 'object') return null
+    return {
+      realName: String(s.realName || ''),
+      idType: String(s.idType || ''),
+      idTypeLabel: TRAINER_ID_TYPE_LABEL[String(s.idType || '')] || String(s.idType || ''),
+      idNo: String(s.idNo || ''),
+      bankName: String(s.bankName || ''),
+      accountName: String(s.accountName || ''),
+      accountNo: String(s.accountNo || ''),
     }
   }
 }
