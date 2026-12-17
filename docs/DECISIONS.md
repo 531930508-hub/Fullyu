@@ -768,7 +768,7 @@ env（新生成两对生产 HMAC 密钥，值只落在 600 权限 env 文件，�
 4. 证书竞态与调试日志：`PayService.generatePay/refundPay/queryRefundState/validRefundSign` 与 `DouGongPayClient.queryRefundState` 全部纳入 `MERCHANT_LOCK`（锁序恒为 orderLock → MERCHANT_LOCK，无反向路径）；`BasePay.debug` 5 处全部置 false。副作用：单实例内收款/退款请求串行化（商城单量下可接受，验证码并发不可再依赖）。
 另：`settleByQuery` 抽出 `queryPaidTrans`/`PaidTrans` 复用，补结算与查单收口共用同一实现。
 
-验证：`mvn compile`（JDK8 target）EXIT=0；`DgPayNotifyParserTest` 3/3；`scripts/release-check.sh --project qingliao-mall --allow-dirty` 通过（警告仅脏树与手工构建说明，本地已用 mvn 实测）。未部署、未在测试环境跑真实查单/退款路径（测试环境无证书且 `fullyu.test-mode` 跳过对账），取消单自动退款待测试环境样例单验证。
+验证与发布：`mvn compile`（JDK8 target）EXIT=0；`DgPayNotifyParserTest` 3/3；`release-check.sh --project qingliao-mall` 通过。测试环境（12-17 22:25，`deploy-test.sh`）：release 对账 61 脚本/142 对象一致、排序规则一致；服务器 JDK8 构建（jar 311,846,470B sha256 `156f7743…`，MANIFEST `Implementation-Build da80d3e`、`Build-Jdk-Spec: 1.8`、major 52，`reconcileCanceledPay` 与 `MERCHANT_LOCK` 已编入类常量池），systemd 启动 18.2s、公网探针 200、启动后 ERROR 0。生产（12-17 22:37，`deploy-prod.sh`，jar 由测试机构建回传、sha 三方一致）：preflight GO 0 FAIL、env 29 键齐全、库快照 `/opt/fullyu-mall-backups/db/tou_mall_current-20261217T143614Z.sql.gz`（179 表 + binlog 位点）、旧 jar `87af5ebd…` 备份至 `/server/java/fully/backup/20261217-223744`、HEALTH_OK、三类指纹 0、冒烟 3 项 PASS；新进程 965234 启动 63.3s、启动后 ERROR 0；tag `prod-qingliao-mall-api-20261217-2237`；本地发布前快照 `~/Desktop/_releases/qingliao-mall/20261217-222833-vda80d3e`。仍未实测：取消单「取消后到账」在真实渠道下的自动退款全链（需真实样例单触发，上线后对账任务每 3 分钟扫描该类订单）；测试环境无支付证书且 `fullyu.test-mode` 跳过对账，故测试只验启动与探针。
 
 未做：历史日志中 `PRIVATE_KEY` 敏感行清理需单独授权；多实例部署前建议给 `reconcileCanceledPay` 的退款发起再加一层分布式互斥（当前 10 分钟节流 + refundState 记录已足够单实例）。
-回滚：revert `08f4dce` 重发上一版 jar；无 DDL。
+回滚：生产恢复 `/server/java/fully/backup/20261217-223744` 的旧 jar（`87af5ebd…`）重启；库快照见上；无 DDL。
