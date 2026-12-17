@@ -32,10 +32,23 @@ public final class DgPayNotifyParser {
         if (body == null || body.trim().isEmpty() || body.trim().startsWith("{")) {
             return null;
         }
-        Map<String, String> form = parseForm(body.trim());
+        return verifyAndParse(parseForm(body.trim()), publicKeys);
+    }
+
+    /**
+     * 从已解析的参数表验签。
+     *
+     * <p>安全过滤器读取 auth_token 参数时，Tomcat 会把 form 请求体提前解析成参数表，
+     * 控制器再读流只剩空报文（2026-12-17 生产掉单根因）。此时只能用参数表验签，
+     * 注意参数值已完成 URL 解码，不能再解一次。</p>
+     */
+    public static JSONObject verifyAndParse(Map<String, String> form, String... publicKeys) {
+        if (form == null || form.isEmpty() || publicKeys == null) {
+            return null;
+        }
         String respData = form.get("resp_data");
         String sign = form.get("sign");
-        if (!hasText(respData) || !hasText(sign) || publicKeys == null) {
+        if (!hasText(respData) || !hasText(sign)) {
             return null;
         }
         for (String key : publicKeys) {

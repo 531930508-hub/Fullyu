@@ -3672,6 +3672,25 @@ public class OrderService extends BaseService<OrderMapper, Order> {
     }
 
     /**
+     * 支付对账入口：近期发起过支付（订单上已登记带随机码单号）但仍未付款的订单，
+     * 主动向汇付查单核实并在确认收款后补结算。通知与客户端轮询都丢失时靠它去底。
+     */
+    public boolean reconcilePendingPay(Order order) {
+        if (order == null) {
+            return false;
+        }
+        Integer state = order.getState();
+        if (!OrderState.NOT_PAY.getValue().equals(state) && !OrderState.TIMEOUT.getValue().equals(state)) {
+            return false;
+        }
+        String merOrdId = order.getMerOrdId();
+        if (StringUtils.isEmpty(merOrdId) || !merOrdId.contains("A")) {
+            return false;
+        }
+        return settleByQuery(order, merOrdId);
+    }
+
+    /**
      * 主动向汇付核实退款结果并在确认成功后补结算。
      * 退款结果没有可靠的通知通道（退款请求不带 notify_url，事件通知又不可验签），
      * 「退款中」的订单只能靠查单收口，否则会永远停在退款中。

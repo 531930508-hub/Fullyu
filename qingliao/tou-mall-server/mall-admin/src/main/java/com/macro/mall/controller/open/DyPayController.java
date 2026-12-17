@@ -88,7 +88,7 @@ public class DyPayController {
             boolean formNotify = contentType != null
                     && contentType.toLowerCase().contains("application/x-www-form-urlencoded");
             if (formNotify || (StringUtils.hasText(msgBody) && msgBody.trim().startsWith("resp_"))) {
-                handleFormNotify(msgBody);
+                handleFormNotify(request, response, msgBody);
                 return;
             }
 
@@ -331,12 +331,21 @@ public class DyPayController {
      * 汇付斗拱 v2 通知（form-urlencoded）：用平台公钥验证 resp_data 的 SHA256WithRSA 签名，
      * 再结算品牌会员卡（C 开头）与合并支付（G 开头）通知；商城订单继续走原 JSON 回调，避免改变既有线上行为。
      */
-    private void handleFormNotify(String msgBody) {
-        JSONObject payload = DgPayNotifyParser.verifyAndParse(msgBody,
-                PayCert.payPubKey, PayCert.payPubKey1, PayCert.payPubKey2, PayCert.payPubKey3);
+    private void handleFormNotify(HttpServletRequest request, HttpServletResponse response, String msgBody)
+            throws IOException {
+        String[] publicKeys = {PayCert.payPubKey, PayCert.payPubKey1, PayCert.payPubKey2, PayCert.payPubKey3};
+        // 安全过滤器读 auth_token 参数时 Tomcat 已把 form 请求体解析成参数表、原始流被耗尽
+        //（2026-12-17 生产掉单根因），优先用参数表验签；流未被消耗的通道仍回退到原文解析。
+        JSONObject payload = DgPayNotifyParser.verifyAndParse(toFormParamMap(request), publicKeys);
+        if (payload == null && StringUtils.hasText(msgBody)) {
+            payload = DgPayNotifyParser.verifyAndParse(msgBody, publicKeys);
+        }
         if (payload == null) {
             int len = msgBody == null ? -1 : msgBody.length();
-            log.error("dougong form notify sign err, len={}, sha={}", len, digest16(msgBody));
+            log.error("dougong form notify verify failed, len={}, sha={}, params={}",
+                    len, digest16(msgBody), request.getParameterMap().size());
+            // 验签/解析失败必须返回非 200，汇付才会按策略重试；返回 200 会把故障固化成掉单
+            response.sendError(400);
             return;
         }
         String merOrdId = payload.getString("mer_ord_id");
@@ -456,7 +465,64 @@ public class DyPayController {
                     merOrdId, hfSeqId);
             return;
         }
+        // 普通商城订单（S/E/H/X 开头）结算。941fb1b 起支付按笔下发 notify_url，
+        // 表单是主通知通道；此前这里只处理卡单/礼品卡/合并单，商城单依赖控制台
+        // JSON 事件（2026-12-17 02:49 后静默），通知一丢只能靠客户端轮询救回。
+        // 退款通知必带 org_req_seq_id（原支付流水号），据此排除，退款由退款对账收口。
+        if (StringUtils.hasText(merOrdId) && !StringUtils.hasText(orgReqSeqId)
+                && (merOrdId.startsWith("S") || merOrdId.startsWith("E")
+                || merOrdId.startsWith("H") || merOrdId.startsWith("X"))) {
+            if (!"S".equals(transStat) || !"00000000".equals(payload.getString("resp_code"))) {
+                log.warn("dougong form mall pay notify not success, merOrdId={}, transStat={}, respCode={}",
+                        merOrdId, transStat, payload.getString("resp_code"));
+                return;
+            }
+            BigDecimal transAmt = payload.getBigDecimal("trans_amt");
+            if (transAmt == null) {
+                log.error("dougong form mall pay notify missing trans_amt, merOrdId={}", merOrdId);
+                response.sendError(400);
+                return;
+            }
+            Integer payType = 1;
+            String payChannel = PayChannel.WX_MINI;
+            if (!"T_MINIAPP".equals(payload.getString("trade_type"))) {
+                payType = 0;
+                payChannel = PayChannel.WX_WAP_SCAN;
+            }
+            Map<String, Object> paramMap = new HashMap<>();
+            paramMap.put("mchOrderNo", merOrdId);
+            paramMap.put("amount", transAmt.multiply(BigDecimal.valueOf(100))
+                    .setScale(0, RoundingMode.HALF_UP).toString());
+            paramMap.put("outTransId", payload.getString("out_trans_id"));
+            paramMap.put("partyOrderId", payload.getString("party_order_id"));
+            paramMap.put("hfSeqId", hfSeqId);
+            paramMap.put("merOrdId", merOrdId);
+            paramMap.put("payType", payType);
+            paramMap.put("payChannel", payChannel);
+            orderService.handlePaySuccess(paramMap);
+            log.info("dougong form mall pay notify handled, merOrdId={}, hfSeqId={}", merOrdId, hfSeqId);
+            return;
+        }
+
         log.info("dougong form notify ignored (not brand card), merOrdId={}", merOrdId);
+    }
+
+    /**
+     * 把已解析的 form 参数还原为参数表。值已是 URL 解码后的原文，交给验签时不能再次解码。
+     */
+    private static Map<String, String> toFormParamMap(HttpServletRequest request) {
+        Map<String, String> form = new HashMap<>();
+        Map<String, String[]> params = request.getParameterMap();
+        if (params == null) {
+            return form;
+        }
+        for (Map.Entry<String, String[]> entry : params.entrySet()) {
+            String[] values = entry.getValue();
+            if (values != null && values.length > 0 && values[0] != null) {
+                form.put(entry.getKey(), values[0]);
+            }
+        }
+        return form;
     }
 
     private void doHandleRefund(JSONObject body) {

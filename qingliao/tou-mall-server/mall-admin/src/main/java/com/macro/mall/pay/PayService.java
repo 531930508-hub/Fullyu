@@ -1,9 +1,11 @@
 package com.macro.mall.pay;
 
 import com.alibaba.fastjson.JSONObject;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.macro.mall.common.exception.ApiException;
 import com.macro.mall.entity.Order;
 import com.macro.mall.enums.OrderState;
+import com.macro.mall.mapper.OrderMapper;
 import com.macro.mall.utils.RedisUtil;
 import lombok.extern.slf4j.Slf4j;
 import me.chanjar.weixin.common.api.WxConsts;
@@ -41,6 +43,8 @@ public class PayService {
     private WxMpService wxMpService;
     @Autowired
     private RedisUtil redisUtil;
+    @Autowired
+    private OrderMapper orderMapper;
 
     /**
      * 发起支付
@@ -119,6 +123,7 @@ public class PayService {
             if (Objects.equals(retMap.get("retCode"), "FAIL")) {
                 throw new ApiException("支付失败");
             }
+            registerPayAttempt(order, orderSn);
             retMap.put("orderId", String.valueOf(order.getId()));
             retMap.put("orderSn", orderSn);
             retMap.put("payChannel", payChannel);
@@ -128,6 +133,28 @@ public class PayService {
             log.error("支付接口调用异常 orderSn={} channel={} amount={} e={}",
                     orderSn, order.getPayChannel(), order.getPayAmount(), e.getMessage(), e);
             throw new ApiException("支付失败: 支付平台异常");
+        }
+    }
+
+    /**
+     * 登记支付尝试单号（带随机码的汇付商户订单号）。
+     * 通知丢失、客户端也未轮询时，支付对账任务靠它主动查单收口；
+     * 只登记商城订单（S/E/H/X），卡单与合并单走各自的结算链路。
+     */
+    private void registerPayAttempt(Order order, String merOrdId) {
+        String code = order.getCode();
+        if (code == null || !(code.startsWith("S") || code.startsWith("E")
+                || code.startsWith("H") || code.startsWith("X"))) {
+            return;
+        }
+        try {
+            orderMapper.update(null, new LambdaUpdateWrapper<Order>()
+                    .eq(Order::getId, order.getId())
+                    .set(Order::getMerOrdId, merOrdId));
+            order.setMerOrdId(merOrdId);
+        } catch (Exception e) {
+            log.warn("登记支付尝试单号失败 orderId={} merOrdId={} reason={}",
+                    order.getId(), merOrdId, e.getMessage());
         }
     }
 
