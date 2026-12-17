@@ -718,3 +718,19 @@ env（新生成两对生产 HMAC 密钥，值只落在 600 权限 env 文件，�
 附带处置：56220 同一订单重复支付的第二笔 62 元（A356 支付流水，经支付查单确认 trans_stat=S、62.00）在生产用一次性程序按原商户号发起退款（reqSeq `S202612170056220-R6200-20261217004542`），退款全局流水 `003100HS10A261217033732P0770a4f26c900000`，03:37:32 查单确认 trans_stat=S；该笔本无本地订单记录，不回写 DB。56220 经审批的 62 元仍待 Bella（ums_admin 37，审批 1847 节点 5660）本人通过后自动退款，通过后即使事件丢失也会被对账任务 3 分钟内收口。
 
 回滚：代码 revert `cf7a8b5c`；生产按发布规范重发 `cc05be8` 版 jar（回滚包含旧 jar 与 MANIFEST）。注意：回滚会带回「退款查单用支付流水」的缺陷，56221 这类停留退款中的单需人工核对汇付。另发现 SDK `BasePay.debug=true` 会把商户私钥打印到应用日志（`PRIVATE_KEY=` 前缀），属既有行为，建议后续关闭 debug 并清理历史日志敏感行。
+
+---
+
+**2026-12-17 在场导师入驻拆分「花名（对外展示）」与「结算信息（仅教务/结算使用）」。**
+
+背景：导师入驻表单原先只有一个「真实姓名」，既当对外展示名（建 TrainerProfile.displayName、课程页/导师主页显示），又被期待用于结算，语义混用。用户要求：对外只展示花名；真实姓名+证件+银行卡在入驻时采集，仅供结算。
+
+决定与实现（commit `1142e9d`，11 文件）：
+- 申请表单：对外展示资料首字段改为「花名 displayName」（课程页/导师主页只出现花名），手机号移入「登录账号」卡；新增「结算信息」卡（必填，页面标「仅教务可见」）：真实姓名、证件类型（身份证/护照/港澳台居住证）+证件号、开户银行、户名（可一键「与真实姓名一致」）、银行卡号（4 位分组展示，去空格存储）。证件号规则：身份证/居住证 18 位（末位可 X）、护照字母开头 6–18 位字母数字；卡号 8–23 位数字。共享校验在 `packages/shared/src/trainer-portal.ts`（TRAINER_ID_TYPE_OPTIONS / isValidTrainerIdNo / isValidBankAccountNo / trainerApplicationDisplayName）。
+- 服务端：申请 JSON 存 `displayName` + `settlement{...}`；缺结算/证件/卡号非法按 4002 拒绝；旧客户端（只有 realName、无 settlement）返回「入驻表单已升级，请更新小程序后重新提交」。审核通过用花名建档案（displayName 唯一不变），结算信息写入 `trainer_profiles.settle_real_name/settle_id_type/settle_id_no/settle_bank_name/settle_account_name/settle_account_no`（2026-12-17 增量 SQL，纯加列）。历史申请（2026-12 前）审核时花名回退 realName、settle_* 留空，后台详情提示「未采集结算信息，结算前线下补录」。
+- 管理端：列表/详情以花名为主并附真实姓名；结算信息块默认脱敏（证件号只露前 4 后 4、卡号只露后 4），点「显示」才展示完整值；通过弹窗提示「用花名建档」。待办中心标题用花名。
+- 落地顺序约束：CI 的 migrate diff 守卫会因缺列中止部署，**生产/测试库必须先执行 `prisma/sql/2026-12-17-trainer-settlement.sql` 再推 main**。另：`deploy/scripts/deploy-test-env.sh presence` 只同步 server/admin dist，不同步 `packages/shared/dist`；测试机运行期 require 的是 packages/shared/dist（CJS），shared 有新导出时必须 `rsync dist/` 到 `/opt/presence-test/app/packages/shared/dist/` 再重启 presence-test（本次已实测踩到 `normalizeBankAccountNo is not a function`）。生产由 CI 在 ECS 上重编 shared，无此问题。
+
+验证：新增 `test/trainer-application-settlement.spec.ts`（9 用例：缺结算/旧载荷升级提示/证件号非法/成功提交规范化/花名建档+settle_* 落列/历史申请兜底/重名拒绝/详情花名与 settlement 块）。`release-check.sh --project presence` 全绿。测试环境（8.133，`fullyu_test` 加列 + deploy-test-env + shared dist 同步）：旧载荷→4002 升级提示；缺结算→4002；证件号非法→4002；合法提交落库 displayName/规范化 settlement/nickname=花名 均正确（测试数据已清理）；管理端分块含「结算信息」。生产（120.55，先加列）：CI `49975460042` build-check + deploy 全绿；health 200 / admin 200；旧载荷→4002 升级提示（未落库，探测用手机号已确认 0 行）；证件号非法→「证件号格式不正确」（shared 重编生效）；PM2 fullyu-api 重启 online；管理端分块 `index-legacy-CFzKwvVC.js` 含「结算信息」；tag `prod-presence-20261217-1229`。快照 `~/Desktop/_releases/presence/20261217-122539-v1.0.20261217.1`（含回滚步骤）。小程序开发版 `1.0.20261217.1` 已上传（__FULL__ 1,026,089 B），体验版/提审/发布仍在微信公众平台手动操作。
+
+回滚：代码 revert `1142e9d` 重发上版；生产 DB 的 settle_* 列保留（旧代码不引用，无需删列）；测试环境解 `test-presence-20261217-122020.tar.gz` 与 `test-presence-shared-dist-20261217-1222.tar.gz`；小程序在公众平台回退版本。未做：结算导出/对账侧尚未消费 settle_*（后续结算模块用）；旧 pending 申请不回填结算信息。
