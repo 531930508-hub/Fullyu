@@ -67,6 +67,7 @@ export interface TrainerWorkspace {
     students: number
     hours: number
     amount: number
+    heldReason: string | null
   }>
   checkin: { weekAttendanceRate: number; weekAbsent: number; weekStudents: number }
 }

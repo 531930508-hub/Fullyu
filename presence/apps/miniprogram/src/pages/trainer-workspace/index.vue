@@ -25,7 +25,7 @@
       <view class="card">
         <view class="stats-row">
           <view class="stat"><text class="stat-value latin">{{ stats?.monthHours ?? '—' }}</text><text class="secondary">{{ tr('带课时长 / 小时', 'Teaching hours') }}</text></view>
-          <view class="stat"><text class="stat-value latin">{{ stats?.monthIncome != null ? `¥${stats.monthIncome}` : '—' }}</text><text class="secondary">{{ tr('课程收益估算', 'Estimated income') }}</text></view>
+          <view class="stat"><text class="stat-value latin">{{ stats?.monthIncome != null ? `¥${money(stats.monthIncome)}` : '—' }}</text><text class="secondary">{{ tr('课程收益估算', 'Estimated income') }}</text></view>
           <view class="stat"><text class="stat-value latin">{{ stats?.rating || tr('暂无', 'N/A') }}</text><text class="secondary">{{ tr('累计学员评分', 'Overall rating') }}</text></view>
         </view>
         <text class="secondary metric-note">{{ tr('时长与收益按接口返回的已完成课程统计；收益为估算，不代表已结算或到账金额。', 'Hours and income are based on completed classes returned by the API. Income is an estimate, not a settlement or received amount.') }}</text>
@@ -46,7 +46,7 @@
       <view id="income" class="section-heading"><text class="serif">{{ tr('课程收益记录', 'Class income records') }}</text><text v-if="!isEnglish()" class="caption">Records</text></view>
       <view class="card">
         <text class="secondary">{{ tr(`已完成课程 · 最近 ${incomeRecords.length} 条，非结算明细`, `Completed classes · latest ${incomeRecords.length} records, not a settlement statement`) }}</text>
-        <view v-if="incomeRecords.length" class="income-list"><view v-for="item in incomeRecords" :key="item.id" class="income-item"><view class="grow"><text class="course-name">{{ item.course }}</text><text class="secondary">{{ localizeServerDate(item.date) }} · {{ tr(`${item.hours} 小时`, `${item.hours} hrs`) }} · {{ tr(`${item.students} 人`, `${item.students} students`) }}</text></view><text class="income-amount latin">¥{{ item.amount }}</text></view></view>
+        <view v-if="incomeRecords.length" class="income-list"><view v-for="item in incomeRecords" :key="item.id" class="income-item"><view class="grow"><text class="course-name">{{ item.course }}</text><text class="secondary">{{ localizeServerDate(item.date) }} · {{ tr(`${item.hours} 小时`, `${item.hours} hrs`) }} · {{ tr(`${item.students} 人`, `${item.students} students`) }}</text></view><view class="income-right"><text class="income-amount latin">¥{{ money(item.amount) }}</text><text v-if="item.heldReason" class="income-hold">{{ holdLabel(item.heldReason) }}</text></view></view></view>
         <PageState v-else state="empty" :title="tr('暂无已完成课程记录', 'No completed class records')" />
       </view>
 
@@ -123,6 +123,8 @@ function localizeServerDate(value: string) {
   const date = new Date(new Date().getFullYear(), Number(match[1]) - 1, Number(match[2]))
   return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
 }
+const money = (value: number) => (Number(value) || 0).toFixed(2)
+const holdLabel = (hold: string | null) => ({ COST_UNCONFIRMED: tr('直接成本待确认', 'Costs unconfirmed'), REFUND_PENDING: tr('退款待核对', 'Refund pending'), SESSION_UNCONFIRMED: tr('课次待确认', 'Class unconfirmed') }[hold || ''] || hold || '')
 function goBack() { if (getCurrentPages().length > 1) uni.navigateBack(); else goProfile() }
 function goProfile() { uni.switchTab({ url: '/pages/profile/index' }) }
 function goDetail(id: string) { if (id) uni.navigateTo({ url: `/pages/course-detail/index?id=${id}` }) }
@@ -168,4 +170,6 @@ button::after { border: 0; }
 .income-item { display: flex; align-items: center; gap: 24rpx; padding: 24rpx 0; border-bottom: 1rpx solid var(--line-soft); }
 .income-item:last-child { border: 0; padding-bottom: 0; }
 .income-amount { font-size: 30rpx; font-weight: 600; color: var(--c-primary); }
+.income-right { display: flex; flex-direction: column; align-items: flex-end; gap: 4rpx; flex-shrink: 0; }
+.income-hold { font-size: 22rpx; color: var(--c-gold); }
 </style>

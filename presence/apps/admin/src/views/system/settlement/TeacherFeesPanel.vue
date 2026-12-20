@@ -70,6 +70,7 @@
                 <template v-else-if="column.key === 'status'">
                   <a-tag v-if="item.heldReason" color="orange">挂起：{{ holdReason(item.heldReason) }}</a-tag>
                   <a-tag v-else-if="item.locked" color="purple">人工调整（锁定）</a-tag>
+                  <a-tag v-else-if="itemMode(item) === 'SHARE' && item.costConfirmed !== true" color="orange">成本未登记（按 ¥0 计）</a-tag>
                   <a-tag v-else color="green">已核算</a-tag>
                 </template>
                 <template v-else-if="column.key === 'action'">
@@ -87,7 +88,7 @@
       </a-tab-pane>
 
       <a-tab-pane key="unbilled" tab="未出账课程">
-        <a-alert type="info" show-icon message="这些课程属于所选月份但尚未生成费用；按原因到课程管理修正后，重新手动出账即可。分成课程可直接在这里登记并确认直接成本。" />
+        <a-alert type="info" show-icon message="这些课程属于所选月份但尚未生成费用；按原因到课程管理修正后，重新手动出账即可。已生成费用的分成课可在明细里登记并确认直接成本。" />
         <a-table :data-source="data.unbilled" :columns="unbilledColumns" row-key="courseId" :pagination="false" :scroll="{ x: 900 }">
           <template #bodyCell="{ column, record }">
             <template v-if="column.key === 'course'">{{ record.courseName }} · {{ record.startDate ? dayjs(record.startDate).format('MM-DD') : '—' }} · #{{ String(record.courseId).slice(-6) }}</template>
@@ -156,7 +157,7 @@
     </a-modal>
 
     <a-modal v-model:open="costOpen" title="直接成本（分成口径）" :confirm-loading="busy" ok-text="保存" @ok="saveCost">
-      <p>按课程 + 月份登记一次；确认后才会计算该课程当月的分成。零成本也要勾选确认，不填不等于零成本。</p>
+      <p>按课程 + 月份登记一次。未登记或未勾选确认时，分成按直接成本 ¥0 计提并在明细标记；登记确认后按差额自动修正，已确认账单或关账月的差额顺延到下一个开放月份。</p>
       <div v-for="(row, i) in costs" :key="i" class="cost-row">
         <a-input v-model:value="row.name" placeholder="成本名称" />
         <a-input-number v-model:value="row.yuan" :min="0" :precision="2" addon-after="元" />
@@ -236,7 +237,8 @@ function basis(item: any) {
     return `${rate} × ${item.hours ?? 0} 时（课程单次时长）`
   }
   if (mode === 'SHARE') {
-    return `实收 ¥${money(item.paidFen)} − 退款 ¥${money(item.refundFen)} − 成本 ¥${money(item.directCostFen)}，× ${(Number(item.shareBps || 0) / 100).toFixed(2)}%`
+    const cost = item.costDefaulted ? '成本未登记，按 ¥0 计' : `成本 ¥${money(item.directCostFen)}`
+    return `实收 ¥${money(item.paidFen)} − 退款 ¥${money(item.refundFen)} − ${cost}，× ${(Number(item.shareBps || 0) / 100).toFixed(2)}%`
   }
   if (mode === 'CHANNEL') return '首单渠道费：(实收 − 成功退款) × 渠道比例'
   return item.formula || '-'
@@ -422,7 +424,7 @@ async function saveCost() {
       confirmed: costConfirmed.value,
     })
     costOpen.value = false
-    message.success(costConfirmed.value ? '直接成本已保存并确认，分成将按此计算' : '直接成本已保存；确认后才计算分成')
+    message.success(costConfirmed.value ? '直接成本已保存并确认，分成已按此重算' : '直接成本已保存；未确认期间分成按 ¥0 成本计提')
     await reload()
   } catch (e: any) {
     message.error(e.message || '保存失败')

@@ -111,19 +111,23 @@ describe('课程结算真实MySQL：按小时/分成、锁定、出账与财务�
     expect(item.amountFen).toBe(20000)
     expect(await db.teacherFeeEntry.count({ where: { itemId: item.id } })).toBe(1)
   })
-  it('分成：切换时冲回旧口径，成本未确认挂起；确认后按（实收−成本）×比例重算', async () => {
+  it('分成：切换时冲回旧口径，成本未登记按 0 计提并标记；确认后按（实收−成本）×比例重算', async () => {
     await service.saveCourseSettlement(course.id, { mode: 'SHARE', shareBps: 6000 }, operator)
     let item = await db.teacherFeeItem.findUniqueOrThrow({ where: { businessKey: `course-month:${course.id}:2026-12` } })
     expect(item.kind).toBe('SHARE')
-    expect(item.heldReason).toBe('COST_UNCONFIRMED')
-    expect(item.amountFen).toBe(0)
+    expect(item.heldReason).toBeNull()
+    const defaulted = item.snapshot as any
+    expect(defaulted.costDefaulted).toBe(true)
+    expect(defaulted.costConfirmed).toBe(false)
+    // 未登记成本按 0：(1000 − 0) × 60% = ¥600
+    expect(item.amountFen).toBe(60000)
     await service.saveCourseCost({ courseId: course.id, month: '2026-12', items: [{ name: '材料', amountFen: 20000, note: '合成凭据' }], confirmed: true }, operator)
     item = await db.teacherFeeItem.findUniqueOrThrow({ where: { id: item.id } })
     // (1000 − 200) × 60% = ¥480
     expect(item.heldReason).toBeNull()
     expect(item.amountFen).toBe(48000)
     const entries = await db.teacherFeeEntry.findMany({ where: { itemId: item.id }, orderBy: { createdAt: 'asc' } })
-    expect(entries.map(e => e.amountFen)).toEqual([20000, -20000, 48000])
+    expect(entries.map(e => e.amountFen)).toEqual([20000, -20000, 60000, -12000])
   })
   it('推荐首单：锁定归因，渠道费按首单实收计提，后续报课不重新计佣', async () => {
     await db.$transaction(tx => lockFirstPaidCourse(tx, `${prefix}-first`))

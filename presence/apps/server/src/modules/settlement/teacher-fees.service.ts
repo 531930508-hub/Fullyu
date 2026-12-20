@@ -292,6 +292,7 @@ export class TeacherFeesService {
       let heldReason: string | null = null
       let directCostFen = 0
       let costConfirmed = false
+      let costDefaulted = false
       let costId: string | null = null
       if (cancelled) {
         targetFen = 0
@@ -304,9 +305,10 @@ export class TeacherFeesService {
         directCostFen = cost?.amountFen ?? 0
         costConfirmed = cost?.confirmed === true
         costId = cost?.id ?? null
+        // 成本未登记或未确认时按 0 计提并打标，避免因漏确认导致分成长期挂起
+        costDefaulted = !costConfirmed
         if (refundPending) heldReason = 'REFUND_PENDING'
-        else if (!costConfirmed) heldReason = 'COST_UNCONFIRMED'
-        else targetFen = shareFen(netFen, directCostFen, course.settlementShareBps)
+        else targetFen = shareFen(netFen, costConfirmed ? directCostFen : 0, course.settlementShareBps)
       }
       const hours = Math.round(hoursPerSession * 100) / 100
       const formula = cancelled
@@ -333,6 +335,7 @@ export class TeacherFeesService {
         refundPending,
         directCostFen,
         costConfirmed,
+        costDefaulted,
         costId,
         orders: orderDetails,
         cancelled,
@@ -680,6 +683,7 @@ export class TeacherFeesService {
         netFen: snapshot.netFen ?? null,
         directCostFen: snapshot.directCostFen ?? null,
         costConfirmed: snapshot.costConfirmed ?? null,
+        costDefaulted: snapshot.costDefaulted ?? null,
         formula: snapshot.formula ?? '',
         bookingMonth: snapshot.bookingMonth ?? null,
         manualAdjustment: snapshot.manualAdjustment ?? null,

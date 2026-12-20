@@ -229,12 +229,28 @@ export class TrainerService {
       }
     })
 
-    // 收入明细（已完成课程流水）= 课时 × 时薪
+    // 收入明细以结算引擎的费用项为准：分成课按实收扣成本核算，未确认时挂起显示 0。
+    const feeItems = completedCourses.length
+      ? await this.prisma.teacherFeeItem.findMany({
+          where: { trainerId, courseId: { in: completedCourses.map((c) => c.id) } },
+          orderBy: { updatedAt: 'desc' },
+          select: { courseId: true, kind: true, amountFen: true, heldReason: true },
+        })
+      : []
+    const feeByCourse = new Map<string, (typeof feeItems)[number]>()
+    for (const fee of feeItems) {
+      if (fee.courseId && !feeByCourse.has(fee.courseId)) feeByCourse.set(fee.courseId, fee)
+    }
     let monthHours = 0
     let monthIncome = 0
     const incomeRecords = completedCourses.map((c) => {
       const hours = parseHours(c.startTime, c.endTime)
-      const amount = Math.round(hours * hourlyRate)
+      const fee = feeByCourse.get(c.id)
+      const mode = fee?.kind ?? c.settlementMode
+      // 尚无费用项的旧课程按课程结算时薪兜底；分成课没有成本时不能估算
+      const fallbackRateFen = c.settlementHourlyRateFen ?? Math.round(Number(hourlyRate) * 100)
+      const amountFen = fee ? fee.amountFen : mode === 'SHARE' ? 0 : Math.round(hours * fallbackRateFen)
+      const amount = Math.round(amountFen) / 100
       const d = new Date(c.startDate)
       if (d >= monthStart) {
         monthHours += hours
@@ -247,8 +263,10 @@ export class TrainerService {
         students: c.currentEnrolled,
         hours,
         amount,
+        heldReason: fee?.heldReason ?? null,
       }
     })
+    monthIncome = Math.round(monthIncome * 100) / 100
 
     // 本周签到统计
     const weekIds = weekCourses.map((c) => c.id)
