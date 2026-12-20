@@ -787,3 +787,22 @@ env（新生成两对生产 HMAC 密钥，值只落在 600 权限 env 文件，�
 验证：新增 `presence/apps/miniprogram/auth-401.test.cjs`（5 用例：清态+跳转、并发去重、静默不打扰、公开接口不误伤、业务错误透传）；`node --test` 103/103 通过；`vue-tsc --noEmit` 通过；`build:mp-weixin` + `mp-release-gate` OK。快照 `~/Desktop/_releases/presence/20261217-222602-v1.0.20261217.2`（含回滚步骤）。开发版 `1.0.20261217.2` 已上传（miniprogram-ci，`__FULL__` 1,026,905 B）；体验版/提审/发布仍在微信公众平台手动操作。commit 未推送（本地 main 落后 origin/main 3 个轻疗提交，推送时会触发 presence 生产 CI，另轮授权后处理）。
 
 回滚：公众平台回指上一开发版 `1.0.20261217.1`；代码 `git revert 387048e` 重发。过渡期用户侧：杀小程序重进、重新登录即可兑换，券码不受 401 影响不会被消耗。
+
+---
+
+**2026-12-20 在场导师收益展示改结算口径，分成成本未登记按 0 计提并标记（commit `f64f6c5`）。**
+
+背景：Sergei 工作台显示课程收益 ¥675，与其按实收 50% 的预期不符。定位为两处口径：导师工作台 `trainer.service.ts` 用「课时 × 导师等级时薪（1.5h × ¥450）」估算，完全没看结算方式；结算引擎本身按「(实收 − 退款 − 直接成本) × 分成比例」计算，但课程直接成本表全库 0 行，旧逻辑把分成项挂 `COST_UNCONFIRMED`、金额记 0，工作台和结算页都看不到真实应得。用户确认分成口径无问题，并要求「成本没操作就默认 0，支持以后修改」。
+
+决定与实现（改动 5 文件 + 1 测试）：
+- 导师工作台收入改读 `teacher_fee_items`（按课程取最新一项），分成课无费用项时不估算；旧课程无费用项仍按课程时薪兜底显示，附「估算」说明。小程序金额补两位小数，挂起项显示原因标签。
+- 结算引擎：分成成本未登记或未勾选确认时按 ¥0 计提并写 `snapshot.costDefaulted`，不再挂 `COST_UNCONFIRMED`；`REFUND_PENDING` 仍挂起。成本确认后按差额自动修正（含已确认账单顺延到下一开放月）。
+- 后台结算明细加「成本未登记（按 ¥0 计）」标记与核算依据文案；成本弹窗、保存提示、未出账提示同步说明默认 0 与修改方式。
+
+验证：`teacher-fees-rules` 12/12；真实 MySQL 集成 `teacher-fees-integration` 9/9（`fullyu_test`，经 SSH 隧道，合成数据）；server tsc、admin vue-tsc、miniprogram vue-tsc 通过；`build:mp-weixin` + `mp-release-gate` OK；`release-check.sh --project presence` 8 OK / 3 WARN。
+
+发布：生产快照 `~/Desktop/_releases/presence/20261220-113120-v2026.12.20.1`；CI/CD run 50576041753 success，生产 `dist/main.js` 11:37:31（PM2 restart 5，health/admin 200），server dist 含 `costDefaulted`、后台分块含「成本未登记（按 ¥0 计）」；tag `prod-presence-20261220-1137`。11:40 定时核算后 Sergei 课程费用项 `amount_fen=29400`（58800 × 50%）、`held_reason=NULL`、`snapshot.costDefaulted=true`，本轮共 3 个分成项全部解除挂起。小程序开发版 `1.0.20261220.1` 已上传（`__FULL__` 1,027,640 B）；体验版/提审/发布仍须公众平台手动操作。
+
+未做：历史 `COST_UNCONFIRMED` 项由定时核算自然覆盖（近 45 天课程），更早课程不追溯；测试环境本轮未部署。
+
+回滚：`git revert f64f6c5` 重新推送；后台与小程序回上一版（mp `1.0.20261217.2`）；无 DDL、无数据修复。
