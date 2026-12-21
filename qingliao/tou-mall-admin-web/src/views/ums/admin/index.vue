@@ -189,7 +189,7 @@
   const defaultAdmin = {
     id: null,
     username: null,
-    password: null,
+    password: '123456',
     nickName: null,
     email: null,
     note: null,

@@ -255,7 +255,7 @@ public class MassagistService extends BaseService<MassagistMapper, Massagist> {
         if (isSave) {
             UmsAdminParam umsAdminParam = new UmsAdminParam();
             umsAdminParam.setUsername(massagist.getPhone());
-            umsAdminParam.setPassword(massagist.getPhone());
+            umsAdminParam.setPassword("123456");
             umsAdminParam.setNickName(massagist.getName());
             umsAdminParam.setShopId(massagist.getShopId());
             umsAdminParam.setShopIdArr("["+ massagist.getShopId()+"]");
