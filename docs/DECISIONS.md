@@ -806,3 +806,17 @@ env（新生成两对生产 HMAC 密钥，值只落在 600 权限 env 文件，�
 未做：历史 `COST_UNCONFIRMED` 项由定时核算自然覆盖（近 45 天课程），更早课程不追溯；测试环境本轮未部署。
 
 回滚：`git revert f64f6c5` 重新推送；后台与小程序回上一版（mp `1.0.20261217.2`）；无 DDL、无数据修复。
+
+---
+
+**2026-12-21 轻疗新增用户默认密码统一为 123456（commit `1eb83df`，jar + 管理端 dist 已发生产）。**
+
+背景：用户要求把轻疗后台新增用户时的默认密码统一为 `123456`。核查发现两条入口口径不一致：新增疗愈师档案会自动开通后台账号（用户名与初始密码均取手机号，`MassagistService.saveOrUpd`），而「人员中心 → 账号列表 → 添加用户」弹窗密码框没有默认值、必须手填。
+
+决定与实现（2 文件）：疗愈师自动开通账号的初始密码改为固定 `123456`（用户名仍为手机号）；账号列表添加用户弹窗密码默认填入 `123456`，提交前可改。已提示弱口令风险，建议员工首次登录后自行改密。
+
+验证：`mvn -o -pl mall-admin -am compile -DskipTests` 通过；生产 jar 内 `MassagistService.class` 常量含 `123456`、class major 52；生产 dist 新 chunk `50.701b57…` 含 `password:"123456"`，旧 dist 无。
+
+发布：代码自生产旧基线 `da80d3e9` 仅此一提交。jar sha256 `04f2c266…`（`Implementation-Build: 1eb83df`），`deploy-prod.sh` preflight GO、快照 `tou_mall_current-20261221T145100Z.sql.gz`、备份 `/server/java/fully/backup/20261221-230044/`、新 PID 1536061（23:01:16 起）`HEALTH_OK`、今日 ERROR 0；dist 备份 `dist.bak-20261221-2306`，build-info 回读 `commit 1eb83df / env prod / markers 26 / entry app.84b7dc11…`。探针：`/health`、站点根、`/api/product/list` 均 200。tag `prod-qingliao-mall-api-20261221-2302`、`prod-qingliao-mall-web-20261221-2306`。
+
+回滚：jar `./scripts/rollback-prod-code.sh --jar-dir 20261221-230044`（回 `da80d3e9`，sha `156f7743…`）；dist `cd /server/www/fully && rm -rf dist && mv dist.bak-20261221-2306 dist`；无 SQL/DDL。
