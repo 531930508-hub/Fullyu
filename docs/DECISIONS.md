@@ -820,3 +820,19 @@ env（新生成两对生产 HMAC 密钥，值只落在 600 权限 env 文件，�
 发布：代码自生产旧基线 `da80d3e9` 仅此一提交。jar sha256 `04f2c266…`（`Implementation-Build: 1eb83df`），`deploy-prod.sh` preflight GO、快照 `tou_mall_current-20261221T145100Z.sql.gz`、备份 `/server/java/fully/backup/20261221-230044/`、新 PID 1536061（23:01:16 起）`HEALTH_OK`、今日 ERROR 0；dist 备份 `dist.bak-20261221-2306`，build-info 回读 `commit 1eb83df / env prod / markers 26 / entry app.84b7dc11…`。探针：`/health`、站点根、`/api/product/list` 均 200。tag `prod-qingliao-mall-api-20261221-2302`、`prod-qingliao-mall-web-20261221-2306`。
 
 回滚：jar `./scripts/rollback-prod-code.sh --jar-dir 20261221-230044`（回 `da80d3e9`，sha `156f7743…`）；dist `cd /server/www/fully && rm -rf dist && mv dist.bak-20261221-2306 dist`；无 SQL/DDL。
+
+---
+
+**2026-12-22 轻疗月度结算新增「导出身边云账单」，按身边云代发模板输出（commit `d5e437cd`，jar + 管理端 dist 已发生产）。**
+
+需求：月度结算页「导出结算单」右侧加「导出身边云账单」（仅总部视角），按桌面《Full愈1222.xlsx》模板生成当月代发账单。姓名/身份证/银行卡/手机号直接取「疗愈师管理 → 任职与结算资料」（`s_massagist.realName/sfzCard/bankCard/phone`），不另建资料源、不做数据回填。
+
+决定与实现：只导应发大于 0 的结算单；缺任一必填资料时整批拒绝并列出名单（前 10 + 等 N 人），避免半批账单误上传；商户订单号 `yyyyMMddHHmmss`+6 位序号保证纯数字唯一；金额两位小数四舍五入 `0.00`；备注 `YYYY-MM 结算`；身份证末位统一大写；模板第 1 行说明行与表头文案原样保留；文件名/备注规避工资、薪酬、提现等禁用词。导出走 `error` 消息通道，blob 请求返回 JSON 错误时前端解析出 message 再提示（`utils/request.js` 新增分支，不影响其它下载）。
+
+验证：单测 2/2（表头/字段/金额格式/订单号唯一）；`mvn -pl mall-admin -am compile` 通过；`release-check --project qingliao` 通过；`release-dist --env prod` 标记 27/27。
+
+发布：代码自生产旧基线 `1eb83df` 仅此一提交（外加用户批准的两份 12-17 补记文档 `5d6ca72a`）。jar sha256 `1ec5e7dc…1f47`（`Implementation-Build: d5e437cd`），备份 `/server/java/fully/backup/20261222-120220/`，库快照 `tou_mall_current-20261222T035539Z.sql.gz`，新 PID 1612627 `HEALTH_OK`；dist 备份 `dist.bak-20261222-120528`，build-info `commit d5e437cd / markers 27 / entry app.e5c14f12…`。探针：`/health`、根、`/api/product/list` 200；新接口未登录 401（原 404）；新 chunk `42.cdfc40…` 含按钮文案且 200。tag `prod-qingliao-mall-api-20261222-1202`、`prod-qingliao-mall-web-20261222-1205`。
+
+未做：生产账号真实点击导出、真实身份资料内容核对、身边云侧上传校验；为守住「个人资料不出生产」边界，本批未在生产或本地生成任何真实代发文件。
+
+回滚：jar `./scripts/rollback-prod-code.sh --jar-dir 20261222-120220`；dist `cd /server/www/fully && rm -rf dist && mv dist.bak-20261222-120528 dist`；无 SQL/DDL。
