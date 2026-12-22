@@ -1,5 +1,10 @@
 package com.macro.mall.incentive.service;
 
+import com.alibaba.excel.EasyExcel;
+import com.alibaba.excel.metadata.data.DataFormatData;
+import com.alibaba.excel.metadata.data.WriteCellData;
+import com.alibaba.excel.write.metadata.style.WriteCellStyle;
+import com.alibaba.excel.write.style.column.SimpleColumnWidthStyleStrategy;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -10,7 +15,9 @@ import com.macro.mall.incentive.dto.IncentiveConfigBundle;
 import com.macro.mall.incentive.entity.MonthlySettlement;
 import com.macro.mall.incentive.mapper.MonthlySettlementMapper;
 import com.macro.mall.incentive.model.IncentiveBoard;
+import com.macro.mall.entity.Massagist;
 import com.macro.mall.entity.Shop;
+import com.macro.mall.service.MassagistService;
 import com.macro.mall.service.shop.ShopService;
 import com.macro.mall.service.base.BaseService;
 import org.slf4j.Logger;
@@ -20,11 +27,14 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.CollectionUtils;
 
+import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -32,6 +42,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -62,6 +73,9 @@ public class MonthlySettlementService extends BaseService<MonthlySettlementMappe
 
     @Autowired
     private ShopService shopService;
+
+    @Autowired
+    private MassagistService massagistService;
 
     @Autowired
     private ObjectMapper objectMapper;
@@ -537,6 +551,107 @@ public class MonthlySettlementService extends BaseService<MonthlySettlementMappe
                     .append(row.getPublishedTime() == null ? "" : row.getPublishedTime()).append('\n');
         }
         return csv.toString();
+    }
+
+    /**
+     * 身边云代发账单（按身边云导入模板生成 XLSX）。
+     * 只导出应发大于 0 的结算单，金额取税后应发；收款人姓名、身份证号、银行卡号、手机号
+     * 取疗愈师管理里维护的「任职与结算资料」，缺失时拒绝导出并列明人员。
+     */
+    @Transactional(readOnly = true)
+    public byte[] exportSidebankBill(String month, Long requestedShopId, String status) {
+        accessService.requireManagement();
+        String selected = IncentiveMath.normalizeMonth(month);
+        Long shopId = accessService.isGlobal()
+                ? requestedShopId
+                : accessService.resolveShopId(requestedShopId);
+        List<MonthlySettlement> all = list(buildWrapper(selected, shopId, status, null));
+        List<MonthlySettlement> rows = new ArrayList<>();
+        for (MonthlySettlement row : all) {
+            if (zero(row.getNet()).compareTo(BigDecimal.ZERO) > 0) {
+                rows.add(row);
+            }
+        }
+        if (rows.isEmpty()) {
+            throw new BusinessException("所选范围内没有应发大于 0 的结算单");
+        }
+        List<Long> massagistIds = rows.stream().map(MonthlySettlement::getMassagistId)
+                .filter(Objects::nonNull).distinct().collect(Collectors.toList());
+        Map<Long, Massagist> profiles = massagistIds.isEmpty() ? Collections.emptyMap()
+                : massagistService.list(new LambdaQueryWrapper<Massagist>().in(Massagist::getId, massagistIds))
+                .stream().collect(Collectors.toMap(Massagist::getId, m -> m, (a, b) -> a));
+        List<String> missing = new ArrayList<>();
+        for (MonthlySettlement row : rows) {
+            Massagist profile = profiles.get(row.getMassagistId());
+            if (profile == null || blank(profile.getRealName()) || blank(profile.getSfzCard())
+                    || blank(profile.getBankCard()) || blank(profile.getPhone())) {
+                String name = row.getMassagistName() == null ? ("疗愈师" + row.getMassagistId())
+                        : row.getMassagistName();
+                missing.add(name);
+            }
+        }
+        if (!missing.isEmpty()) {
+            String names = missing.stream().limit(10).collect(Collectors.joining("、"));
+            if (missing.size() > 10) {
+                names += " 等 " + missing.size() + " 人";
+            }
+            throw new BusinessException("以下疗愈师缺少结算资料（真实姓名/身份证号/银行卡号/手机号），"
+                    + "请先在疗愈师管理补充后再导出：" + names);
+        }
+        LocalDateTime now = LocalDateTime.now();
+        String batchName = "Full愈" + now.format(DateTimeFormatter.ofPattern("MMdd"));
+        String orderPrefix = now.format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"));
+        return writeSidebankWorkbook(selected, batchName, orderPrefix, rows, profiles);
+    }
+
+    static byte[] writeSidebankWorkbook(String month, String batchName, String orderPrefix,
+                                        List<MonthlySettlement> rows, Map<Long, Massagist> profiles) {
+        String note = "单批次最大支持12000条订单。\n商户订单号纯数字并且唯一，禁止重复。\n"
+                + "多任务模式时任务ID必填（单次最多50个任务），单任务模式时不可填任务ID。\n"
+                + "收款账号需要与所选收款方式对应匹配，银行卡方式对应个人银行卡号、支付宝方式对应支付宝号、微信方式对应OpenID。\n"
+                + "付款金额保留两位小数，四舍五入。\n备注字段最大限制20字，银行备注展示限制具体以银行为准。\n"
+                + "付款文件名称或备注存在以下字段会导致文件上传失败：工资、薪酬、提现、薪、补贴、分红、奖金、返现、劳务费、分润、备用金、¥、$\n"
+                + "银行卡号建议使用一类户，如使用二类户日限额导致交易退汇，需T+8个工作日退回";
+        String[] headers = {"商户订单号（非必填）", "任务ID（条件必填）", "收款人姓名（必填）", "身份证号（必填）",
+                "收款账号（条件必填）", "付款金额（元，必填）", "手机号（必填）", "备注（非必填）", "自定义备注（非必填）"};
+        List<List<String>> head = new ArrayList<>();
+        for (int i = 0; i < headers.length; i++) {
+            String row1 = i == 0 ? note : "";
+            String row2 = i == 0 ? "商户批次号（非必填）" : (i == 1 ? batchName : "");
+            head.add(Arrays.asList(row1, row2, "", headers[i]));
+        }
+        String remark = month + " 结算";
+        List<List<Object>> data = new ArrayList<>();
+        int seq = 1;
+        for (MonthlySettlement row : rows) {
+            Massagist profile = profiles.get(row.getMassagistId());
+            WriteCellData<BigDecimal> amount = new WriteCellData<>(zero(row.getNet())
+                    .setScale(2, RoundingMode.HALF_UP));
+            DataFormatData format = new DataFormatData();
+            format.setFormat("0.00");
+            WriteCellStyle style = amount.getOrCreateStyle();
+            style.setDataFormatData(format);
+            List<Object> cells = new ArrayList<>();
+            cells.add(orderPrefix + String.format("%06d", seq++));
+            cells.add("");
+            cells.add(profile.getRealName().trim());
+            cells.add(profile.getSfzCard().trim().toUpperCase());
+            cells.add(profile.getBankCard().trim());
+            cells.add(amount);
+            cells.add(profile.getPhone().trim());
+            cells.add(remark);
+            cells.add("");
+            data.add(cells);
+        }
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        EasyExcel.write(out).head(head)
+                .registerWriteHandler(new SimpleColumnWidthStyleStrategy(20))
+                .sheet("Sheet1").doWrite(data);
+        return out.toByteArray();
+    }
+
+    private static boolean blank(String value) {
+        return value == null || value.trim().isEmpty();
     }
 
     public static String statusLabel(String status) {

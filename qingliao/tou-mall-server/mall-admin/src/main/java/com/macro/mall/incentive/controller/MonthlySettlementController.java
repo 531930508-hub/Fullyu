@@ -115,6 +115,25 @@ public class MonthlySettlementController {
         response.getWriter().flush();
     }
 
+    @ApiOperation("导出身边云账单 XLSX（按身边云导入模板）")
+    @GetMapping("/export-sidebank")
+    @ExportLog(module = "incentive_monthly_settlement", value = "身边云账单")
+    public void exportSidebank(@RequestParam(required = false) String month,
+                               @RequestParam(required = false) Long shopId,
+                               @RequestParam(required = false) String status,
+                               HttpServletResponse response) throws IOException {
+        String selected = month == null ? com.macro.mall.incentive.calc.IncentiveMath.currentMonth()
+                : com.macro.mall.incentive.calc.IncentiveMath.normalizeMonth(month);
+        byte[] bytes = settlementService.exportSidebankBill(selected, shopId, status);
+        String filename = URLEncoder.encode("身边云账单-" + selected + ".xlsx", "UTF-8")
+                .replace("+", "%20");
+        response.setCharacterEncoding("UTF-8");
+        response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+        response.setHeader("Content-Disposition", "attachment; filename*=UTF-8''" + filename);
+        response.getOutputStream().write(bytes);
+        response.getOutputStream().flush();
+    }
+
     @SuppressWarnings("unchecked")
     private List<Long> ids(Map<String, Object> body) {
         Object raw = body.get("ids");

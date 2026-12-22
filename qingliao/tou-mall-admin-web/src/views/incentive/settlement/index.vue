@@ -15,6 +15,10 @@
                    :disabled="exporting" @click="exportCsv">
           导出结算单
         </el-button>
+        <el-button v-if="isGlobal" size="small" icon="el-icon-download" :loading="exportingSidebank"
+                   :disabled="exportingSidebank" @click="exportSidebank">
+          导出身边云账单
+        </el-button>
       </div>
     </div>
 
@@ -345,6 +349,7 @@ export default {
       loading: false,
       generating: false,
       exporting: false,
+      exportingSidebank: false,
       requestSequence: 0,
       detailSequence: 0,
       selectedIds: [],
@@ -652,6 +657,26 @@ export default {
         saveAs(new Blob([res.data], {type: 'text/csv;charset=utf-8'}), `月度结算单-${this.month}.csv`)
       } finally {
         this.exporting = false
+      }
+    },
+    async exportSidebank() {
+      this.exportingSidebank = true
+      try {
+        const res = await incentiveApi.exportSidebank({
+          month: this.month,
+          shopId: this.shopId || undefined,
+          status: this.status || undefined
+        })
+        saveAs(new Blob([res.data], {
+          type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        }), `身边云账单-${this.month}.xlsx`)
+      } catch (e) {
+        // 业务错误（如结算资料缺失）已在请求层提示，这里只兜底未知异常
+        if (!e || !e.serverRejected) {
+          this.$message.error((e && e.message) || '导出身边云账单失败')
+        }
+      } finally {
+        this.exportingSidebank = false
       }
     },
     statusMeta(status) {

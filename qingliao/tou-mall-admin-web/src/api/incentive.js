@@ -208,5 +208,8 @@ export default {
   },
   exportSettlement(params) {
     return request({url: '/monthlySettlement/export', method: 'get', params, responseType: 'blob'})
+  },
+  exportSidebank(params) {
+    return request({url: '/monthlySettlement/export-sidebank', method: 'get', params, responseType: 'blob'})
   }
 }

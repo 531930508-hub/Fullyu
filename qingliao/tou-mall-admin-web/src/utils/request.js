@@ -34,6 +34,27 @@ service.interceptors.response.use(
     const res = response.data
     const headers = response.headers
     const contentType = headers['content-type']
+    // 下载类请求（responseType: blob）后端用 JSON 返回业务错误时，body 也是 Blob，
+    // 先解析出 message 再按普通业务错误处理，避免用户只看到空白报错
+    if (response.config && response.config.responseType === 'blob' && res instanceof Blob
+      && contentType && /^application\/json\b/i.test(contentType)) {
+      return res.text().then(text => {
+        let data = {}
+        try {
+          data = JSON.parse(text) || {}
+        } catch (e) {
+          data = {}
+        }
+        const message = data.message || '导出失败'
+        if (!response.config.localError) {
+          Message({message, type: 'error', duration: 3 * 1000})
+        }
+        const error = new Error(message)
+        error.code = data.code
+        error.serverRejected = true
+        return Promise.reject(error)
+      })
+    }
     if (contentType && !/^application\/json\b/i.test(contentType)) {
       return response
     }
