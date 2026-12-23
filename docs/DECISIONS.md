@@ -856,3 +856,17 @@ env（新生成两对生产 HMAC 密钥，值只落在 600 权限 env 文件，�
 验证：单测 2/2；jar 308MB 级，`Implementation-Build: d2def5de` 且 controller class 含 `Full愈-`、不再含旧文件名；`release-dist --env prod` 标记 27/27。发布：preflight GO、库快照 `tou_mall_current-20261223T035717Z.sql.gz`、jar 备份 `20261223-115901`、新 PID 1757129 `HEALTH_OK`；dist 备份 `dist.bak-20261223-120138`，结算页新分块 `43.4a44c5e…` 公网 200 且含 `Full愈-`。tag `prod-qingliao-mall-api-20261223-1159`、`prod-qingliao-mall-web-20261223-1201`。
 
 回滚：jar `./scripts/rollback-prod-code.sh --jar-dir 20261223-115901`；dist 用 `dist.bak-20261223-120138` 还原；无 SQL/DDL。未验收：生产实际下载文件名与内容核对、身边云侧上传。
+
+---
+
+**2026-12-23 在场邀请分享落地页直达邀请人已报名课程（commit `8552e05`，H5 已发生产，小程序开发版 `1.0.20261223.1` 已上传）。**
+
+需求：A 报课后分享买一赠一邀请，落地页原先只展示通用邀请、点「去选课预约」跳全部课程列表；改为分享路径携带 A 已付款未开课的课程（多节可在「同行课程」切换，默认最近一节），落地页展示该课程卡片，主按钮直达课程详情报名，次按钮保留「先看看其他课程」。课程失效/下架/结束或详情读取失败时提示并退化为通用邀请页；登录前回跳路径保留 `courseId`。未改后端：买一赠一券同席校验与退款回收仍由现有服务端规则兜底。
+
+决定与实现（5 个源码文件 + 1 个测试）：`api/brandMember.ts` `inviteSharePath(code, courseId?)` 追加编码后的 `courseId`；`api/order.ts` `listMyOrders` 支持 `silent`；`api/course.ts` `getCourseDetail` 支持 `silent`；`pages/brand-member/index.vue` 读取已付款未开课课程、选择器与分享 `data-course`；`pages/share-landing/index.vue` 解析 `courseId`、展示课程卡、主/次按钮分流及失效提示。
+
+验证：新增 `presence/apps/miniprogram/invite-share-landing.test.cjs`（3 用例）；在场小程序现有测试 103/103 通过；`vue-tsc --noEmit`、H5 构建、`build:mp-weixin` + `mp-release-gate` 通过；`scripts/release-check.sh --project presence` 9 项通过、2 项警告（未跟踪文件/未推送）。共享 `scripts/miniprogram-share-menu.test.mjs` 存在与本改动无关的存量失败（`trainer-portal/fees/index.vue` 注册了分享钩子），CI 不运行该脚本，本次未处理。
+
+发布：推 `main` 后 CI 部署生效，H5 `index.html` 更新于 2026-12-23 18:00:53，新分块 `pages-share-landing-index.pe_-cA6b.js` 线上 sha256 与本地一致（`99041920…`），admin `index.html` 更新于 18:00:36；探针前后 presence health 200、admin 200。tag `prod-presence-20261223-1802`。快照 `~/Desktop/_releases/presence/20261223-180250-v1.0.20261223.1`（含 ROLLBACK.md）。开发版已上传 `1.0.20261223.1`（miniprogram-ci，`__FULL__` 1,035,548 B）；体验版/提审/发布仍须公众平台手动操作。
+
+未验收：微信开发者工具/真机实际点击分享与落地页跳转、H5 浏览器实测页面展示；仅完成构建、静态测试与线上产物核对。回滚：H5/前端用 CI 的 `/tmp/fullyu-dist-h5.bak-<ts>.tar.gz` 等还原或回滚 commit 重跑；小程序在公众平台回退/重建旧版本即可。
