@@ -512,9 +512,10 @@ export function claimBrandInvite(code: string): Promise<BrandInviteClaimed> {
   return post('/member/brand/invites/claim', { code: normalized })
 }
 
-/** 邀请分享落地页路径：好友打开后登录即可领取体验课券。 */
-export function inviteSharePath(code: string) {
-  return `/pages/share-landing/index?brandInvite=${encodeURIComponent(code)}`
+/** 邀请分享落地页路径：好友打开后登录即可领取买一赠一券；带上邀请人已报课程时落地页直接展示该课程。 */
+export function inviteSharePath(code: string, courseId?: string) {
+  const base = `/pages/share-landing/index?brandInvite=${encodeURIComponent(code)}`
+  return courseId ? `${base}&courseId=${encodeURIComponent(courseId)}` : base
 }
 
 export function voucherStatusLabel(status?: string) {

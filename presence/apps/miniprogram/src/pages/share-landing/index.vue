@@ -27,6 +27,25 @@
           <text class="eyebrow">{{ tr('Full愈会员好友邀请', 'Invited by a Full Yu member') }}</text>
           <text class="invite-title serif">{{ tr('来在场，和好友一起上一节课', 'Come to Presence and take a class with a friend') }}</text>
           <text class="muted slogan">{{ tr('领取后得 1 张买一赠一券：3 个月内约上邀请人同上一节课，好友席免单。', 'Claim a buy-one-get-one voucher: take the same class as your inviter within 3 months, their seat is free.') }}</text>
+          <view v-if="brandCourse" class="course-card">
+            <image v-if="brandCourse.coverImage && !brandCourseCoverFailed" class="course-cover" :src="brandCourse.coverImage" mode="aspectFill" @error="brandCourseCoverFailed = true" />
+            <view class="course-copy">
+              <text class="course-flag">{{ tr('好友已报名 · 邀你同行', 'Your friend is enrolled · join them') }}</text>
+              <text class="course-title serif">{{ brandCourse.title }}</text>
+              <view v-if="brandCourseWhen" class="course-meta-row">
+                <PresenceIcon name="calendar" :size="26" />
+                <text class="course-meta">{{ brandCourseWhen }}</text>
+              </view>
+              <view v-if="brandCourse.venue?.name" class="course-meta-row">
+                <PresenceIcon name="pin" :size="26" />
+                <text class="course-meta">{{ brandCourse.venue.name }}</text>
+              </view>
+            </view>
+          </view>
+          <view v-else-if="brandCourseUnavailable" class="notice">
+            <PresenceIcon name="info" :size="30" />
+            <text>{{ tr('好友报名的这节课暂不可预约，可以先看看其他课程。', 'The class your friend booked is not available right now. You can browse other classes.') }}</text>
+          </view>
           <view class="facts">
             <view class="fact"><text class="fact-label">{{ tr('权益', 'Benefit') }}</text><text class="fact-value">{{ tr('买一赠一券 ×1', '1 buy-one-get-one voucher') }}</text></view>
             <view class="fact"><text class="fact-label">{{ tr('有效期', 'Valid') }}</text><text class="fact-value">{{ brandVoucher ? expiryLabel({ expiresAt: brandVoucher.expiresAt } as any) : tr('领取后 3 个月内有效', 'Valid for 3 months after claim') }}</text></view>
@@ -37,11 +56,11 @@
             <text>{{ tr('每张邀请只能被一位好友领取；可以领取多位好友的邀请各得一张券；邀请人本人不能领取。', 'Each invite can be claimed by one friend; you may claim vouchers from multiple friends; the inviter cannot claim their own invite.') }}</text>
           </view>
           <text v-if="claimError" class="error-text">{{ claimError }}</text>
-          <button v-if="brandVoucher" class="btn-primary full-width" @tap="goBook">{{ tr('去选课预约', 'Find a class') }}</button>
+          <button v-if="brandVoucher" class="btn-primary full-width" @tap="goBook">{{ brandCourse ? tr('去预约这节课', 'Book this class') : tr('去选课预约', 'Find a class') }}</button>
           <button v-else class="btn-primary full-width" :disabled="claimBusy" @tap="onClaimBrand">
             {{ claimBusy ? tr('处理中…', 'Processing…') : guest ? tr('登录后领取', 'Log in to claim') : tr('领取买一赠一券', 'Claim the voucher') }}
           </button>
-          <button class="btn-secondary full-width spacing" @tap="goBook">{{ tr('先看看课程', 'Browse classes first') }}</button>
+          <button class="btn-secondary full-width spacing" @tap="goCourses">{{ brandCourse || brandCourseUnavailable ? tr('先看看其他课程', 'Browse other classes') : tr('先看看课程', 'Browse classes first') }}</button>
         </view>
       </view>
     </view>
@@ -100,11 +119,12 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import { fetchInvite, resolveShareScene, claimInvite, type CommunityInvitePublic, type ShareResolveResult } from '@/api/skool'
 import { normalizeScene, goLoginFor } from '@/utils/share'
-import { claimBrandInvite, isValidCode, normalizeCode, type BrandInviteClaimed } from '@/api/brandMember'
+import { claimBrandInvite, inviteSharePath, isValidCode, normalizeCode, type BrandInviteClaimed } from '@/api/brandMember'
+import { getCourseDetail, type CourseDetail } from '@/api/course'
 import { tr, isEnglish } from '@/locale'
 import { readCapsuleLayout } from '@/utils/capsule'
 import PageState from '@/components/PageState.vue'
@@ -130,9 +150,24 @@ const guest = ref(!uni.getStorageSync('token'))
 const brandCode = ref('')
 const brandVoucher = ref<BrandInviteClaimed['voucher'] | null>(null)
 const brandInviterName = ref('')
+const brandCourseId = ref('')
+const brandCourse = ref<CourseDetail | null>(null)
+const brandCourseUnavailable = ref(false)
+const brandCourseCoverFailed = ref(false)
+const UNAVAILABLE_COURSE_PHASES = ['DRAFT', 'CANCELLED', 'COMPLETED', 'EXPIRED', 'ENDED']
+const brandCourseWhen = computed(() => (brandCourse.value ? courseTimeLabel(brandCourse.value) : ''))
+
+function readQueryValue(raw: unknown) {
+  if (typeof raw !== 'string') return ''
+  try {
+    return decodeURIComponent(raw).trim()
+  } catch {
+    return raw.trim()
+  }
+}
 
 onLoad((query) => {
-  const code = normalizeCode(query?.brandInvite ? decodeURIComponent(String(query.brandInvite)) : '')
+  const code = normalizeCode(query?.brandInvite ? readQueryValue(query.brandInvite) : '')
   if (code) {
     loading.value = false
     if (!isValidCode(code)) {
@@ -140,7 +175,10 @@ onLoad((query) => {
       return
     }
     brandCode.value = code
+    const courseId = readQueryValue(query?.courseId)
+    brandCourseId.value = /^[A-Za-z0-9_-]{1,64}$/.test(courseId) ? courseId : ''
     guest.value = !uni.getStorageSync('token')
+    if (brandCourseId.value) void loadBrandCourse()
     return
   }
   scene.value = normalizeScene(query?.scene)
@@ -217,10 +255,30 @@ async function onClaim() {
   }
 }
 
+async function loadBrandCourse() {
+  if (!brandCourseId.value) return
+  brandCourseUnavailable.value = false
+  try {
+    const course = await getCourseDetail(brandCourseId.value, { silent: true })
+    if (!course?.id) {
+      brandCourseUnavailable.value = true
+      return
+    }
+    if (UNAVAILABLE_COURSE_PHASES.includes(String(course.phase || '').toUpperCase())) {
+      brandCourseUnavailable.value = true
+      return
+    }
+    brandCourse.value = course
+  } catch {
+    // 课程被删除或已下架时退化为通用邀请页，不阻断领取券。
+    brandCourseUnavailable.value = true
+  }
+}
+
 async function onClaimBrand() {
   if (!brandCode.value || claimBusy.value) return
   if (!uni.getStorageSync('token')) {
-    goLoginFor(`/pages/share-landing/index?brandInvite=${encodeURIComponent(brandCode.value)}`)
+    goLoginFor(inviteSharePath(brandCode.value, brandCourseId.value || undefined))
     return
   }
   claimBusy.value = true
@@ -240,7 +298,29 @@ async function onClaimBrand() {
 }
 
 function goBook() {
+  if (brandCourse.value) {
+    uni.navigateTo({ url: `/pages/course-detail/index?id=${encodeURIComponent(brandCourse.value.id)}` })
+    return
+  }
+  goCourses()
+}
+
+function goCourses() {
   uni.switchTab({ url: '/pages/index/index' })
+}
+
+const COURSE_MONTHS_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+function formatCourseDate(value?: string) {
+  if (!value) return ''
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return ''
+  return isEnglish() ? `${COURSE_MONTHS_EN[date.getMonth()]} ${date.getDate()}` : `${date.getMonth() + 1}月${date.getDate()}日`
+}
+
+function courseTimeLabel(course: CourseDetail) {
+  const date = formatCourseDate(course.startDate)
+  const clock = course.startTime ? `${course.startTime}${course.endTime ? '–' + course.endTime : ''}` : ''
+  return [date, clock].filter(Boolean).join(' ')
 }
 
 function goCommunity() {
@@ -287,6 +367,13 @@ function quotaLabel(value: CommunityInvitePublic) {
 .hero-image { width: 100%; height: 320rpx; display: block; }
 .content-inner { padding: 24rpx 32rpx 0; }
 .invite-card { display: flex; flex-direction: column; gap: 10rpx; }
+.course-card { display: flex; gap: 20rpx; margin-top: 8rpx; padding: 20rpx; border-radius: 24rpx; background: var(--c-card-2); border: 1rpx solid var(--line-soft); }
+.course-cover { width: 180rpx; height: 180rpx; flex: none; border-radius: 20rpx; display: block; }
+.course-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8rpx; justify-content: center; }
+.course-flag { font-size: 21rpx; color: var(--c-brown); }
+.course-title { font-size: 32rpx; line-height: 1.4; color: var(--c-ink); overflow-wrap: anywhere; }
+.course-meta-row { display: flex; align-items: center; gap: 8rpx; color: var(--c-muted); }
+.course-meta { font-size: 24rpx; line-height: 1.6; overflow-wrap: anywhere; }
 .eyebrow { font-size: 22rpx; letter-spacing: 2rpx; color: var(--c-brown); }
 .invite-title { font-size: 44rpx; color: var(--c-ink); line-height: 1.35; }
 .community-name { font-size: 28rpx; color: var(--c-ink); }

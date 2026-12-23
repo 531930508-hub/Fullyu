@@ -63,8 +63,8 @@ export function enrollCourse(courseId: string, body: { usePoints?: number; vouch
 }
 
 /** 我的订单列表 */
-export function listMyOrders(status?: string) {
-  return get<OrderItem[]>('/orders', status ? { status } : undefined)
+export function listMyOrders(status?: string, options: { silent?: boolean } = {}) {
+  return get<OrderItem[]>('/orders', status ? { status } : undefined, options)
 }
 
 /** 首页下一场已支付课程（轻量查询，不拉取全部订单） */

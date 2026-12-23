@@ -80,8 +80,8 @@ export function listCourses(query: CourseListQuery = {}) {
 }
 
 /** 课程详情（公开） */
-export function getCourseDetail(id: string) {
-  return get<CourseDetail>(`/courses/${id}`, undefined, { auth: false })
+export function getCourseDetail(id: string, options: { silent?: boolean } = {}) {
+  return get<CourseDetail>(`/courses/${id}`, undefined, { auth: false, ...options })
 }
 
 /** 报名/候补场景的订阅消息模板 id（与后端 env 同源；为空表示模板未配置） */

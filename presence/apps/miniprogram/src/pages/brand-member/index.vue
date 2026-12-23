@@ -138,12 +138,24 @@
               <text class="benefit-desc">{{ tr(`本季还可邀请 ${inviteRemaining} 位 · 好友得 1 张买一赠一券`, `${inviteRemaining} left this quarter · friend gets a buy-one-get-one voucher`) }}</text>
             </view>
           </view>
+          <view v-if="openInvites.length && shareCourses.length" class="group-row share-course-row">
+            <view class="benefit-copy">
+              <text class="benefit-title">{{ tr('同行课程', 'Class to share') }}</text>
+              <picker v-if="shareCourses.length > 1" mode="selector" :range="shareCourseLabels" :value="shareCourseIndex" @change="onShareCourseChange">
+                <view class="share-course-picker">
+                  <text class="benefit-desc">{{ selectedShareCourse?.label }}</text>
+                  <text class="share-course-arrow">▾</text>
+                </view>
+              </picker>
+              <text v-else class="benefit-desc">{{ selectedShareCourse?.label }}</text>
+            </view>
+          </view>
           <view v-for="item in openInvites" :key="item.code" class="invite-row">
             <view class="benefit-copy">
               <text class="voucher-num">{{ item.code }}</text>
             </view>
             <!-- #ifdef MP-WEIXIN -->
-            <button class="btn compact" open-type="share" :data-code="item.code">{{ tr('发给好友', 'Share') }}</button>
+            <button class="btn compact" open-type="share" :data-code="item.code" :data-course="selectedShareCourse?.id || ''">{{ tr('发给好友', 'Share') }}</button>
             <!-- #endif -->
             <!-- #ifndef MP-WEIXIN -->
             <button class="btn compact" @tap="copyInvite(item.code)">{{ tr('复制邀请码', 'Copy code') }}</button>
@@ -249,6 +261,7 @@ import FloatingBack from '@/components/FloatingBack.vue'
 import { readCapsuleLayout } from '@/utils/capsule'
 import { tr, isEnglish } from '@/locale'
 import { brandShareMessage, registerShareHandler } from '@/utils/share'
+import { listMyOrders } from '@/api/order'
 import { useUserStore } from '@/stores/user'
 import {
   formatDate,
@@ -332,6 +345,11 @@ const inviteQuota = computed(() => invites.value?.quota ?? data.value?.perks?.pr
 const inviteRemaining = computed(() => Math.max(0, invites.value?.remaining ?? inviteQuota.value))
 const openInvites = computed(() => (invites.value?.invites || []).filter((item) => !item.claimed && item.status !== 'EXPIRED' && item.status !== 'VOID'))
 const claimedInvites = computed(() => (invites.value?.invites || []).filter((item) => item.claimed).length)
+/** 已付款且未开课的课程：好友打开邀请落地页会直接看到选中的这节课。 */
+const shareCourses = ref<Array<{ id: string; label: string }>>([])
+const shareCourseIndex = ref(0)
+const shareCourseLabels = computed(() => shareCourses.value.map((item) => item.label))
+const selectedShareCourse = computed(() => shareCourses.value[shareCourseIndex.value] || null)
 const giftOpen = ref(false)
 const giftCode = ref('')
 const claiming = ref(false)
@@ -368,9 +386,56 @@ async function load() {
   if (data.value && active.value) {
     void refreshStories()
     void refreshInvites()
+    void refreshShareCourses()
   } else {
     stories.value = []
     invites.value = null
+    shareCourses.value = []
+    shareCourseIndex.value = 0
+  }
+}
+
+function shareCourseStartAt(course: any) {
+  if (!course?.startDate) return 0
+  const date = new Date(course.startDate)
+  if (Number.isNaN(date.getTime())) return 0
+  const clock = /^(\d{1,2}):(\d{2})/.exec(String(course.startTime || ''))
+  if (clock) date.setHours(Number(clock[1]), Number(clock[2]), 0, 0)
+  return date.getTime()
+}
+
+function shareCourseLabel(course: any, fallbackName?: string) {
+  const date = formatDate(course?.startDate)
+  const when = [date, date ? course?.startTime : ''].filter(Boolean).join(' ')
+  return [course?.title || fallbackName || tr('课程', 'Class'), when].filter(Boolean).join(' · ')
+}
+
+async function refreshShareCourses() {
+  try {
+    const orders = await listMyOrders(undefined, { silent: true })
+    const seen = new Set<string>()
+    const now = Date.now()
+    const rows: Array<{ id: string; label: string; startAt: number }> = []
+    for (const order of orders || []) {
+      if (order.orderType !== 'COURSE' || order.status !== 'PAID' || !order.courseId || seen.has(order.courseId)) continue
+      const startAt = shareCourseStartAt(order.course)
+      if (startAt && startAt <= now) continue
+      seen.add(order.courseId)
+      rows.push({ id: order.courseId, label: shareCourseLabel(order.course, order.courseName), startAt: startAt || Number.MAX_SAFE_INTEGER })
+    }
+    rows.sort((a, b) => a.startAt - b.startAt)
+    shareCourses.value = rows.map(({ id, label }) => ({ id, label }))
+    if (shareCourseIndex.value >= shareCourses.value.length) shareCourseIndex.value = 0
+  } catch {
+    shareCourses.value = []
+    shareCourseIndex.value = 0
+  }
+}
+
+function onShareCourseChange(event: any) {
+  const index = Number(event?.detail?.value)
+  if (Number.isInteger(index) && index >= 0 && index < shareCourses.value.length) {
+    shareCourseIndex.value = index
   }
 }
 
@@ -574,9 +639,10 @@ registerShareHandler((res: any) => {
   // 「发给好友」按钮带邀请码：好友打开落地页，登录后领取在场买一赠一券（与邀请人同上一节课）。
   const code = res?.target?.dataset?.code
   if (code) {
+    const courseId = res?.target?.dataset?.course || ''
     return brandShareMessage(
       tr(`${data.value?.member?.name || '朋友'}请你在在场一起上一节课`, 'A friend invites you to take a class together at Presence'),
-      inviteSharePath(code)
+      inviteSharePath(code, courseId || undefined)
     )
   }
   return brandShareMessage(shareTitle())
@@ -604,6 +670,10 @@ button::after { border: none; }
 .chapter-copy { flex: 1; min-width: 0; }
 .group-row { display: flex; align-items: center; gap: 20rpx; padding: 18rpx 0; }
 .group-row.divided { border-top: 1rpx solid var(--line-soft); }
+.share-course-row { align-items: flex-start; border-top: 1rpx solid var(--line-soft); }
+.share-course-picker { display: flex; align-items: center; gap: 8rpx; }
+.share-course-picker .benefit-desc { flex: 1; min-width: 0; }
+.share-course-arrow { flex: none; font-size: 22rpx; color: var(--c-brown); }
 .text-link { display: inline-flex; align-items: center; gap: 2rpx; margin: 0; padding: 8rpx 0; background: transparent; color: var(--c-brown); font-size: 23rpx; line-height: 1.6; }
 
 .rules-link { margin-top: 10rpx; }
