@@ -659,6 +659,11 @@ export default {
         this.exporting = false
       }
     },
+    sidebankFilename() {
+      const now = new Date()
+      const date = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`
+      return `Full愈-${date}-01.xlsx`
+    },
     async exportSidebank() {
       this.exportingSidebank = true
       try {
@@ -669,7 +674,7 @@ export default {
         })
         saveAs(new Blob([res.data], {
           type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-        }), `身边云账单-${this.month}.xlsx`)
+        }), this.sidebankFilename())
       } catch (e) {
         // 业务错误（如结算资料缺失）已在请求层提示，这里只兜底未知异常
         if (!e || !e.serverRejected) {

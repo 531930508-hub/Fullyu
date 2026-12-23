@@ -17,6 +17,8 @@ import org.springframework.web.bind.annotation.RestController;
 import javax.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.net.URLEncoder;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
 
@@ -125,7 +127,8 @@ public class MonthlySettlementController {
         String selected = month == null ? com.macro.mall.incentive.calc.IncentiveMath.currentMonth()
                 : com.macro.mall.incentive.calc.IncentiveMath.normalizeMonth(month);
         byte[] bytes = settlementService.exportSidebankBill(selected, shopId, status);
-        String filename = URLEncoder.encode("身边云账单-" + selected + ".xlsx", "UTF-8")
+        String date = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyyMMdd"));
+        String filename = URLEncoder.encode("Full愈-" + date + "-01.xlsx", "UTF-8")
                 .replace("+", "%20");
         response.setCharacterEncoding("UTF-8");
         response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
