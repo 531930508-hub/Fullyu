@@ -836,3 +836,13 @@ env（新生成两对生产 HMAC 密钥，值只落在 600 权限 env 文件，�
 未做：生产账号真实点击导出、真实身份资料内容核对、身边云侧上传校验；为守住「个人资料不出生产」边界，本批未在生产或本地生成任何真实代发文件。
 
 回滚：jar `./scripts/rollback-prod-code.sh --jar-dir 20261222-120220`；dist `cd /server/www/fully && rm -rf dist && mv dist.bak-20261222-120528 dist`；无 SQL/DDL。
+
+---
+
+**2026-12-23 轻疗身边云账单导出：商户订单号与备注留空（commit `7fbe77b6`，仅 jar 已发生产）。**
+
+用户要求两列不自动填写：商户订单号、备注（第 1、8 列）写空串，由财务按需补齐；批次名、表头、金额 `0.00` 格式、身份证末位大写、缺资料整批拦截均不变。前端无改动，dist 不重发。
+
+验证：单测 2/2（三列留空断言）；jar `Implementation-Build: 7fbe77b6`、major 52、无订单号格式常量。发布：preflight GO、库快照 `tou_mall_current-20261223T030901Z.sql.gz`、备份 `/server/java/fully/backup/20261223-111039/`、新 PID 1750661 `HEALTH_OK`；手工复探 `/`、`/health`、`/api/product/list` 200，导出接口未登录返回 code 401。tag `prod-qingliao-mall-api-20261223-1110`。
+
+回滚：`./scripts/rollback-prod-code.sh --jar-dir 20261223-111039`（回 `d5e437cd`）；无 SQL/DDL。未验收：生产实际点击导出核对留空；身边云侧上传。
