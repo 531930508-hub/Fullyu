@@ -846,3 +846,13 @@ env（新生成两对生产 HMAC 密钥，值只落在 600 权限 env 文件，�
 验证：单测 2/2（三列留空断言）；jar `Implementation-Build: 7fbe77b6`、major 52、无订单号格式常量。发布：preflight GO、库快照 `tou_mall_current-20261223T030901Z.sql.gz`、备份 `/server/java/fully/backup/20261223-111039/`、新 PID 1750661 `HEALTH_OK`；手工复探 `/`、`/health`、`/api/product/list` 200，导出接口未登录返回 code 401。tag `prod-qingliao-mall-api-20261223-1110`。
 
 回滚：`./scripts/rollback-prod-code.sh --jar-dir 20261223-111039`（回 `d5e437cd`）；无 SQL/DDL。未验收：生产实际点击导出核对留空；身边云侧上传。
+
+---
+
+**2026-12-23 轻疗身边云导出文件名改为 `Full愈-yyyyMMdd-01.xlsx`，文件名不含平台字样（commit `d2def5de`，jar + 管理端 dist 已发生产）。**
+
+用户要求导出文件名按「企业名称+日期+编号」（例 `Full愈-20160909-01`），且不能出现「身边云」三字。后端 `Content-Disposition` 与管理端 `saveAs` 均改为导出当天日期 + 固定编号 `01`；按钮文案、接口、表格内容不变。
+
+验证：单测 2/2；jar 308MB 级，`Implementation-Build: d2def5de` 且 controller class 含 `Full愈-`、不再含旧文件名；`release-dist --env prod` 标记 27/27。发布：preflight GO、库快照 `tou_mall_current-20261223T035717Z.sql.gz`、jar 备份 `20261223-115901`、新 PID 1757129 `HEALTH_OK`；dist 备份 `dist.bak-20261223-120138`，结算页新分块 `43.4a44c5e…` 公网 200 且含 `Full愈-`。tag `prod-qingliao-mall-api-20261223-1159`、`prod-qingliao-mall-web-20261223-1201`。
+
+回滚：jar `./scripts/rollback-prod-code.sh --jar-dir 20261223-115901`；dist 用 `dist.bak-20261223-120138` 还原；无 SQL/DDL。未验收：生产实际下载文件名与内容核对、身边云侧上传。
