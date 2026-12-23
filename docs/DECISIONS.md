@@ -870,3 +870,17 @@ env（新生成两对生产 HMAC 密钥，值只落在 600 权限 env 文件，�
 发布：推 `main` 后 CI 部署生效，H5 `index.html` 更新于 2026-12-23 18:00:53，新分块 `pages-share-landing-index.pe_-cA6b.js` 线上 sha256 与本地一致（`99041920…`），admin `index.html` 更新于 18:00:36；探针前后 presence health 200、admin 200。tag `prod-presence-20261223-1802`。快照 `~/Desktop/_releases/presence/20261223-180250-v1.0.20261223.1`（含 ROLLBACK.md）。开发版已上传 `1.0.20261223.1`（miniprogram-ci，`__FULL__` 1,035,548 B）；体验版/提审/发布仍须公众平台手动操作。
 
 未验收：微信开发者工具/真机实际点击分享与落地页跳转、H5 浏览器实测页面展示；仅完成构建、静态测试与线上产物核对。回滚：H5/前端用 CI 的 `/tmp/fullyu-dist-h5.bak-<ts>.tar.gz` 等还原或回滚 commit 重跑；小程序在公众平台回退/重建旧版本即可。
+
+---
+
+**2026-12-23 在场管理后台分块加载失败自动刷新一次（commit `dd2c26c3`，管理端已发生产）。**
+
+背景：生产后台点击「Cindy 谭」入驻申请审核无反应，定位为当日 18:00 发版清空旧 chunk 后，旧标签页懒加载旧 hash chunk（`index-legacy-CFzKwvVC.js`）404，Vue Router 导航失败被静默吞掉；后端与权限无异常，申请仍为 `PENDING`。
+
+实现：新增 `presence/apps/admin/src/utils/chunkReload.ts` 并在 `main.ts` 注册，监听 `vite:preloadError`、`unhandledrejection` 与 `router.onError`，识别 modern/legacy chunk 加载错误后保留目标 hash 路由刷新一次；`sessionStorage` 60 秒冷却防循环，路由成功后清除冷却标记。
+
+验证：`pnpm --filter @fullyu/admin lint`、`build` 通过；`scripts/release-check.sh --project presence` 9 项通过、2 项警告（未跟踪文件/未推送，提交前）。
+
+发布：推 `main` 触发 CI 部署；探针前后 health 200，生产 admin 入口 `index-legacy-Dug8NJ6V.js` → `index-legacy-7Z66C15I.js`，index md5 `e3babde5…` → `4264484c…`，dist 标记文件 0 → 2，公网入口 JS 200 且含 `fullyu_admin_chunk_reload_at`；PM2 `fullyu-api` online 已重启。tag `prod-presence-20261223-2050`。
+
+未验收：真实旧标签页跨发版触发自动刷新需后续发版现场验证；Cindy 谭申请仍为 `PENDING`，未代为审批。回滚：CI 备份 `/tmp/fullyu-dist-admin.bak-<ts>.tgz` 还原或回退 commit `232f460d` 重跑（需另行授权）。
