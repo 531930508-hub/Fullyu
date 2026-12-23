@@ -600,11 +600,10 @@ public class MonthlySettlementService extends BaseService<MonthlySettlementMappe
         }
         LocalDateTime now = LocalDateTime.now();
         String batchName = "Full愈" + now.format(DateTimeFormatter.ofPattern("MMdd"));
-        String orderPrefix = now.format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"));
-        return writeSidebankWorkbook(selected, batchName, orderPrefix, rows, profiles);
+        return writeSidebankWorkbook(batchName, rows, profiles);
     }
 
-    static byte[] writeSidebankWorkbook(String month, String batchName, String orderPrefix,
+    static byte[] writeSidebankWorkbook(String batchName,
                                         List<MonthlySettlement> rows, Map<Long, Massagist> profiles) {
         String note = "单批次最大支持12000条订单。\n商户订单号纯数字并且唯一，禁止重复。\n"
                 + "多任务模式时任务ID必填（单次最多50个任务），单任务模式时不可填任务ID。\n"
@@ -620,9 +619,7 @@ public class MonthlySettlementService extends BaseService<MonthlySettlementMappe
             String row2 = i == 0 ? "商户批次号（非必填）" : (i == 1 ? batchName : "");
             head.add(Arrays.asList(row1, row2, "", headers[i]));
         }
-        String remark = month + " 结算";
         List<List<Object>> data = new ArrayList<>();
-        int seq = 1;
         for (MonthlySettlement row : rows) {
             Massagist profile = profiles.get(row.getMassagistId());
             WriteCellData<BigDecimal> amount = new WriteCellData<>(zero(row.getNet())
@@ -632,14 +629,14 @@ public class MonthlySettlementService extends BaseService<MonthlySettlementMappe
             WriteCellStyle style = amount.getOrCreateStyle();
             style.setDataFormatData(format);
             List<Object> cells = new ArrayList<>();
-            cells.add(orderPrefix + String.format("%06d", seq++));
+            cells.add("");
             cells.add("");
             cells.add(profile.getRealName().trim());
             cells.add(profile.getSfzCard().trim().toUpperCase());
             cells.add(profile.getBankCard().trim());
             cells.add(amount);
             cells.add(profile.getPhone().trim());
-            cells.add(remark);
+            cells.add("");
             cells.add("");
             data.add(cells);
         }

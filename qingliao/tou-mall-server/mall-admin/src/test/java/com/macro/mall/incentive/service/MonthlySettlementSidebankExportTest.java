@@ -35,8 +35,8 @@ class MonthlySettlementSidebankExportTest {
         Map<Long, Massagist> profiles = new HashMap<>();
         profiles.put(7L, profile);
 
-        byte[] bytes = MonthlySettlementService.writeSidebankWorkbook("2026-12", "Full愈1222",
-                "20261222103000", Collections.singletonList(row), profiles);
+        byte[] bytes = MonthlySettlementService.writeSidebankWorkbook("Full愈1222",
+                Collections.singletonList(row), profiles);
 
         try (Workbook wb = WorkbookFactory.create(new ByteArrayInputStream(bytes))) {
             Sheet sheet = wb.getSheet("Sheet1");
@@ -55,7 +55,7 @@ class MonthlySettlementSidebankExportTest {
             assertEquals("自定义备注（非必填）", header.getCell(8).getStringCellValue());
 
             Row data = sheet.getRow(4);
-            assertEquals("20261222103000000001", data.getCell(0).getStringCellValue());
+            assertEquals("", data.getCell(0).getStringCellValue());
             assertEquals("", data.getCell(1).getStringCellValue());
             assertEquals("张测试", data.getCell(2).getStringCellValue());
             assertEquals("51101119981104782X", data.getCell(3).getStringCellValue());
@@ -63,13 +63,13 @@ class MonthlySettlementSidebankExportTest {
             assertEquals(10631d, data.getCell(5).getNumericCellValue(), 0.001d);
             assertEquals("0.00", data.getCell(5).getCellStyle().getDataFormatString());
             assertEquals("15282111287", data.getCell(6).getStringCellValue());
-            assertEquals("2026-12 结算", data.getCell(7).getStringCellValue());
+            assertEquals("", data.getCell(7).getStringCellValue());
             assertEquals("", data.getCell(8).getStringCellValue());
         }
     }
 
     @Test
-    void orderNumbersAreUniqueWhenAmountsRepeat() {
+    void leavesOptionalColumnsBlankForEveryRow() throws Exception {
         MonthlySettlement a = new MonthlySettlement();
         a.setMassagistId(1L);
         a.setNet(new BigDecimal("100.00"));
@@ -84,16 +84,16 @@ class MonthlySettlementSidebankExportTest {
         Map<Long, Massagist> profiles = new HashMap<>();
         profiles.put(1L, p);
         profiles.put(2L, p);
-        byte[] bytes = MonthlySettlementService.writeSidebankWorkbook("2026-12", "B", "1",
+        byte[] bytes = MonthlySettlementService.writeSidebankWorkbook("B",
                 Arrays.asList(a, b), profiles);
         try (Workbook wb = WorkbookFactory.create(new ByteArrayInputStream(bytes))) {
             Sheet sheet = wb.getSheet("Sheet1");
-            String first = sheet.getRow(4).getCell(0).getStringCellValue();
-            String second = sheet.getRow(5).getCell(0).getStringCellValue();
-            assertTrue(!first.equals(second));
-            assertTrue(first.matches("\\d+") && second.matches("\\d+"));
-        } catch (Exception e) {
-            throw new AssertionError(e);
+            for (int r = 4; r <= 5; r++) {
+                Row data = sheet.getRow(r);
+                assertEquals("", data.getCell(0).getStringCellValue());
+                assertEquals("", data.getCell(7).getStringCellValue());
+                assertEquals("", data.getCell(8).getStringCellValue());
+            }
         }
     }
 }
