@@ -620,16 +620,17 @@ STATISTICS` 判存量，可重复执行；`sql/prod/` 已由 `scripts/make-prod-
 
 **2026-12-11 21:47 会员目录隐藏 FY_JOINT90（`299465b`，测试+生产已部署）**：用户要求会员购买/续费只展示 99 与 365 两档，499 不作为可选卡型出现在三端会员页。CRM `products()` 对 `CATALOG_HIDDEN_CODES`（`FY_JOINT90`）单点过滤，三端会员页共用该接口；`quote/issue` 不受影响，499 商品页与发卡链路照常（新增契约用例，brand-member 22/22 通过）。测试部署：`deploy-test-env.sh crm`，备份 `/root/backups/test-crm-20261211-214441.tar.gz`；生产部署：dist rsync `121.40.119.57:/opt/fullyu-crm/apps/server/dist` + 重启 `fullyu-crm`，备份 `/root/backups/crm-server-dist-pre-20261211-214625.tar.gz`。探针：test-cityretreat 与 cityretreat `/api/brandMember/products` 均仅返回 `FY_MONTH`(9900/90d)、`FY_ANNUAL`(36500/365d)，default `FY_ANNUAL`；CRM health 200、journal 无新错误。小程序无需重新发版。
 
-## 二十二、2026-12-24：轮牌基准顺序重构（新人排尾 / 休假保留槽位 / 手动设基准）—— **待执行**
+## 二十二、2026-12-24：轮牌基准顺序重构（新人排尾 / 休假保留槽位 / 手动设基准）—— **已发布生产**
 
-- **SQL（待执行）**：`sql/2026-12-24-queue-baseline.sql`（生产版 `sql/prod/2026-12-24-queue-baseline.sql` 已由 `scripts/make-prod-sql.py` 生成并 `--check` 通过）。
+- **SQL（已执行，幂等验证通过）**：`sql/2026-12-24-queue-baseline.sql`（生产版 `sql/prod/2026-12-24-queue-baseline.sql` 已由 `scripts/make-prod-sql.py` 生成并 `--check` 通过）。
   新建 `s_shop_queue_baseline`（版本化基准：`shop_id + effective_from + position`）、`s_shop_queue_cursor`（按人锚定游标），
   `s_reception_queue ADD COLUMN base_seq bigint NULL`（当天基准顺序快照，轮末归一用）。
   守卫按 `tou_mall_test`，可重复执行；纯加表/加列，旧 jar 不读，可先于换 jar 执行。
+  2026-12-24 11:45 生产 `tou_mall_current` 执行前快照 `test-cityretreat:/opt/fullyu-mall-backups/db/tou_mall_current-20261224T034551Z.sql.gz`（179 表），执行两次均成功，确认两新表与 `s_reception_queue.base_seq bigint NULL` 存在（181 表）。
 - **代码**：新增 `QueueBaselineService`，轮牌顺序改为「版本化基准 + 按人游标轮转」：
   新人 `appendMember` 追加基准末尾（次日生效，不再 `sequence=100` 全员重排）；离职/调店 `removeMember`/`transferMember`；
   `MassagistSchedulesService.getMassagistSchedulesList` / `buildDetail` 统一走 `orderForDay`；
   `ReceptionQueueService` 起队走 `planDay`，轮末按 `base_seq` 归一，新增整队 `reorder`、恢复基准 `restore`（仅空闲人员）；
   `RoundScheduleController` 新增 `POST /queue/reorder`、`/queue/baseline`、`/queue/restore`（默认次日生效），审计写 `REORDER`/`RESTORE` 流水。
-- **上线顺序**：先跑 SQL，再换 jar 与管理端前端（排班顺序抽屉已接入整队重排 / 设为基准 / 恢复基准，随前端版本发布）。
-- **回滚**：旧 jar 不读新表/新列，换回旧 jar 即可；新表与 `base_seq` 可留可删（注意旧代码不会维护新表，回滚后新表数据停更）。
+- **已发布（2026-12-24，`3ba76ad6`）**：后端 jar 311,900,605 B、sha256 `bd09173b…4641`（`Implementation-Build: 3ba76ad6…`，JDK17 release=8 / class major 52），备份 `/server/java/fully/backup/20261224-114833/`，新 PID 1902970，`HEALTH_OK`；管理端 dist 标记 27/27、sha256 `852d5a86…7dcb`，备份 `dist.bak-20261224-115113`，公网 `build-info` 回读 `commit=3ba76ad6 / env=prod / markers=27`；新接口未登录返回业务 401，新分块 `40.d41dbfeb…` 公网 200。完整记录见 `docs/ops/生产上线手册.md` §36。
+- **回滚**：jar `./scripts/rollback-prod-code.sh --jar-dir 20261224-114833`；dist 切回 `/server/www/fully/dist.bak-20261224-115113`；旧 jar 不读新表/新列，SQL 无需回滚，新表与 `base_seq` 可保留（回滚后新表停更）。
