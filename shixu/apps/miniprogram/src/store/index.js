@@ -21,6 +21,8 @@ export const state = reactive({
   retail: [],
   /** 自带杯政策：只在结算页做提示，线上单不自动抵扣，减免由门店柜台当面确认。 */
   byoCup: { enabled: false, perCupCents: 0 },
+  /** 买一送一活动：当前门店参与商品带 bogo 角标，validDays 用于顾客文案。 */
+  bogoPromotion: null,
   /** 零售快递运费政策：结算页预估展示，真实金额以下单服务端重算为准。 */
   retailShipping: { ...DEFAULT_RETAIL_SHIPPING },
   /** 后台配置的首页轮播与系列图覆盖；未配置时页面回落到内置图。 */
@@ -370,6 +372,16 @@ function applyCatalog(boot, opts = {}) {
   state.byoCup = boot.byoCup && boot.byoCup.enabled
     ? { enabled: true, perCupCents: Math.max(0, Number(boot.byoCup.perCupCents) || 0) }
     : { enabled: false, perCupCents: 0 };
+  const bogo = boot.bogoPromotion;
+  state.bogoPromotion = bogo && bogo.id
+    ? {
+        id: bogo.id,
+        name: bogo.name || '买一送一',
+        validDays: Math.max(1, Math.round(Number(bogo.validDays) || 7)),
+        couponTitle: bogo.couponTitle || '',
+        endsAt: Number(bogo.endsAt) || 0
+      }
+    : null;
   state.retailShipping = normalizeRetailShipping(boot.retailShipping);
   state.home = {
     banners: (boot.home && boot.home.banners) || [],

@@ -58,6 +58,8 @@ export type Product = {
   available?: boolean;
   totalGrams?: number;
   soldOutStores?: number;
+  /** 参与当前买一送一活动（仅员工/顾客目录视图返回）。 */
+  bogo?: boolean;
 };
 
 export type RetailAvailability = {
@@ -463,6 +465,45 @@ export type Coupon = {
   available?: number;
   revoked?: number;
   claimed?: number;
+  /** 买一送一活动券：由活动自动发放，面额按当杯实付，不允许手动发放或单独停用。 */
+  gift?: boolean;
+  promotionId?: string | null;
+};
+
+/** 买一送一活动：支付成功后按杯发放等额无门槛券（券面额=当杯实付，默认 7 天有效、全场通用）。 */
+export type Promotion = {
+  id: string;
+  name: string;
+  enabled: boolean;
+  running: boolean;
+  validDays: number;
+  startsAt: number;
+  endsAt: number;
+  startsOn: string;
+  endsOn: string;
+  couponId: string;
+  couponTitle: string;
+  note: string;
+  productIds: string[];
+  products: Array<{ id: string; name: string; kind: string }>;
+  issued: number;
+  used: number;
+  available: number;
+  revoked: number;
+  createdBy: string | null;
+  createdAt: number;
+  updatedAt: number;
+};
+
+export type PromotionPayload = {
+  name: string;
+  productIds: string[];
+  validDays: number;
+  startsOn: string;
+  endsOn: string;
+  enabled: boolean;
+  couponTitle?: string;
+  note?: string;
 };
 
 export type CouponRuleKind = 'birthday' | 'welcome' | 'winback' | 'monthly';

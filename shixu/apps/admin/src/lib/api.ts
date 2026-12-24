@@ -126,6 +126,7 @@ export const api = {
       retail: import('./types').RetailAvailability[];
       hardware: Record<string, string>;
       byoCup: { enabled: boolean; perCupCents: number };
+      bogoPromotion?: { id: string; name: string; validDays: number; couponTitle: string; endsAt: number } | null;
       // 员工目录视图（/store/catalog）：保留投茶量供代点/报损展示，仍不含成本字段。
     }>('/store/catalog', { query: { storeId } }),
   customerMemberVerify: (code: string) =>
@@ -456,6 +457,14 @@ export const api = {
   adminSaveMapping: (body: { id?: string; externalId: string; productId: string; unit?: string; factor: number }) =>
     request<{ mapping: import('./types').Mapping }>('/admin/mappings', { method: 'POST', body }),
   adminCoupons: () => request<{ coupons: import('./types').Coupon[] }>('/admin/coupons'),
+  adminPromotions: () => request<{ promotions: import('./types').Promotion[] }>('/admin/promotions'),
+  adminCreatePromotion: (body: import('./types').PromotionPayload) =>
+    request<{ promotion: import('./types').Promotion }>('/admin/promotions', { method: 'POST', body }),
+  adminUpdatePromotion: (id: string, body: import('./types').PromotionPayload) =>
+    request<{ promotion: import('./types').Promotion }>(`/admin/promotions/${id}`, {
+      method: 'PATCH',
+      body
+    }),
   adminCreateCoupon: (body: {
     title: string;
     scope: 'all' | 'category' | 'product';

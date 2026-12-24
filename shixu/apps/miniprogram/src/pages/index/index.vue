@@ -226,6 +226,7 @@
                         <button hover-class="none" class="product-hit" @click="detail = product">
                           <text class="product-name">{{ pn(product) }}</text>
                           <view class="meta-line">
+                            <text v-if="product.bogo" class="bogo-tag">{{ tt('买一送一', 'Buy 1 Get 1') }}</text>
                             <text class="tag">
                               {{ tt(product.tag || product.spec, product.tagEn || product.specEn || product.nameEn || product.tag || '') }}
                             </text>
@@ -522,6 +523,14 @@
                 <text v-if="checkoutCouponWarning" class="tiny muted section-space">{{ checkoutCouponWarning }}</text>
               </view>
 
+              <view v-if="checkoutBogoNote" class="mini-card bogo-note-card">
+                <view class="flex between">
+                  <text class="card-title">{{ tt('买一送一', 'Buy 1 Get 1') }}</text>
+                  <text class="pill green">{{ tt(`送 ${checkoutBogoCups} 张券`, `${checkoutBogoCups} coupon${checkoutBogoCups > 1 ? 's' : ''}`) }}</text>
+                </view>
+                <text class="tiny muted section-space">{{ checkoutBogoNote }}</text>
+              </view>
+
               <view v-if="!checkoutRetail && state.byoCup && state.byoCup.enabled" class="mini-card">
                 <text class="card-title">{{ tt('自带杯优惠', 'Bring your own cup') }}</text>
                 <text class="tiny muted section-space">
@@ -630,6 +639,20 @@
               </view>
 
               <text class="small muted">{{ receiptHint }}</text>
+
+              <view v-if="receiptGifts.length" class="mini-card bogo-gift-card">
+                <view class="flex between">
+                  <text class="card-title">{{ tt('买一送一赠券', 'Buy 1 Get 1 coupons') }}</text>
+                  <text class="pill green">{{ tt(`${receiptGifts.length} 张`, `${receiptGifts.length} coupon${receiptGifts.length > 1 ? 's' : ''}`) }}</text>
+                </view>
+                <text class="tiny muted section-space">
+                  {{ receiptGiftNote }}
+                </text>
+                <button hover-class="none" class="text-btn" style="margin-top: 8px" @click="openAssets('coupons')">
+                  <text>{{ tt('查看我的权益', 'View my benefits') }}</text>
+                  <AppIcon name="chevronRight" :size="14" />
+                </button>
+              </view>
 
               <view class="mini-card">
                 <view v-for="item in receiptOrder.items" :key="item.id" class="bill-line">
@@ -1236,6 +1259,7 @@
         </view>
         <view class="grow">
           <text class="coupon-title">{{ coupon.title }}</text>
+          <text v-if="coupon.source === 'gift'" class="tiny muted">{{ tt('买一送一赠券 · 按当杯实付发放', 'Buy 1 Get 1 gift · equal to amount paid') }}</text>
           <text class="tiny muted">{{ couponScopeText(coupon) }}</text>
           <text class="tiny muted">{{ tt(`有效期至 ${dayText(coupon.validTo)}`, `Valid until ${dayText(coupon.validTo)}`) }}</text>
           <text v-if="coupon.status === 'revoked' && coupon.revokeReason" class="tiny muted">{{ coupon.revokeReason }}</text>
@@ -1291,6 +1315,11 @@
       <text class="sheet-product-name">{{ pn(detail) }}</text>
       <text class="small muted">{{ tt(detail.tag || detail.spec, detail.tagEn || detail.specEn || detail.nameEn || '') }}</text>
       <text v-if="detailDesc" class="product-desc">{{ detailDesc }}</text>
+
+      <view v-if="detailBogo" class="bogo-note">
+        <text class="bogo-tag">{{ tt('买一送一', 'Buy 1 Get 1') }}</text>
+        <text class="bogo-note-text">{{ detailBogoNote }}</text>
+      </view>
 
       <template v-if="detail.kind !== 'retail' && detail.temps && detail.temps.length">
         <text class="option-title">{{ tt('温度', 'Temperature') }}</text>
@@ -1561,6 +1590,16 @@ const detailDesc = computed(() => {
   const product = detail.value;
   if (!product) return '';
   return String((locale.value === 'en' ? product.descEn : product.desc) || '').trim();
+});
+const bogoDays = computed(() => (state.bogoPromotion && state.bogoPromotion.validDays) || 7);
+const detailBogo = computed(() => Boolean(detail.value && detail.value.bogo && detail.value.kind === 'tea'));
+const detailBogoNote = computed(() => {
+  if (!detailBogo.value) return '';
+  const qty = Math.max(1, detailQty.value);
+  return tt(
+    `买一送一：支付成功后每杯送 1 张等额无门槛券${qty > 1 ? `（本单此款 ${qty} 杯，送 ${qty} 张）` : ''}。券面额按当杯实付金额，发放后 ${bogoDays.value} 天内有效，全场通用，下次消费可用；本单不直接减免，每单限用一张。`,
+    `Buy 1 Get 1: after payment, each cup earns one no-minimum coupon${qty > 1 ? ` (${qty} cups = ${qty} coupons)` : ''} equal to the amount paid for that cup, valid for ${bogoDays.value} days and usable on any item at any store for your next order. No immediate discount; one coupon per order.`
+  );
 });
 
 /**
@@ -1950,6 +1989,18 @@ const checkoutCoupon = computed(() => {
 const checkoutCouponDiscount = computed(() =>
   checkoutCoupon.value ? Math.min(checkoutCoupon.value.amountCents, couponEligibleCents(checkoutCoupon.value)) : 0
 );
+const checkoutBogoCups = computed(() => {
+  if (checkoutRetail.value) return 0;
+  return state.freshCart.reduce((sum, line) => sum + (line.product && line.product.bogo ? line.qty : 0), 0);
+});
+const checkoutBogoNote = computed(() => {
+  const cups = checkoutBogoCups.value;
+  if (!cups) return '';
+  return tt(
+    `本单含买一送一商品 ${cups} 杯，支付成功后自动发放 ${cups} 张等额无门槛券：每杯 1 张，面额按当杯实付金额，发放后 ${bogoDays.value} 天内有效，全场通用，下次消费可用；本单不直接减免，每单限用一张。`,
+    `This order includes ${cups} Buy 1 Get 1 cup${cups > 1 ? 's' : ''}. After payment you will receive ${cups} no-minimum coupon${cups > 1 ? 's' : ''}: one per cup, each equal to the amount paid for that cup, valid for ${bogoDays.value} days and usable on any item at any store for your next order. No immediate discount; one coupon per order.`
+  );
+});
 
 /** 快递到家：仅当购物袋全部商品支持快递、且品牌仓库存够本单数量时可选。 */
 const shipEligible = computed(() => canShipCart(state.retailCart));
@@ -2035,6 +2086,21 @@ watch(
 );
 
 const receiptRetail = computed(() => Boolean(receiptOrder.value && receiptOrder.value.business === 'retail'));
+const receiptGifts = computed(() => {
+  const gifts = receiptOrder.value && receiptOrder.value.gifts;
+  return Array.isArray(gifts) ? gifts : [];
+});
+const receiptGiftNote = computed(() => {
+  const gifts = receiptGifts.value;
+  if (!gifts.length) return '';
+  const totalCents = gifts.reduce((sum, gift) => sum + (gift.amountCents || 0), 0);
+  const available = gifts.filter((gift) => gift.status === 'available');
+  const validTo = available.reduce((min, gift) => (!min || gift.validTo < min ? gift.validTo : min), 0);
+  return tt(
+    `已发放 ${gifts.length} 张等额无门槛券，合计 ${money(totalCents)}${validTo ? `，有效期至 ${dayText(validTo)}` : ''}。全场通用，下次消费可用，每单限用一张。`,
+    `${gifts.length} no-minimum coupon${gifts.length > 1 ? 's' : ''} issued, worth ${money(totalCents)} in total${validTo ? `, valid until ${dayText(validTo)}` : ''}. Usable on any item at any store, one coupon per order.`
+  );
+});
 const receiptShip = computed(() =>
   Boolean(receiptRetail.value && receiptOrder.value && receiptOrder.value.fulfillment === 'ship')
 );

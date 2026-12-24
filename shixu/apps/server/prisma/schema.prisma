@@ -129,6 +129,7 @@ model Product {
   orderItems OrderItem[]
   losses     Loss[]
   mappings   Mapping[]
+  promotionProducts PromotionProduct[]
 
   @@map("products")
 }
@@ -282,9 +283,46 @@ model Coupon {
   batches  CouponBatch[]
   rules    CouponRule[]
   ruleRuns CouponRuleRun[]
+  promotion Promotion?
 
   @@index([claimable, validTo])
   @@map("coupons")
+}
+
+/// 买一送一活动：支付成功后按杯发放等额无门槛券（券面额=当杯实付金额）。
+/// 停用活动只影响新发放，已发出的券模板保持 active 仍可使用。
+model Promotion {
+  id        String   @id
+  name      String
+  couponId  String   @unique @map("coupon_id")
+  validDays Int      @default(7) @map("valid_days")
+  startsAt  DateTime @map("starts_at")
+  endsAt    DateTime @map("ends_at")
+  enabled   Boolean  @default(false)
+  note      String   @default("")
+  createdBy String?  @map("created_by")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  coupon       Coupon             @relation(fields: [couponId], references: [id])
+  products     PromotionProduct[]
+  issuedCoupons CustomerCoupon[]
+
+  @@index([enabled, startsAt, endsAt])
+  @@map("promotions")
+}
+
+/// 活动参与商品：仅现制茶饮；同一商品不能同时属于两个启用且时间重叠的活动。
+model PromotionProduct {
+  promotionId String @map("promotion_id")
+  productId   String @map("product_id")
+
+  promotion Promotion @relation(fields: [promotionId], references: [id], onDelete: Cascade)
+  product   Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@id([promotionId, productId])
+  @@index([productId])
+  @@map("promotion_products")
 }
 
 /// 自动化发券规则：生日当天、注册后 N 天、沉睡 N 天三类。
@@ -400,17 +438,26 @@ model CustomerCoupon {
   // 自动规则来源：同一规则同一周期（生日年份/月份/once）对同一会员只发一次
   ruleId       String?   @map("rule_id")
   rulePeriod   String    @default("") @map("rule_period")
+  // 买一送一赠券：面额快照（该杯实付）与来源订单行；历史券为空时回落到模板面额。
+  amountCents      Int?    @map("amount_cents")
+  promotionId      String? @map("promotion_id")
+  grantOrderId     String? @map("grant_order_id")
+  grantOrderItemId String? @map("grant_order_item_id")
+  grantSeq         Int?    @map("grant_seq")
 
-  coupon   Coupon       @relation(fields: [couponId], references: [id])
-  customer Customer     @relation(fields: [customerId], references: [id], onDelete: Cascade)
-  batch    CouponBatch? @relation(fields: [batchId], references: [id])
-  rule     CouponRule?  @relation(fields: [ruleId], references: [id], onDelete: SetNull)
+  coupon    Coupon       @relation(fields: [couponId], references: [id])
+  customer  Customer     @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  batch     CouponBatch? @relation(fields: [batchId], references: [id])
+  rule      CouponRule?  @relation(fields: [ruleId], references: [id], onDelete: SetNull)
+  promotion Promotion?   @relation(fields: [promotionId], references: [id])
 
   @@unique([ruleId, customerId, rulePeriod])
+  @@unique([grantOrderItemId, grantSeq])
   @@index([customerId, status])
   @@index([couponId, customerId])
   @@index([couponId, validTo])
   @@index([batchId, status])
+  @@index([grantOrderId])
   @@map("customer_coupons")
 }
 

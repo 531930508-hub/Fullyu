@@ -146,6 +146,8 @@ export class CustomerController {
       products: catalog.products,
       // 自带杯政策：小程序结算页据此提示「自带杯到柜台每杯立减」，金额仍以服务端结算为准。
       byoCup: catalog.byoCup,
+      // 买一送一活动：商品角标与详情文案用，发放后有效天数取活动配置。
+      bogoPromotion: catalog.bogoPromotion,
       retail: await this.catalog.retailAvailability(),
       // 快递运费政策：结算页预估展示，真实运费由下单服务端重算。
       retailShipping: await this.catalog.retailShippingPolicy(),

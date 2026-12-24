@@ -963,6 +963,12 @@ function AssistedOrder({
   const total = grossTotal - memberDiscount - byoCup.cents;
   const cupCount = cart.reduce((n, line) => n + line.qty, 0);
   const byoCupMax = Math.min(10, cupCount);
+  const bogoPolicy = menu.data?.bogoPromotion || null;
+  const bogoDays = bogoPolicy?.validDays || 7;
+  const bogoCups = cart.reduce((sum, line) => {
+    const product = products.find((item) => item.id === line.productId);
+    return sum + (product?.bogo ? line.qty : 0);
+  }, 0);
   const cashChange = payment === 'cash' ? Math.round(Number(cashReceived || 0) * 100) - total : 0;
 
   // 菜单到位后恢复本店本账号的草稿；下架或售罄的商品不再带出，会员码必须重新核验。
@@ -1383,6 +1389,11 @@ function AssistedOrder({
                         {product.available ? `${product.doseGrams}g · ${product.temps?.[0] || '现制'}` : '本店售罄'}
                       </span>
                       <span className="tiny faint" style={{ display: 'block' }}>{product.tag}</span>
+                      {product.bogo ? (
+                        <span className="tiny" style={{ display: 'block', color: 'var(--wood)', fontWeight: 600 }}>
+                          买一送一 · 支付后送等额无门槛券
+                        </span>
+                      ) : null}
                     </span>
                     <span className="p">{money(product.priceCents)}</span>
                   </button>
@@ -1408,6 +1419,7 @@ function AssistedOrder({
                   <div className="assisted-line" key={line.productId}>
                     <div className="grow">
                       <strong>{product.name}</strong>
+                      {product.bogo ? <span className="tiny" style={{ color: 'var(--wood)', fontWeight: 600 }}> · 买一送一</span> : null}
                       <small>{money(product.priceCents)} / 杯</small>
                       <div className="option-row">
                         {(product.temps.length ? product.temps : ['热']).map((temp) => (
@@ -1566,6 +1578,19 @@ function AssistedOrder({
                     </button>
                   </div>
                 ) : null}
+              </div>
+            </div>
+          ) : null}
+
+          {bogoCups ? (
+            <div className="pos-member-box" style={{ marginTop: 10 }}>
+              <div className="grow">
+                <strong>买一送一 · 本单 {bogoCups} 杯参与</strong>
+                <p className="tiny muted">
+                  {member
+                    ? `支付成功后向会员发放 ${bogoCups} 张等额无门槛券：按当杯实付金额，发放后 ${bogoDays} 天内有效，全场通用；本单不直接减免，每单限用一张。`
+                    : `需先扫会员码才能发放 ${bogoCups} 张等额无门槛券；未识别会员按标准价收款不发券。`}
+                </p>
               </div>
             </div>
           ) : null}

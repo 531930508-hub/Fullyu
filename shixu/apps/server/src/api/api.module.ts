@@ -11,6 +11,7 @@ import { FinanceModule } from '../finance/finance.module';
 import { JointBenefitModule } from '../joint-benefit/joint-benefit.module';
 import { LossesModule } from '../losses/losses.module';
 import { OrdersModule } from '../orders/orders.module';
+import { PromotionsModule } from '../promotions/promotions.module';
 import { AdminController } from './admin.controller';
 import { AttendanceController } from './attendance.controller';
 import { CustomerBrandMemberController, PublicBrandMemberController } from './customer-brand-member.controller';
@@ -36,7 +37,8 @@ import { StoreController } from './store.controller';
     FinanceModule,
     JointBenefitModule,
     LossesModule,
-    OrdersModule
+    OrdersModule,
+    PromotionsModule
   ],
   controllers: [
     AdminController,

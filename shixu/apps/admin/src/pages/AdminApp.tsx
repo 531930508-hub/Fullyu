@@ -89,6 +89,7 @@ import type {
   PermissionModule,
   Product,
   ProfitReport,
+  Promotion,
   Role,
   Series,
   ShiftCell,
@@ -4788,10 +4789,15 @@ function CouponsPage() {
         <div className="mapping-list" style={{ padding: '4px 20px 12px' }}>
           {data.coupons.map((coupon) => (
             <div className="mapping-row" key={coupon.id}>
-              <span className="mapping-ext">{money(coupon.amountCents)}</span>
+              <span className="mapping-ext">{coupon.gift ? '按实付' : money(coupon.amountCents)}</span>
               <span className="grow">
                 <strong>
                   {coupon.title}
+                  {coupon.gift ? (
+                    <span className="faint tiny" style={{ marginLeft: 8 }}>
+                      买一送一活动券 · 支付后按杯自动发放
+                    </span>
+                  ) : null}
                   {coupon.claimable ? (
                     <span className="faint tiny" style={{ marginLeft: 8 }}>
                       可自助领取 · 每人限 {coupon.claimLimit} 张
@@ -4800,7 +4806,9 @@ function CouponsPage() {
                 </strong>
                 <span className="faint tiny" style={{ display: 'block', marginTop: 2 }}>
                   {scopeText(coupon)}
-                  {coupon.minSpendCents > 0 ? ` · 满 ${money(coupon.minSpendCents)} 可用` : ' · 无门槛'}
+                  {coupon.gift
+                    ? ' · 面额等于当杯实付 · 无门槛'
+                    : `${coupon.minSpendCents > 0 ? ` · 满 ${money(coupon.minSpendCents)} 可用` : ' · 无门槛'}`}
                   {` · ${validityText(coupon)}`}
                 </span>
               </span>
@@ -4809,7 +4817,7 @@ function CouponsPage() {
                 发 {coupon.issued || 0} · 用 {coupon.used || 0}
                 {coupon.revoked ? ` · 作废 ${coupon.revoked}` : ''}
               </span>
-              {managed ? (
+              {managed && !coupon.gift ? (
                 <div className="row-gap">
                   <button
                     type="button"
@@ -4840,9 +4848,10 @@ function CouponsPage() {
           ) : null}
         </div>
       </Panel>
+      <BogoPromotionsPanel products={products} managed={managed} />
       <CouponRulesPanel coupons={data.coupons} />
       <p className="page-foot-note">
-        券的面额、门槛、范围与有效期由服务端在下单时再次核验；领取后 N 天的券在发放那一刻固化到期时间，后续改动模板不会延长已发出去的券。停用后未使用的券立即失效，已使用的记录保留。
+        券的面额、门槛、范围与有效期由服务端在下单时再次核验；领取后 N 天的券在发放那一刻固化到期时间，后续改动模板不会延长已发出去的券。停用后未使用的券立即失效，已使用的记录保留。买一送一活动券由订单支付成功后按杯发放，面额为当杯实付金额，停用活动只影响新发放，已发出的券仍可使用。
       </p>
       <CouponCreateModal
         open={creating}
@@ -4861,6 +4870,330 @@ function CouponsPage() {
         onDone={() => query.reload({ silent: true })}
       />
     </>
+  );
+}
+
+function promotionPayload(promotion: Promotion, enabled = promotion.enabled) {
+  return {
+    name: promotion.name,
+    productIds: promotion.productIds,
+    validDays: promotion.validDays,
+    startsOn: promotion.startsOn,
+    endsOn: promotion.endsOn,
+    enabled,
+    couponTitle: promotion.couponTitle,
+    note: promotion.note || undefined
+  };
+}
+
+function BogoPromotionsPanel({
+  products,
+  managed
+}: {
+  products: Product[];
+  managed: boolean;
+}) {
+  const notify = useToast();
+  const confirm = useConfirm();
+  const query = useApi(() => api.adminPromotions(), []);
+  const [editing, setEditing] = useState<Promotion | 'new' | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+
+  if (query.loading && !query.data) return <Spinner label="正在读取买一送一活动" />;
+  if (query.error && !query.data) return <InlineError message={query.error} />;
+  const rows = query.data?.promotions || [];
+
+  const toggle = async (promotion: Promotion) => {
+    if (promotion.enabled) {
+      const ok = await confirm({
+        title: '停用买一送一活动？',
+        message: `停用「${promotion.name}」后，新支付的订单不再赠送等额券；已经发出的券仍然有效，可正常使用。`,
+        confirmText: '停用活动'
+      });
+      if (!ok) return;
+    }
+    setBusy(promotion.id);
+    try {
+      await api.adminUpdatePromotion(promotion.id, promotionPayload(promotion, !promotion.enabled));
+      notify(promotion.enabled ? '活动已停用，已发出的券仍可使用' : '活动已启用', 'ok');
+      query.reload({ silent: true });
+    } catch (err) {
+      notify(err instanceof ApiError ? err.message : '操作失败', 'danger');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <>
+      <Panel
+        eyebrow="会员活动"
+        title="买一送一活动"
+        description="顾客购买参与活动的茶饮，支付成功后每杯赠送一张等额无门槛券：券面额等于该杯实付金额，全场通用、下次消费可用，每单限用一张；有效期默认 7 天，可在活动里配置。停用只影响新发放，已发出的券不会失效。"
+        flush
+        actions={
+          managed ? (
+            <button type="button" className="btn btn-sm btn-ghost" onClick={() => setEditing('new')}>
+              <Icon name="plus" size={14} /> 新建买一送一活动
+            </button>
+          ) : null
+        }
+      >
+        <div className="mapping-list" style={{ padding: '4px 20px 12px' }}>
+          {rows.map((promotion) => {
+            const ended = Date.now() > promotion.endsAt;
+            const stateText = promotion.running
+              ? '进行中'
+              : !promotion.enabled
+                ? '已停用'
+                : ended
+                  ? '已结束'
+                  : '未开始';
+            const stateTone = promotion.running ? 'ok' : promotion.enabled && !ended ? 'warn' : 'neutral';
+            return (
+              <div className="mapping-row" key={promotion.id}>
+                <span className="mapping-ext">{promotion.validDays} 天券</span>
+                <span className="grow">
+                  <strong>
+                    {promotion.name}
+                    <span className="faint tiny" style={{ marginLeft: 8 }}>
+                      {promotion.couponTitle}
+                    </span>
+                  </strong>
+                  <span className="faint tiny" style={{ display: 'block', marginTop: 2 }}>
+                    参与商品：{promotion.products.map((item) => item.name).join('、') || '—'}
+                    {` · ${promotion.startsOn} 至 ${promotion.endsOn}`}
+                    {` · 券发放后 ${promotion.validDays} 天有效 · 全场通用`}
+                  </span>
+                  <span className="faint tiny" style={{ display: 'block', marginTop: 2 }}>
+                    已发 {promotion.issued} 张 · 已用 {promotion.used} · 可用 {promotion.available}
+                    {promotion.revoked ? ` · 退款作废 ${promotion.revoked}` : ''}
+                  </span>
+                </span>
+                <Badge tone={stateTone}>{stateText}</Badge>
+                {managed ? (
+                  <div className="row-gap">
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-ghost"
+                      disabled={busy === promotion.id}
+                      onClick={() => setEditing(promotion)}
+                    >
+                      编辑
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-ghost"
+                      disabled={busy === promotion.id}
+                      onClick={() => toggle(promotion)}
+                    >
+                      {promotion.enabled ? '停用' : '启用'}
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+            );
+          })}
+          {!rows.length ? (
+            <EmptyState
+              icon="megaphone"
+              title="还没有买一送一活动"
+              description="创建活动并选择参与茶饮后，顾客支付成功会按杯自动收到等额无门槛券。"
+            />
+          ) : null}
+        </div>
+      </Panel>
+      <BogoPromotionModal
+        editing={editing}
+        products={products}
+        onClose={() => setEditing(null)}
+        onSaved={() => {
+          const wasNew = editing === 'new';
+          setEditing(null);
+          notify(wasNew ? '买一送一活动已创建' : '买一送一活动已保存', 'ok');
+          query.reload({ silent: true });
+        }}
+      />
+    </>
+  );
+}
+
+function BogoPromotionModal({
+  editing,
+  products,
+  onClose,
+  onSaved
+}: {
+  editing: Promotion | 'new' | null;
+  products: Product[];
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const current = editing && editing !== 'new' ? editing : null;
+  const [name, setName] = useState('买一送一活动');
+  const [couponTitle, setCouponTitle] = useState('买一送一 · 等额无门槛券');
+  const [startsOn, setStartsOn] = useState(todayText());
+  const [endsOn, setEndsOn] = useState(dateText(Date.now() + 29 * 86400000));
+  const [validDays, setValidDays] = useState('7');
+  const [enabled, setEnabled] = useState(false);
+  const [productIds, setProductIds] = useState<string[]>([]);
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const teaProducts = products.filter((product) => product.kind === 'tea' && product.status === 'published');
+
+  useEffect(() => {
+    if (!editing) return;
+    setError(null);
+    if (editing === 'new') {
+      setName('买一送一活动');
+      setCouponTitle('买一送一 · 等额无门槛券');
+      setStartsOn(todayText());
+      setEndsOn(dateText(Date.now() + 29 * 86400000));
+      setValidDays('7');
+      setEnabled(false);
+      setProductIds([]);
+      setNote('');
+    } else {
+      setName(editing.name);
+      setCouponTitle(editing.couponTitle);
+      setStartsOn(editing.startsOn);
+      setEndsOn(editing.endsOn);
+      setValidDays(String(editing.validDays));
+      setEnabled(editing.enabled);
+      setProductIds(editing.productIds);
+      setNote(editing.note || '');
+    }
+  }, [editing]);
+
+  const toggleProduct = (productId: string) => {
+    setProductIds((prev) =>
+      prev.includes(productId) ? prev.filter((id) => id !== productId) : [...prev, productId]
+    );
+  };
+
+  const save = async () => {
+    const days = Math.round(Number(validDays || 0));
+    if (!name.trim()) return setError('请填写活动名称');
+    if (!productIds.length) return setError('请至少选择一个参与商品');
+    if (!startsOn || !endsOn || startsOn > endsOn) return setError('活动结束日期不能早于开始日期');
+    if (!Number.isFinite(days) || days < 1 || days > 365) return setError('券有效期天数需在 1~365 之间');
+    setBusy(true);
+    setError(null);
+    try {
+      const payload = {
+        name: name.trim(),
+        productIds,
+        validDays: days,
+        startsOn,
+        endsOn,
+        enabled,
+        couponTitle: couponTitle.trim() || undefined,
+        note: note.trim() || undefined
+      };
+      if (current) await api.adminUpdatePromotion(current.id, payload);
+      else await api.adminCreatePromotion(payload);
+      onSaved();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '保存失败');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal
+      open={!!editing}
+      title={current ? '编辑买一送一活动' : '新建买一送一活动'}
+      description="活动只对现制茶饮生效；支付成功后按杯发放等额无门槛券，券面额为当杯实付金额。"
+      onClose={busy ? () => undefined : onClose}
+      footer={
+        <>
+          <button type="button" className="btn btn-ghost" disabled={busy} onClick={onClose}>
+            取消
+          </button>
+          <button type="button" className="btn btn-primary" disabled={busy} onClick={save}>
+            {busy ? '保存中…' : current ? '保存活动' : '创建活动'}
+          </button>
+        </>
+      }
+    >
+      <div className="form-grid">
+        <Field label="活动名称" className="span-2">
+          <input
+            value={name}
+            maxLength={40}
+            placeholder="例如 冬日买一送一"
+            onChange={(event) => setName(event.target.value)}
+          />
+        </Field>
+        <Field label="券名称" className="span-2" hint="展示在顾客「我的权益」里。">
+          <input
+            value={couponTitle}
+            maxLength={40}
+            onChange={(event) => setCouponTitle(event.target.value)}
+          />
+        </Field>
+        <Field label="开始日期">
+          <input type="date" value={startsOn} onChange={(event) => setStartsOn(event.target.value)} />
+        </Field>
+        <Field label="结束日期">
+          <input type="date" value={endsOn} onChange={(event) => setEndsOn(event.target.value)} />
+        </Field>
+        <Field
+          label="券有效期（天）"
+          hint="支付成功后从发放时刻起算 N 天内有效；顾客端文案会同步显示这个天数。"
+        >
+          <input
+            inputMode="numeric"
+            value={validDays}
+            onChange={(event) => setValidDays(event.target.value)}
+          />
+        </Field>
+        <Field label="启用活动" hint="开启后顾客端显示「买一送一」角标，支付成功即按杯发券。">
+          <Switch checked={enabled} label="启用活动" onChange={setEnabled} />
+        </Field>
+        <Field
+          label="参与商品（仅现制茶饮）"
+          className="span-2"
+          hint="同一时段内，同一商品只能参加一个已启用的活动。"
+        >
+          <div
+            style={{
+              maxHeight: 220,
+              overflowY: 'auto',
+              border: '1px solid var(--border, #e5e7eb)',
+              borderRadius: 8,
+              padding: '8px 10px',
+              display: 'grid',
+              gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+              gap: 6
+            }}
+          >
+            {teaProducts.map((product) => (
+              <label
+                key={product.id}
+                style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}
+              >
+                <input
+                  type="checkbox"
+                  checked={productIds.includes(product.id)}
+                  onChange={() => toggleProduct(product.id)}
+                />
+                <span>
+                  {product.name}{' '}
+                  <span className="faint tiny">{money(product.priceCents)}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+        </Field>
+        <Field label="内部备注" className="span-2" hint="仅总部可见，不会展示给顾客。">
+          <input value={note} maxLength={200} onChange={(event) => setNote(event.target.value)} />
+        </Field>
+      </div>
+      <InlineError message={error} />
+    </Modal>
   );
 }
 
@@ -5185,7 +5518,7 @@ function CouponRulesPanel({ coupons }: { coupons: Coupon[] }) {
       <CouponRunHistoryModal rule={historyRule} onClose={() => setHistoryRule(null)} />
       <CouponRuleModal
         open={creating}
-        coupons={coupons.filter((coupon) => coupon.active)}
+        coupons={coupons.filter((coupon) => coupon.active && !coupon.gift)}
         onClose={() => setCreating(false)}
         onSaved={() => {
           setCreating(false);

@@ -5,9 +5,10 @@ import { PrintingService } from '../printing/printing.service';
 import { FinanceModule } from '../finance/finance.module';
 import { HardwareModule } from '../hardware/hardware.module';
 import { CouponsModule } from '../coupons/coupons.module';
+import { PromotionsModule } from '../promotions/promotions.module';
 
 @Module({
-  imports: [FinanceModule, HardwareModule, CouponsModule],
+  imports: [FinanceModule, HardwareModule, CouponsModule, PromotionsModule],
   providers: [OrdersService, PrintingService, DailySweepService],
   exports: [OrdersService, PrintingService]
 })

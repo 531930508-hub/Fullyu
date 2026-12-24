@@ -160,7 +160,8 @@ const mapCustomerCoupon = (
     categoryId: coupon.categoryId,
     productId: coupon.productId,
     productName: productName || null,
-    amountCents: coupon.amountCents,
+    // 买一送一赠券按杯固化面额；历史券没有快照时回落模板面额。
+    amountCents: row.amountCents ?? coupon.amountCents,
     minSpendCents: coupon.minSpendCents,
     validFrom: row.validFrom.getTime(),
     validTo: row.validTo.getTime(),
@@ -170,7 +171,8 @@ const mapCustomerCoupon = (
     usedAt: row.usedAt ? row.usedAt.getTime() : null,
     revokedAt: row.revokedAt ? row.revokedAt.getTime() : null,
     revokeReason: row.revokeReason || '',
-    source: row.ruleId ? 'auto' : 'manual'
+    source: row.grantOrderId ? 'gift' : row.ruleId ? 'auto' : 'manual',
+    promotionId: row.promotionId
   };
 };
 
@@ -200,6 +202,8 @@ export class CouponsService {
       })
     ]);
     const claimedOf = new Map(claimedGroups.map((row) => [row.couponId, row._sum.issued || 0]));
+    const promotions = await this.prisma.promotion.findMany({ select: { id: true, couponId: true } });
+    const promotionOf = new Map(promotions.map((row) => [row.couponId, row.id]));
     return rows.map((row) => {
       const stats = { issued: 0, used: 0, available: 0, revoked: 0, claimed: claimedOf.get(row.id) || 0 };
       for (const group of grouped) {
@@ -209,7 +213,11 @@ export class CouponsService {
         if (group.status === 'available') stats.available += group._count._all;
         if (group.status === 'revoked') stats.revoked += group._count._all;
       }
-      return mapTemplate(row, stats);
+      return {
+        ...mapTemplate(row, stats),
+        gift: promotionOf.has(row.id),
+        promotionId: promotionOf.get(row.id) || null
+      };
     });
   }
 
@@ -274,6 +282,8 @@ export class CouponsService {
   ) {
     const row = await this.prisma.coupon.findUnique({ where: { id } });
     if (!row) throw notFound('优惠券不存在');
+    const linked = await this.prisma.promotion.findUnique({ where: { couponId: id }, select: { id: true } });
+    if (linked) throw badRequest('买一送一活动券请在「买一送一活动」中维护，不能单独停用或修改');
     if (input.claimLimit !== undefined && (input.claimLimit < 1 || input.claimLimit > 99)) {
       throw badRequest('每人领取上限需在 1~99 之间');
     }
@@ -502,6 +512,8 @@ export class CouponsService {
   async getIssuableTemplate(templateId: string) {
     const template = await this.prisma.coupon.findUnique({ where: { id: templateId } });
     if (!template) throw notFound('优惠券不存在');
+    const linked = await this.prisma.promotion.findUnique({ where: { couponId: templateId }, select: { id: true } });
+    if (linked) throw badRequest('买一送一活动券由订单支付成功后自动发放，不能手动发放');
     if (!template.active) throw badRequest('优惠券已停用，不能发放');
     if (template.validTo.getTime() < Date.now()) throw badRequest('优惠券已过期，不能发放');
     return template;
@@ -768,8 +780,12 @@ export class CouponsService {
         id: row.id,
         couponId: row.couponId,
         couponTitle: row.coupon.title,
-        amountCents: row.coupon.amountCents,
+        // 买一送一赠券按杯固化面额；历史券没有快照时回落模板面额。
+        amountCents: row.amountCents ?? row.coupon.amountCents,
         minSpendCents: row.coupon.minSpendCents,
+        source: row.grantOrderId ? 'gift' : row.ruleId ? 'auto' : 'manual',
+        promotionId: row.promotionId,
+        grantOrderId: row.grantOrderId,
         scope: row.coupon.scope,
         categoryId: row.coupon.categoryId,
         productId: row.coupon.productId,
@@ -1189,7 +1205,7 @@ export class CouponsService {
       id: row.id,
       templateId: coupon.id,
       title: coupon.title,
-      discountCents: Math.min(coupon.amountCents, eligible)
+      discountCents: Math.min(row.amountCents ?? coupon.amountCents, eligible)
     };
   }
 

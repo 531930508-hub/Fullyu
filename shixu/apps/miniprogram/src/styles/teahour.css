@@ -896,8 +896,35 @@ input {
   letter-spacing: var(--tracking-title);
   color: var(--art-ink);
 }
-.product-row .meta-line { display: flex; align-items: center; gap: 13.13rpx; margin: 5.63rpx 0 15rpx; }
+.product-row .meta-line { display: flex; align-items: center; gap: 13.13rpx; margin: 5.63rpx 0 15rpx; flex-wrap: wrap; }
 .product-row .tag { font-size: 18.75rpx; color: var(--muted); }
+/* 买一送一活动角标：只写活动名，详细口径放详情与结算页，避免被误读为即时减免。 */
+.bogo-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1.88rpx 11.25rpx;
+  border-radius: 1873.13rpx;
+  background: #f3e2cf;
+  color: var(--wood);
+  font-size: 18.75rpx;
+  font-weight: 600;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+.bogo-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 15rpx;
+  margin-top: 18.75rpx;
+  padding: 18.75rpx 22.5rpx;
+  border: 1.88rpx solid var(--line);
+  border-radius: 22.5rpx;
+  background: var(--paper);
+}
+.bogo-note .bogo-tag { flex-shrink: 0; margin-top: 1.88rpx; }
+.bogo-note-text { font-size: 22.5rpx; line-height: 1.7; color: var(--muted); }
+.bogo-note-card .card-title { margin-bottom: 0; }
+.bogo-gift-card .card-title { margin-bottom: 0; }
 .product-row .temp-note { font-size: 18.75rpx; letter-spacing: var(--tracking); color: var(--muted); opacity: 0.85; }
 .product-row .price { font-size: 30rpx; }
 

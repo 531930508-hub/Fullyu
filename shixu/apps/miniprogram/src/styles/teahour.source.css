@@ -846,8 +846,35 @@ input {
   letter-spacing: var(--tracking-title);
   color: var(--art-ink);
 }
-.product-row .meta-line { display: flex; align-items: center; gap: 7px; margin: 3px 0 8px; }
+.product-row .meta-line { display: flex; align-items: center; gap: 7px; margin: 3px 0 8px; flex-wrap: wrap; }
 .product-row .tag { font-size: 10px; color: var(--muted); }
+/* 买一送一活动角标：只写活动名，详细口径放详情与结算页，避免被误读为即时减免。 */
+.bogo-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #f3e2cf;
+  color: var(--wood);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+.bogo-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+}
+.bogo-note .bogo-tag { flex-shrink: 0; margin-top: 1px; }
+.bogo-note-text { font-size: 12px; line-height: 1.7; color: var(--muted); }
+.bogo-note-card .card-title { margin-bottom: 0; }
+.bogo-gift-card .card-title { margin-bottom: 0; }
 .product-row .temp-note { font-size: 10px; letter-spacing: var(--tracking); color: var(--muted); opacity: 0.85; }
 .product-row .price { font-size: 16px; }
 

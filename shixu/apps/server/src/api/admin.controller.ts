@@ -18,6 +18,7 @@ import { ContentService } from '../content/content.service';
 import { CouponsService } from '../coupons/coupons.service';
 import { CouponMonthlyService } from '../coupons/coupon-monthly.service';
 import { CouponRulesService } from '../coupons/coupon-rules.service';
+import { PromotionsService } from '../promotions/promotions.service';
 
 const rangeSchema = z.object({
   range: z.string().optional(),
@@ -158,6 +159,17 @@ const couponCreateSchema = z.object({
   note: z.string().max(200).optional()
 });
 
+const promotionSchema = z.object({
+  name: z.string().trim().min(1).max(40),
+  productIds: z.array(z.string().trim().min(1).max(60)).min(1).max(100),
+  validDays: z.number().int().min(1).max(365).optional(),
+  startsOn: z.string().trim().min(10).max(10),
+  endsOn: z.string().trim().min(10).max(10),
+  enabled: z.boolean().optional(),
+  couponTitle: z.string().trim().min(1).max(40).optional(),
+  note: z.string().max(200).optional()
+});
+
 const couponRunQuerySchema = z.object({
   ruleId: z.string().trim().max(40).optional(),
   limit: z.coerce.number().int().min(1).max(50).default(20)
@@ -239,7 +251,8 @@ export class AdminController {
     private readonly content: ContentService,
     private readonly coupons: CouponsService,
     private readonly couponRules: CouponRulesService,
-    private readonly couponMonthly: CouponMonthlyService
+    private readonly couponMonthly: CouponMonthlyService,
+    private readonly promotions: PromotionsService
   ) {}
 
   private async allStoreIds(): Promise<string[]> {
@@ -713,6 +726,27 @@ export class AdminController {
   @RequirePerm('coupon:view')
   async couponList() {
     return { coupons: await this.coupons.listTemplates() };
+  }
+
+  /** 买一送一活动：复用券查看/管理权限，支付成功后按杯自动发等额无门槛券。 */
+  @Get('promotions')
+  @RequirePerm('coupon:view')
+  async promotionList() {
+    return { promotions: await this.promotions.listAdmin() };
+  }
+
+  @Post('promotions')
+  @RequirePerm('coupon:manage')
+  async createPromotion(@Body() body: unknown, @Staff() staff: StaffContext) {
+    const input = parseInput(promotionSchema, body);
+    return { promotion: await this.promotions.create(input, staff) };
+  }
+
+  @Patch('promotions/:id')
+  @RequirePerm('coupon:manage')
+  async updatePromotion(@Param('id') id: string, @Body() body: unknown, @Staff() staff: StaffContext) {
+    const input = parseInput(promotionSchema, body);
+    return { promotion: await this.promotions.update(id, input, staff) };
   }
 
   @Post('coupons')

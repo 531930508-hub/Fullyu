@@ -11,6 +11,7 @@ import { HardwareService } from '../hardware/hardware.module';
 import { FinanceService, saleMethod } from '../finance/finance.service';
 import { PrintingService } from '../printing/printing.service';
 import { CouponsService, type ResolvedCoupon } from '../coupons/coupons.service';
+import { PromotionsService } from '../promotions/promotions.service';
 import { loadByoCupPolicy } from './byo-cup.policy';
 import { loadRetailShippingPolicy, retailShippingFeeCents } from './retail-shipping.policy';
 import { refundChannelOf, type RefundChannel } from './refund-channel';
@@ -115,7 +116,8 @@ export class OrdersService {
     private readonly hardware: HardwareService,
     private readonly finance: FinanceService,
     private readonly printing: PrintingService,
-    private readonly coupons: CouponsService
+    private readonly coupons: CouponsService,
+    private readonly promotions: PromotionsService
   ) {}
 
   async getOrderRow(id: string): Promise<Order> {
@@ -134,7 +136,25 @@ export class OrdersService {
     const row = await this.getOrderRow(id);
     const order = await this.prisma.order.findUnique({ where: { id }, include: ORDER_INCLUDE });
     if (!order) throw notFound('订单不存在');
-    return mapOrder(order, order.items, order.units, await this.storeName(row.storeId));
+    const gifts =
+      order.business === 'fresh' && order.customerId
+        ? await this.prisma.customerCoupon.findMany({
+            where: { grantOrderId: order.id },
+            include: { coupon: { select: { title: true } } },
+            orderBy: [{ grantOrderItemId: 'asc' }, { grantSeq: 'asc' }]
+          })
+        : [];
+    return {
+      ...mapOrder(order, order.items, order.units, await this.storeName(row.storeId)),
+      // 本单支付后获赠的买一送一等额券（按杯）；小程序回执据实展示张数与有效期。
+      gifts: gifts.map((gift) => ({
+        id: gift.id,
+        title: gift.coupon.title,
+        amountCents: gift.amountCents ?? 0,
+        status: gift.status,
+        validTo: gift.validTo.getTime()
+      }))
+    };
   }
 
   private assertStaffStore(user: StaffContext | undefined, storeId: string): void {
@@ -577,6 +597,9 @@ export class OrdersService {
             data: { status: 'used', usedAt: now }
           });
         }
+        // 买一送一：支付成功后按杯发放等额无门槛券，面额按该杯实付（含券分摊口径）。
+        const couponShare = await this.couponAllocation(order, items, tx);
+        await this.promotions.issueForPaidOrder(tx, order, items, couponShare, now);
         if (order.business === 'fresh') {
           let cup = 0;
           for (const item of items) {
@@ -2019,18 +2042,22 @@ export class OrdersService {
    * 退款若不先分摊就会按原价退，用券订单会超退或整单退不动。
    * 券范围在创建后不可改，按当前模板还原当时可用行是安全的。
    */
-  private async couponAllocation(order: Order, items: OrderItem[]): Promise<Map<string, number>> {
+  private async couponAllocation(
+    order: Order,
+    items: OrderItem[],
+    db: Prisma.TransactionClient = this.prisma
+  ): Promise<Map<string, number>> {
     const allocation = new Map<string, number>();
     const discount = order.couponDiscountCents || 0;
     if (discount <= 0 || !items.length) return allocation;
     let eligible = items;
     if (order.couponId) {
-      const held = await this.prisma.customerCoupon.findUnique({
+      const held = await db.customerCoupon.findUnique({
         where: { id: order.couponId },
         include: { coupon: true }
       });
       if (held?.coupon && held.coupon.scope === 'category' && held.coupon.categoryId) {
-        const products = await this.prisma.product.findMany({
+        const products = await db.product.findMany({
           where: { id: { in: items.map((x) => x.productId) } },
           select: { id: true, categoryId: true }
         });
@@ -2528,12 +2555,43 @@ export class OrdersService {
         qty: number;
         costCents: number;
       }>;
+      let revokedGifts = 0;
       for (const line of lines) {
         const consumed = await tx.orderItem.updateMany({
           where: { id: line.itemId, pendingRefundQty: { gte: line.qty } },
           data: { refundedQty: { increment: line.qty }, pendingRefundQty: { decrement: line.qty } }
         });
         if (!consumed.count) throw conflict('退款占用数量异常，已中止确认，请人工核对');
+        // 买一送一赠券随退款作废：每退 1 杯回收 1 张仍未使用的赠券（优先最大杯序；已使用的不追回）。
+        if (order.business === 'fresh') {
+          const itemRow = await tx.orderItem.findUnique({ where: { id: line.itemId } });
+          if (itemRow) {
+            const alreadyRevoked = await tx.customerCoupon.count({
+              where: { grantOrderItemId: line.itemId, status: 'revoked' }
+            });
+            const toRevoke = itemRow.refundedQty - alreadyRevoked;
+            if (toRevoke > 0) {
+              const candidates = await tx.customerCoupon.findMany({
+                where: { grantOrderItemId: line.itemId, status: 'available' },
+                orderBy: [{ grantSeq: 'desc' }],
+                take: toRevoke,
+                select: { id: true }
+              });
+              if (candidates.length) {
+                const revoked = await tx.customerCoupon.updateMany({
+                  where: { id: { in: candidates.map((x) => x.id) }, status: 'available' },
+                  data: {
+                    status: 'revoked',
+                    revokedAt: now,
+                    revokeReason: `订单退款自动作废 · ${orderRow.number}`,
+                    revokedBy: decidedBy
+                  }
+                });
+                revokedGifts += revoked.count;
+              }
+            }
+          }
+        }
         if (order.business === 'fresh' && !prepared) {
           const item = await tx.orderItem.findUnique({ where: { id: line.itemId } });
           const product = item ? await tx.product.findUnique({ where: { id: item.productId } }) : null;
@@ -2613,7 +2671,7 @@ export class OrdersService {
         actorId: null,
         actorName: decidedBy,
         action: '执行退款',
-        detail: `${orderRow.number} · ¥${(fresh.amountCents / 100).toFixed(2)} · ${fresh.id}${prepared ? ' · 已制作，保留原料成本' : ' · 未制作，成本冲回'}${channel === 'cash' ? ' · 现金退款，请门店交还顾客' : ''}${fresh.approvalId ? ` · 审批 ${fresh.approvalId}` : ''}`,
+        detail: `${orderRow.number} · ¥${(fresh.amountCents / 100).toFixed(2)} · ${fresh.id}${prepared ? ' · 已制作，保留原料成本' : ' · 未制作，成本冲回'}${channel === 'cash' ? ' · 现金退款，请门店交还顾客' : ''}${fresh.approvalId ? ` · 审批 ${fresh.approvalId}` : ''}${revokedGifts ? ` · 作废买一送一赠券 ${revokedGifts} 张` : ''}`,
         type: 'refund',
         storeId: order.business === 'retail' ? 'brand' : orderRow.storeId,
         orderId: orderRow.id,
