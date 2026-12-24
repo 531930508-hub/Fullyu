@@ -118,6 +118,10 @@ public class MassagistSchedulesService extends BaseService<MassagistSchedulesMap
     @Autowired
     ControllerLogService controllerLogService;
 
+    @Autowired
+    @Lazy
+    QueueBaselineService queueBaselineService;
+
     private final String massagistIdSortKey = "massagistIdSort";
 
     /** 同一事务内保存前后快照，日志失败时不得把清班当作成功。 */
@@ -193,6 +197,7 @@ public class MassagistSchedulesService extends BaseService<MassagistSchedulesMap
             // 调店调入本店的人档案可能在别的门店：展示型跨店读取，避免实体级门店校验把整页拒掉
             List<Massagist> massagistList = massagistService.listByIdsAcrossShops(massagistIds);
             Map<Long, Massagist> massagistMap = massagistList.stream().collect(Collectors.toMap(Massagist::getId, s -> s));
+            Map<String, List<Long>> orderCache = new HashMap<>();
             schedulesList.forEach(e -> {
                 Long massagistId = e.getMassagistId();
                 Massagist massagist = massagistMap.get(massagistId);
@@ -200,8 +205,10 @@ public class MassagistSchedulesService extends BaseService<MassagistSchedulesMap
                 e.setMassagistName(massagist.getName());
                 e.setMassagistShopId(massagist.getShopId());
                 Long effectiveShop = e.getTargetShopId() != null && e.getTargetShopId() > 0 ? e.getTargetShopId() : e.getShopId();
-                List<Long> massagistSchedulesList = getMassagistSchedulesList(DateUtil.toYYYYMMDD(e.getDay()), effectiveShop);
-                e.setSequence(massagistSchedulesList.indexOf(massagistId) + 1);
+                String dayStr = DateUtil.toYYYYMMDD(e.getDay());
+                List<Long> ordered = orderCache.computeIfAbsent(dayStr + "|" + effectiveShop,
+                        k -> queueBaselineService.orderForDay(dayStr, effectiveShop));
+                e.setSequence(ordered.indexOf(massagistId) + 1);
             });
             schedulesList.sort(Comparator
                     .comparing(MassagistSchedules::getDay).reversed()
@@ -475,30 +482,14 @@ public class MassagistSchedulesService extends BaseService<MassagistSchedulesMap
     }
 
     /**
-     * 根据日期获取排班，并加入缓存
-     *
-     * @param day
-     * @param shopId
-     * @return
+     * 根据日期获取排班顺序：统一走队列/基准口径（当天已起队按队列 seq，否则按版本化基准推算）。
      */
     public List<Long> getMassagistSchedulesList(String day, Long shopId) {
-        List<Long> massagistIdList;
-        String key = massagistIdSortKey + "-" + shopId + ":" + day;
-        String massagistIds = redisUtil.getString(key);
-        if (Strings.isNotBlank(massagistIds)) {
-            massagistIdList = JSONArray.parseArray(massagistIds, Long.class);
-        } else {
-            List<Long> nativeIds = findSortIdList(day, shopId);
-            LinkedHashSet<Long> merged = new LinkedHashSet<>(getMassagistSchedulesListDiaoDian(day, shopId));
-            merged.addAll(nativeIds);
-            List<Long> sortLinkList = new ArrayList<>(merged);
-            if (CollectionUtils.isEmpty(sortLinkList)) {
-                throw new BusinessException("没有排班记录");
-            }
-            massagistIdList = sortLinkList;
-            redisUtil.setStringDay(key, JSONObject.toJSONString(sortLinkList), 1);
+        List<Long> ordered = queueBaselineService.orderForDay(day, shopId);
+        if (CollectionUtils.isEmpty(ordered)) {
+            throw new BusinessException("没有排班记录");
         }
-        return massagistIdList;
+        return new ArrayList<>(ordered);
     }
     public List<Long> getMassagistSchedulesListDiaoDian(String day, Long shopId){
         LambdaQueryWrapper<MassagistSchedules> lqw = new LambdaQueryWrapper<>();
@@ -513,53 +504,6 @@ public class MassagistSchedulesService extends BaseService<MassagistSchedulesMap
         );
         return massagistIdList;
     }
-
-    /**
-     * 根据日期获取排班
-     *
-     * @param day
-     * @return
-     */
-    private List<Long> findSortIdList(String day, Long shopId) {
-        List<Massagist> sortMassagistList = massagistService.sortList(shopId);
-        if (CollectionUtils.isEmpty(sortMassagistList)) return new ArrayList<>();
-        String sequenceEnableDay = DateUtil.getCurrentDateCode();
-        Massagist massagist = sortMassagistList.stream().filter(s -> StringUtils.hasText(s.getSequenceEnableDay())).findFirst().orElse(null);
-        if (massagist != null) {
-            sequenceEnableDay = massagist.getSequenceEnableDay();
-        }
-        LocalDate fromDate = DateUtil.stringToLocalDate(sequenceEnableDay);
-        LinkedList<Long> mIdList = new LinkedList<>();
-        sortMassagistList.forEach(m -> mIdList.add(m.getId()));
-        if (day.equals(sequenceEnableDay)) {
-            return mIdList;
-        } else if (day.compareTo(sequenceEnableDay) < 0) {
-            while (true) {
-                LocalDate lastDate = DateUtil.addDate(fromDate, -1);
-                String lastDay = DateUtil.toYYYYMMDD(lastDate);
-                fromDate = lastDate;
-                Long last = mIdList.get(mIdList.size() - 1);
-                mIdList.removeLast();
-                mIdList.addFirst(last);
-                if (day.equals(lastDay)) {
-                    return mIdList;
-                }
-            }
-        } else {
-            while (true) {
-                LocalDate nextDate = DateUtil.addDate(fromDate, 1);
-                String nextDay = DateUtil.toYYYYMMDD(nextDate);
-                fromDate = nextDate;
-                Long first = mIdList.get(0);
-                mIdList.remove(0);
-                mIdList.add(first);
-                if (day.equals(nextDay)) {
-                    return mIdList;
-                }
-            }
-        }
-    }
-
 
     public List<Long> massagistListByTime(LocalDate localDate, LocalTime startTime, LocalTime endTime, Long shopId) {
         LambdaQueryWrapper<MassagistSchedules> lqw = new LambdaQueryWrapper<>();

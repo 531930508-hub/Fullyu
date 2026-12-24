@@ -619,3 +619,17 @@ STATISTICS` 判存量，可重复执行；`sql/prod/` 已由 `scripts/make-prod-
 **2026-12-11 21:33 生产修复**：CRM `brand_card_products.FY_JOINT90.updated_at` 上架时为 `0000-00-00`（手工 SQL 未给值），Prisma 扫表报 `Value out of range`，`/api/v1/brand-member/products` 500 → 小程序「卡型加载失败」且 FY_JOINT90 报价不可用。已单行 `UPDATE ... SET updated_at=NOW(3)`（影响 1 行，无 schema 变更、无需重启）；生产 `/api/brandMember/products` 恢复 200（FY_JOINT90 / FY_MONTH / FY_ANNUAL）。后续环境用 SQL 建商品时必须显式写 `updated_at`，或改走 CRM 后台/Prisma 创建。
 
 **2026-12-11 21:47 会员目录隐藏 FY_JOINT90（`299465b`，测试+生产已部署）**：用户要求会员购买/续费只展示 99 与 365 两档，499 不作为可选卡型出现在三端会员页。CRM `products()` 对 `CATALOG_HIDDEN_CODES`（`FY_JOINT90`）单点过滤，三端会员页共用该接口；`quote/issue` 不受影响，499 商品页与发卡链路照常（新增契约用例，brand-member 22/22 通过）。测试部署：`deploy-test-env.sh crm`，备份 `/root/backups/test-crm-20261211-214441.tar.gz`；生产部署：dist rsync `121.40.119.57:/opt/fullyu-crm/apps/server/dist` + 重启 `fullyu-crm`，备份 `/root/backups/crm-server-dist-pre-20261211-214625.tar.gz`。探针：test-cityretreat 与 cityretreat `/api/brandMember/products` 均仅返回 `FY_MONTH`(9900/90d)、`FY_ANNUAL`(36500/365d)，default `FY_ANNUAL`；CRM health 200、journal 无新错误。小程序无需重新发版。
+
+## 二十二、2026-12-24：轮牌基准顺序重构（新人排尾 / 休假保留槽位 / 手动设基准）—— **待执行**
+
+- **SQL（待执行）**：`sql/2026-12-24-queue-baseline.sql`（生产版 `sql/prod/2026-12-24-queue-baseline.sql` 已由 `scripts/make-prod-sql.py` 生成并 `--check` 通过）。
+  新建 `s_shop_queue_baseline`（版本化基准：`shop_id + effective_from + position`）、`s_shop_queue_cursor`（按人锚定游标），
+  `s_reception_queue ADD COLUMN base_seq bigint NULL`（当天基准顺序快照，轮末归一用）。
+  守卫按 `tou_mall_test`，可重复执行；纯加表/加列，旧 jar 不读，可先于换 jar 执行。
+- **代码**：新增 `QueueBaselineService`，轮牌顺序改为「版本化基准 + 按人游标轮转」：
+  新人 `appendMember` 追加基准末尾（次日生效，不再 `sequence=100` 全员重排）；离职/调店 `removeMember`/`transferMember`；
+  `MassagistSchedulesService.getMassagistSchedulesList` / `buildDetail` 统一走 `orderForDay`；
+  `ReceptionQueueService` 起队走 `planDay`，轮末按 `base_seq` 归一，新增整队 `reorder`、恢复基准 `restore`（仅空闲人员）；
+  `RoundScheduleController` 新增 `POST /queue/reorder`、`/queue/baseline`、`/queue/restore`（默认次日生效），审计写 `REORDER`/`RESTORE` 流水。
+- **上线顺序**：先跑 SQL，再换 jar 与管理端前端（排班顺序抽屉已接入整队重排 / 设为基准 / 恢复基准，随前端版本发布）。
+- **回滚**：旧 jar 不读新表/新列，换回旧 jar 即可；新表与 `base_seq` 可留可删（注意旧代码不会维护新表，回滚后新表数据停更）。

@@ -12,9 +12,12 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
 
 import java.time.LocalDateTime;
 import java.time.format.DateTimeParseException;
@@ -119,6 +122,32 @@ public class RoundScheduleController {
                              @RequestParam(required = false, defaultValue = "0") Integer queueKind) {
         service.swapReceptionOrder(shopId, date, massagistIdA, massagistIdB, operator(), queueKind);
         return CommonResult.success(null);
+    }
+
+    @PostMapping("/queue/reorder")
+    @ApiOperation("整队重排（手动校正当天顺序，不改基准）")
+    public CommonResult reorder(@RequestParam Long shopId,
+                                @RequestParam String date,
+                                @RequestBody List<Long> massagistIds,
+                                @RequestParam(required = false, defaultValue = "0") Integer queueKind) {
+        service.reorderReceptionQueue(shopId, date, massagistIds, operator(), queueKind);
+        return CommonResult.success(null);
+    }
+
+    @PostMapping("/queue/baseline")
+    @ApiOperation("设为基准（默认次日生效，不影响今天已起队的顺序）")
+    public CommonResult baseline(@RequestParam Long shopId,
+                                 @RequestBody List<Long> massagistIds,
+                                 @RequestParam(required = false) String effectiveDate) {
+        return CommonResult.success(service.saveQueueBaseline(shopId, massagistIds, effectiveDate));
+    }
+
+    @PostMapping("/queue/restore")
+    @ApiOperation("恢复基准（只重排空闲人员，已上钟/在服务的人位置不动）")
+    public CommonResult restore(@RequestParam Long shopId,
+                                @RequestParam String date,
+                                @RequestParam(required = false, defaultValue = "0") Integer queueKind) {
+        return CommonResult.success(service.restoreReceptionBaseline(shopId, date, operator(), queueKind));
     }
 
     @PostMapping("/queue/join")

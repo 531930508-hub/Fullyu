@@ -51,6 +51,9 @@ public class ReceptionQueue extends BaseEntity {
     @ApiModelProperty("排序键，越小越靠前（派单唯一依据；点值班/下值班都不动它）")
     private Long seq;
 
+    @ApiModelProperty("当天基准顺序快照（轮末归一回到这个顺序；seq 是实时队序）")
+    private Long baseSeq;
+
     @ApiModelProperty("结果编号（展示用，1..n）")
     private Integer receiptNo;
 

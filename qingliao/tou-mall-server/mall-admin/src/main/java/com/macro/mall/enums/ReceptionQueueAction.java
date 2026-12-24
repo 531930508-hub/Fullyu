@@ -24,6 +24,8 @@ public enum ReceptionQueueAction {
     GRAB("GRAB", "抢单"),
     RENO("RENO", "重排编号"),
     SWAP("SWAP", "交换顺序"),
+    REORDER("REORDER", "整队重排"),
+    RESTORE("RESTORE", "恢复基准顺序"),
     ;
     private final String value;
     private final String label;

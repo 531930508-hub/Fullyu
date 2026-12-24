@@ -97,6 +97,9 @@ public class ReceptionQueueService extends BaseService<ReceptionQueueMapper, Rec
     ReceptionIssueService issueService;
     @Autowired
     ReceptionConfigMapper configMapper;
+    @Autowired
+    @Lazy
+    QueueBaselineService queueBaselineService;
 
     // ==================== 读 ====================
 
@@ -168,13 +171,17 @@ public class ReceptionQueueService extends BaseService<ReceptionQueueMapper, Rec
                 return sorted(all);
             }
             long seq = maxSeq(all);
+            long baseSeq = maxBaseSeq(all);
             int receiptNo = maxReceiptNo(all);
             List<ReceptionQueue> addRows = new ArrayList<>();
             List<ReceptionQueueLog> addLogs = new ArrayList<>();
             for (Long massagistId : missing) {
                 seq++;
+                baseSeq++;
                 receiptNo++;
-                addRows.add(newRow(day, shopId, massagistId, seq, receiptNo, SOURCE_SUPPLEMENT, kind));
+                ReceptionQueue row = newRow(day, shopId, massagistId, seq, receiptNo, SOURCE_SUPPLEMENT, kind);
+                row.setBaseSeq(baseSeq);
+                addRows.add(row);
                 addLogs.add(newLog(day, shopId, massagistId, kind, ReceptionQueueAction.ADD, null,
                         null, seq, null, DUTY_OFF, null, receiptNo, "补位", null));
             }
@@ -698,11 +705,13 @@ public class ReceptionQueueService extends BaseService<ReceptionQueueMapper, Rec
             if (seqA == seqB) {
                 // 老数据可能没有 seq：按当前展示顺序重新铺一遍，再交换
                 long seq = 0;
-                for (ReceptionQueue q : sorted(rows(day, shopId, kind))) {
+                List<ReceptionQueue> sortedRows = sorted(rows(day, shopId, kind));
+                for (ReceptionQueue q : sortedRows) {
                     seq += 10;
                     q.setSeq(seq);
+                    q.setBaseSeq(seq);
                 }
-                updateBatchById(rows(day, shopId, kind));
+                updateBatchById(sortedRows);
                 a = find(day, shopId, massagistIdA, kind);
                 b = find(day, shopId, massagistIdB, kind);
                 if (a == null || b == null) {
@@ -711,8 +720,12 @@ public class ReceptionQueueService extends BaseService<ReceptionQueueMapper, Rec
                 seqA = nvl(a.getSeq());
                 seqB = nvl(b.getSeq());
             }
+            long baseA = a.getBaseSeq() != null ? a.getBaseSeq() : seqA;
+            long baseB = b.getBaseSeq() != null ? b.getBaseSeq() : seqB;
             a.setSeq(seqB);
             b.setSeq(seqA);
+            a.setBaseSeq(baseB);
+            b.setBaseSeq(baseA);
             updateBatchById(Arrays.asList(a, b));
             saveLogs(Arrays.asList(
                     newLog(day, shopId, massagistIdA, kind, ReceptionQueueAction.SWAP, null,
@@ -746,8 +759,10 @@ public class ReceptionQueueService extends BaseService<ReceptionQueueMapper, Rec
             ReceptionQueue q = all.stream().filter(r -> massagistId.equals(r.getMassagistId())).findFirst().orElse(null);
             if (q == null) {
                 long minSeq = all.stream().mapToLong(r -> nvl(r.getSeq())).min().orElse(1L);
+                long minBaseSeq = all.stream().mapToLong(r -> r.getBaseSeq() != null ? r.getBaseSeq() : nvl(r.getSeq())).min().orElse(1L);
                 int receiptNo = maxReceiptNo(all) + 1;
                 ReceptionQueue row = newRow(day, shopId, massagistId, minSeq - 1, receiptNo, SOURCE_TRANSFER, kind);
+                row.setBaseSeq(minBaseSeq - 1);
                 save(row);
                 saveLog(newLog(day, shopId, massagistId, kind, ReceptionQueueAction.JOIN, null,
                         null, row.getSeq(), null, DUTY_OFF, null, receiptNo, "调店进店", operator));
@@ -755,7 +770,9 @@ public class ReceptionQueueService extends BaseService<ReceptionQueueMapper, Rec
             }
             long beforeSeq = nvl(q.getSeq());
             long minSeq = all.stream().mapToLong(r -> nvl(r.getSeq())).min().orElse(0L);
+            long minBaseSeq = all.stream().mapToLong(r -> r.getBaseSeq() != null ? r.getBaseSeq() : nvl(r.getSeq())).min().orElse(0L);
             q.setSeq(minSeq - 1);
+            q.setBaseSeq(minBaseSeq - 1);
             q.setValid(VALID);
             q.setSource(SOURCE_TRANSFER);
             updateById(q);
@@ -791,6 +808,205 @@ public class ReceptionQueueService extends BaseService<ReceptionQueueMapper, Rec
         }
     }
 
+    /**
+     * 整队重排（手动校正）：按传入顺序重写当天 seq / base_seq / 结果编号，其余人按当前队序接在后面不丢人。
+     * 只影响当天这一队；要固定到以后日期请另外调用「设为基准」。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public void reorder(String day, Long shopId, List<Long> orderedIds, String operator, int kind) {
+        if (day == null || shopId == null || CollectionUtils.isEmpty(orderedIds)) {
+            throw new BusinessException("请选择排班顺序");
+        }
+        synchronized (lockKey(day, shopId, kind)) {
+            ensureDay(day, shopId, orderedIds, kind);
+            List<ReceptionQueue> valid = sortForDispatch(rows(day, shopId, kind));
+            if (valid.isEmpty()) {
+                return;
+            }
+            Map<Long, ReceptionQueue> byId = new LinkedHashMap<>();
+            valid.forEach(q -> byId.putIfAbsent(q.getMassagistId(), q));
+            LinkedHashSet<Long> finalIds = new LinkedHashSet<>();
+            for (Long id : orderedIds) {
+                if (id != null && byId.containsKey(id)) {
+                    finalIds.add(id);
+                }
+            }
+            for (ReceptionQueue q : valid) {
+                if (q.getMassagistId() != null) {
+                    finalIds.add(q.getMassagistId());
+                }
+            }
+            Map<Long, Long> beforeSeq = new HashMap<>();
+            Map<Long, Integer> beforeReceipt = new HashMap<>();
+            valid.forEach(q -> {
+                beforeSeq.put(q.getMassagistId(), nvl(q.getSeq()));
+                beforeReceipt.put(q.getMassagistId(), nvl(q.getReceiptNo()));
+            });
+            long seq = 0;
+            int receiptNo = 0;
+            List<ReceptionQueue> update = new ArrayList<>();
+            List<ReceptionQueueLog> logs = new ArrayList<>();
+            for (Long id : finalIds) {
+                ReceptionQueue q = byId.get(id);
+                if (q == null) {
+                    continue;
+                }
+                seq += 10;
+                receiptNo++;
+                long oldSeq = beforeSeq.getOrDefault(id, 0L);
+                int oldReceipt = beforeReceipt.getOrDefault(id, 0);
+                q.setSeq(seq);
+                q.setBaseSeq(seq);
+                q.setReceiptNo(receiptNo);
+                q.setValid(VALID);
+                update.add(q);
+                logs.add(newLog(day, shopId, id, kind, ReceptionQueueAction.REORDER, null,
+                        oldSeq, seq, q.getOnDuty(), q.getOnDuty(), oldReceipt, receiptNo,
+                        "手动整队重排", operator));
+            }
+            updateBatchById(update);
+            saveLogs(logs);
+            massagistSchedulesService.clearMassgistSortMap(shopId);
+            log.info("轮牌整队重排 shop={} day={} kind={} 人数={} 顺序={} operator={}",
+                    shopId, day, kind, finalIds.size(), finalIds, operator);
+        }
+    }
+
+    /**
+     * 恢复基准：按门店基准（版本化基准 + 游标推算）重排当天队序，但只动空闲人员
+     * （当天还没上过钟、当前也不在服务中的人）；已上钟/在服务的人 seq 保持现状。
+     *
+     * @return 实际调整了顺序的人数
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public int restore(String day, Long shopId, String operator, int kind) {
+        if (day == null || shopId == null) {
+            return 0;
+        }
+        synchronized (lockKey(day, shopId, kind)) {
+            ensureDay(day, shopId, null, kind);
+            List<ReceptionQueue> valid = sortForDispatch(rows(day, shopId, kind));
+            if (valid.isEmpty()) {
+                return 0;
+            }
+            LocalDate date = parseDay(day);
+            LinkedHashSet<Long> scheduled = new LinkedHashSet<>();
+            for (MassagistSchedules s : massagistSchedulesService.simpleListByDateAndShopId(day, shopId)) {
+                if (s.getMassagistId() != null) {
+                    scheduled.add(s.getMassagistId());
+                }
+            }
+            List<Long> canonical = queueBaselineService.planDay(shopId, date, scheduled, false);
+            Map<Long, ReceptionQueue> byId = new LinkedHashMap<>();
+            valid.forEach(q -> byId.putIfAbsent(q.getMassagistId(), q));
+            List<ReceptionQueue> target = new ArrayList<>();
+            Set<Long> added = new LinkedHashSet<>();
+            for (Long id : canonical) {
+                ReceptionQueue q = byId.get(id);
+                if (q != null && added.add(id)) {
+                    target.add(q);
+                }
+            }
+            for (ReceptionQueue q : valid) {
+                if (q.getMassagistId() != null && added.add(q.getMassagistId())) {
+                    target.add(q);
+                }
+            }
+            Map<Long, Boolean> busyNow = busyMap(shopId, LocalDateTime.now(), LocalDateTime.now().plusMinutes(1));
+            Set<Long> locked = valid.stream()
+                    .filter(q -> nvl(q.getAssignCount()) > 0 || Boolean.TRUE.equals(busyNow.get(q.getMassagistId())))
+                    .map(ReceptionQueue::getMassagistId)
+                    .collect(Collectors.toSet());
+            Map<Long, Long> slotMap = idleRestoreSlots(valid, canonical, locked);
+            if (slotMap.isEmpty()) {
+                return 0;
+            }
+            int changed = 0;
+            List<ReceptionQueue> update = new ArrayList<>();
+            List<ReceptionQueueLog> logs = new ArrayList<>();
+            for (ReceptionQueue q : valid) {
+                int pos = target.indexOf(q) + 1;
+                if (pos > 0) {
+                    q.setBaseSeq((long) pos);
+                }
+            }
+            for (Map.Entry<Long, Long> entry : slotMap.entrySet()) {
+                ReceptionQueue q = byId.get(entry.getKey());
+                if (q == null) {
+                    continue;
+                }
+                Long slotSeq = entry.getValue();
+                if (!Objects.equals(q.getSeq(), slotSeq)) {
+                    long before = nvl(q.getSeq());
+                    q.setSeq(slotSeq);
+                    changed++;
+                    logs.add(newLog(day, shopId, entry.getKey(), kind, ReceptionQueueAction.RESTORE, null,
+                            before, slotSeq, q.getOnDuty(), q.getOnDuty(), q.getReceiptNo(), q.getReceiptNo(),
+                            "恢复基准顺序（仅空闲人员）", operator));
+                }
+            }
+            update.addAll(valid);
+            updateBatchById(update);
+            saveLogs(logs);
+            massagistSchedulesService.clearMassgistSortMap(shopId);
+            log.info("轮牌恢复基准 shop={} day={} kind={} 空闲={} 调整={} operator={}",
+                    shopId, day, kind, slotMap.size(), changed, operator);
+            return changed;
+        }
+    }
+
+    /**
+     * 恢复基准时的空闲槽位重排（纯函数）：忙碌/已上钟的人位置不动，
+     * 空闲槽位保持原来的 seq 值，只把空闲的人按基准目标顺序填回这些槽位。
+     *
+     * @return 空闲人员 → 新 seq（含未变化项）
+     */
+    static Map<Long, Long> idleRestoreSlots(List<ReceptionQueue> valid, List<Long> canonical,
+                                            Set<Long> lockedIds) {
+        Map<Long, Long> result = new LinkedHashMap<>();
+        List<ReceptionQueue> sorted = sortForDispatch(valid);
+        if (sorted.isEmpty()) {
+            return result;
+        }
+        Set<Long> locked = lockedIds == null ? Collections.emptySet() : lockedIds;
+        List<Long> slots = new ArrayList<>();
+        for (ReceptionQueue q : sorted) {
+            if (q.getMassagistId() != null && !locked.contains(q.getMassagistId())) {
+                slots.add(nvl(q.getSeq()));
+            }
+        }
+        if (slots.isEmpty()) {
+            return result;
+        }
+        Map<Long, ReceptionQueue> byId = new LinkedHashMap<>();
+        sorted.forEach(q -> {
+            if (q.getMassagistId() != null) {
+                byId.putIfAbsent(q.getMassagistId(), q);
+            }
+        });
+        LinkedHashSet<Long> targets = new LinkedHashSet<>();
+        if (canonical != null) {
+            for (Long id : canonical) {
+                if (id != null && byId.containsKey(id) && !locked.contains(id)) {
+                    targets.add(id);
+                }
+            }
+        }
+        for (ReceptionQueue q : sorted) {
+            if (q.getMassagistId() != null && !locked.contains(q.getMassagistId())) {
+                targets.add(q.getMassagistId());
+            }
+        }
+        int i = 0;
+        for (Long id : targets) {
+            if (i >= slots.size()) {
+                break;
+            }
+            result.put(id, slots.get(i++));
+        }
+        return result;
+    }
+
     /** 抢单窗口（分钟），门店没配就用默认 7 分钟 */
     public int grabWindowMinutes(Long shopId) {
         List<ReceptionConfig> configs = configMapper.selectList(null);
@@ -809,50 +1025,26 @@ public class ReceptionQueueService extends BaseService<ReceptionQueueMapper, Rec
     // ==================== 内部 ====================
 
     /**
-     * 班次顺序：调店人员排最前 + 每日轮换（sequenceEnableDay），只留当天真有班的人。
+     * 当天起队顺序：基准顺序（版本化）+ 游标按人轮转，当天有班的人参与；调入本店者排最前。
      *
-     * <p>当日初始化和「一轮接待完的顺序归一」都用这一份——旧口径里每一轮都是从班次顺序重开的。</p>
+     * <p>不再用 massagist.sequence 按日历天取模轮换：名单一变相位全变的问题在这里消除。</p>
      */
-    private LinkedHashSet<Long> shiftOrder(String day, Long shopId) {
-        // 当天在本店有班的人（本店班次 + 调进本店的班次），以及各自最早上班时间
+    private LinkedHashSet<Long> shiftOrder(String day, Long shopId, boolean advanceCursor) {
         LinkedHashSet<Long> scheduled = new LinkedHashSet<>();
-        Map<Long, LocalTime> shiftStart = new HashMap<>();
         for (MassagistSchedules s : massagistSchedulesService.simpleListByDateAndShopId(day, shopId)) {
-            if (s.getMassagistId() == null) {
-                continue;
-            }
-            scheduled.add(s.getMassagistId());
-            if (s.getStartTime() != null) {
-                shiftStart.merge(s.getMassagistId(), s.getStartTime(), (a, b) -> a.isBefore(b) ? a : b);
+            if (s.getMassagistId() != null) {
+                scheduled.add(s.getMassagistId());
             }
         }
-        LinkedHashSet<Long> order = new LinkedHashSet<>();
-        try {
-            // 班次顺序：调店人员排最前 + 每日轮换（sequenceEnableDay），历史口径原样保留；
-            // 只取当天真有班的人，班表上没有的人（休息/离职遗留）不再占队头
-            List<Long> seed = massagistSchedulesService.getMassagistSchedulesList(day, shopId);
-            if (!CollectionUtils.isEmpty(seed)) {
-                if (scheduled.isEmpty()) {
-                    // 这家店当天完全没排班（有的店不用排班）：保持老口径，按全员班次顺序铺
-                    order.addAll(seed);
-                } else {
-                    seed.stream().filter(scheduled::contains).forEach(order::add);
-                }
-            }
-        } catch (BusinessException e) {
-            log.info("轮牌初始化：当天没有排班记录 shop={} day={}", shopId, day);
-        }
-        // 排班表上有、但不在班次顺序里的人，按上班时间接在后面
-        scheduled.stream()
-                .sorted(Comparator.comparing((Long id) -> shiftStart.getOrDefault(id, LocalTime.MAX))
-                        .thenComparingLong(id -> id))
-                .forEach(order::add);
-        return order;
+        List<Long> plan = queueBaselineService.planDay(shopId, parseDay(day), scheduled, advanceCursor);
+        return new LinkedHashSet<>(plan);
     }
 
     private void initDay(String day, Long shopId, Collection<Long> candidateIds, int kind) {
-        LinkedHashSet<Long> order = shiftOrder(day, shopId);
         LocalDate queueDate = parseDay(day);
+        // 服务队起队时推进游标；同一天接待队复算时游标已指向当天起点，会取到同一份顺序
+        LinkedHashSet<Long> order = shiftOrder(day, shopId,
+                kind == KIND_SERVICE && !queueDate.isBefore(LocalDate.now()));
         if (queueDate.isBefore(LocalDate.now())) {
             // 历史日期补建：按当天真实的上下钟顺序回填，别拿今天的班次顺序糊历史
             LinkedHashSet<Long> actual = actualAssignOrder(shopId, queueDate);
@@ -878,13 +1070,15 @@ public class ReceptionQueueService extends BaseService<ReceptionQueueMapper, Rec
         for (Long massagistId : order) {
             seq++;
             receiptNo++;
-            addRows.add(newRow(day, shopId, massagistId, seq, receiptNo, SOURCE_INIT, kind));
+            ReceptionQueue row = newRow(day, shopId, massagistId, seq, receiptNo, SOURCE_INIT, kind);
+            row.setBaseSeq(seq);
+            addRows.add(row);
             addLogs.add(newLog(day, shopId, massagistId, kind, ReceptionQueueAction.INIT, null,
                     null, seq, null, DUTY_OFF, null, receiptNo, "当日初始化", null));
         }
         saveBatch(addRows);
         saveLogs(addLogs);
-        log.info("轮牌初始化 shop={} day={} kind={} 人数={}", shopId, day, kind, addRows.size());
+        log.info("轮牌初始化 shop={} day={} kind={} 人数={} 顺序={}", shopId, day, kind, addRows.size(), order);
     }
 
     /**
@@ -929,8 +1123,10 @@ public class ReceptionQueueService extends BaseService<ReceptionQueueMapper, Rec
     private ReceptionQueue addRowAtTail(String day, Long shopId, Long massagistId, String reason, String operator, int kind) {
         List<ReceptionQueue> all = rows(day, shopId, kind);
         long seq = maxSeq(all) + 1;
+        long baseSeq = maxBaseSeq(all) + 1;
         int receiptNo = maxReceiptNo(all) + 1;
         ReceptionQueue row = newRow(day, shopId, massagistId, seq, receiptNo, SOURCE_SUPPLEMENT, kind);
+        row.setBaseSeq(baseSeq);
         save(row);
         saveLog(newLog(day, shopId, massagistId, kind, ReceptionQueueAction.ADD, null,
                 null, seq, null, DUTY_OFF, null, receiptNo, reason, operator));
@@ -993,18 +1189,19 @@ public class ReceptionQueueService extends BaseService<ReceptionQueueMapper, Rec
     }
 
     /**
-     * 队序归一：seq 重排回班次顺序（接待队取倒序），结果编号从 1 重来 —— 等价旧口径的「新一轮」。
-     * 班次顺序里没有的人（调店补位、手工加人）按当前队序接在后面，一个都不丢。
+     * 队序归一：seq 重排回当天的 base_seq 基准顺序（接待队在初始化时已经是反向基准），
+     * 结果编号从 1 重来 —— 不再按班次/sequence 重算，手工整队后的 base_seq 会保留到下一轮。
      */
     private void normalizeRound(String day, Long shopId, int kind, List<ReceptionQueue> valid) {
-        List<Long> orderedIds = roundOrder(new ArrayList<>(shiftOrder(day, shopId)), valid, kind);
-        List<Long> currentIds = valid.stream().map(ReceptionQueue::getMassagistId).collect(Collectors.toList());
+        List<Long> orderedIds = roundOrder(valid);
+        List<Long> currentIds = sortForDispatch(valid).stream()
+                .map(ReceptionQueue::getMassagistId).collect(Collectors.toList());
         if (orderedIds.equals(currentIds)) {
             // 队序已经是下一轮该有的样子（没被插单打乱）：不重排，但要落一条轮次标记，
             // 让下一轮从这一刻重新数「谁还没接待」——否则手工调序会在下一单被立刻抹掉。
             saveLog(newLog(day, shopId, currentIds.isEmpty() ? null : currentIds.get(0), kind,
                     ReceptionQueueAction.RENO, null, null, null, null, null, null, null,
-                    "一轮接待完，队序已是班次顺序", null));
+                    "一轮接待完，队序已是基准顺序", null));
             return;
         }
         Map<Long, ReceptionQueue> byMassagist = new LinkedHashMap<>();
@@ -1032,7 +1229,7 @@ public class ReceptionQueueService extends BaseService<ReceptionQueueMapper, Rec
             update.add(q);
             logs.add(newLog(day, shopId, q.getMassagistId(), kind, ReceptionQueueAction.RENO, null,
                     beforeSeq, q.getSeq(), q.getOnDuty(), q.getOnDuty(), beforeReceipt, q.getReceiptNo(),
-                    "一轮接待完，队序回到班次顺序", null));
+                    "一轮接待完，队序回到基准顺序", null));
         }
         if (update.isEmpty()) {
             return;
@@ -1043,33 +1240,28 @@ public class ReceptionQueueService extends BaseService<ReceptionQueueMapper, Rec
     }
 
     /**
-     * 一轮结束时的目标队序：先班次顺序（接待队取倒序，和服务队口径对称），
-     * 班表上没有的人（调店补位、手工加人）按当前队序接在后面，一个都不丢。
+     * 一轮结束时的目标队序：按当天 base_seq（基准快照）升序；老数据没有 base_seq 时按当前 seq。
      *
-     * <p>纯函数，单独抽出来是为了能直接单测「手工插单打乱之后，下一轮是不是回到班次顺序」。</p>
+     * <p>纯函数，单独抽出来是为了能直接单测「轮内被插单打乱之后，下一轮回到基准顺序」。</p>
      */
-    static List<Long> roundOrder(List<Long> roster, List<ReceptionQueue> valid, int kind) {
-        List<Long> present = sortForDispatch(valid).stream()
+    static List<Long> roundOrder(List<ReceptionQueue> valid) {
+        List<ReceptionQueue> ordered = sortForDispatch(valid);
+        if (ordered.isEmpty()) {
+            return new ArrayList<>();
+        }
+        boolean hasBase = ordered.stream().anyMatch(q -> q.getBaseSeq() != null);
+        if (hasBase) {
+            ordered = ordered.stream()
+                    .sorted(Comparator.comparingLong((ReceptionQueue q) ->
+                                    q.getBaseSeq() != null ? q.getBaseSeq() : Long.MAX_VALUE - nvl(q.getSeq()))
+                            .thenComparingLong(q -> nvl(q.getSeq())))
+                    .collect(Collectors.toList());
+        }
+        return ordered.stream()
                 .map(ReceptionQueue::getMassagistId)
                 .filter(Objects::nonNull)
                 .distinct()
                 .collect(Collectors.toList());
-        if (CollectionUtils.isEmpty(present)) {
-            return new ArrayList<>();
-        }
-        Set<Long> presentSet = new LinkedHashSet<>(present);
-        List<Long> rosterOrder = new ArrayList<>();
-        if (!CollectionUtils.isEmpty(roster)) {
-            roster.stream().filter(presentSet::contains).distinct().forEach(rosterOrder::add);
-        }
-        if (kind == KIND_RECEPTION) {
-            // 接待队方向和服务队相反：服务队按上班时间从早到晚，接待队从晚到早
-            Collections.reverse(rosterOrder);
-        }
-        Set<Long> base = new LinkedHashSet<>(rosterOrder);
-        List<Long> ordered = new ArrayList<>(rosterOrder);
-        present.stream().filter(id -> !base.contains(id)).forEach(ordered::add);
-        return ordered;
     }
 
     /**
@@ -1158,6 +1350,7 @@ public class ReceptionQueueService extends BaseService<ReceptionQueueMapper, Rec
         row.setQueueKind(kind);
         row.setMassagistId(massagistId);
         row.setSeq(seq);
+        row.setBaseSeq(seq);
         row.setReceiptNo(receiptNo);
         row.setOnDuty(DUTY_OFF);
         row.setValid(VALID);
@@ -1279,6 +1472,10 @@ public class ReceptionQueueService extends BaseService<ReceptionQueueMapper, Rec
         return list.stream().mapToLong(q -> nvl(q.getSeq())).max().orElse(0L);
     }
 
+    private long maxBaseSeq(List<ReceptionQueue> list) {
+        return list.stream().mapToLong(q -> q.getBaseSeq() != null ? q.getBaseSeq() : 0L).max().orElse(0L);
+    }
+
     private int maxReceiptNo(List<ReceptionQueue> list) {
         return list.stream().mapToInt(q -> nvl(q.getReceiptNo())).max().orElse(0);
     }
@@ -1287,7 +1484,7 @@ public class ReceptionQueueService extends BaseService<ReceptionQueueMapper, Rec
         return value == null ? 0 : value;
     }
 
-    private long nvl(Long value) {
+    private static long nvl(Long value) {
         return value == null ? 0L : value;
     }
 

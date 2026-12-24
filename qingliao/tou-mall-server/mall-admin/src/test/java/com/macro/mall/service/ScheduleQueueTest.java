@@ -21,14 +21,14 @@ import static org.junit.jupiter.api.Assertions.*;
 class ScheduleQueueTest {
 
     @Test
-    void targetStoreWithOnlyTransferredPeopleStillHasAQueue() {
+    void scheduleOrderComesFromQueueBaselineService() {
         MassagistSchedulesService service = spy(new MassagistSchedulesService());
-        service.massagistService = mock(MassagistService.class);
-        service.redisUtil = mock(RedisUtil.class);
+        QueueBaselineService baselineService = mock(QueueBaselineService.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "queueBaselineService", baselineService);
         String day = LocalDate.now().toString();
-        when(service.massagistService.sortList(2L)).thenReturn(Collections.emptyList());
-        doReturn(Arrays.asList(99L)).when(service).getMassagistSchedulesListDiaoDian(day, 2L);
-        assertDoesNotThrow(() -> assertEquals(Arrays.asList(99L), service.getMassagistSchedulesList(day, 2L)));
+        when(baselineService.orderForDay(day, 2L)).thenReturn(Arrays.asList(99L));
+        assertEquals(Arrays.asList(99L), service.getMassagistSchedulesList(day, 2L));
+        verify(baselineService).orderForDay(day, 2L);
     }
 
     @Test

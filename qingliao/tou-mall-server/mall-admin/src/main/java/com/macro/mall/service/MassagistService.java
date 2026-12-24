@@ -162,6 +162,10 @@ public class MassagistService extends BaseService<MassagistMapper, Massagist> {
     @Lazy
     MassagistIdentityService massagistIdentityService;
 
+    @Autowired
+    @Lazy
+    QueueBaselineService queueBaselineService;
+
     public void relatedMassagist(Long umsAdminId, Long massagistId) {
         Massagist adminMassagist = getByUmsAdminId(umsAdminId);
         if (!ObjUtil.isEmpty(adminMassagist)) {
@@ -326,15 +330,17 @@ public class MassagistService extends BaseService<MassagistMapper, Massagist> {
         saveOrUpdate(massagist);
         Long id = massagist.getId();
         massagistIdentityService.replace(id, codes, operatorId);
+        LocalDate baselineDay = LocalDate.now().plusDays(1);
         if (isSave) {
-            massagist.setSequence(100);//将新增的技师排到最后
-            saveOrUpdate(massagist);
-            addSchedule(newShopId, id);
+            // 新人默认追加在基准末尾，次日生效；当天若已排班由队列补位到队尾
+            queueBaselineService.appendMember(newShopId, id, baselineDay);
         } else {
-            if (!newShopId.equals(oldShopId)) {
-                massagist.setSequence(100);//将新增的技师排到最后
-                saveOrUpdate(massagist);
-                rerank(newShopId, oldShopId, id);
+            boolean becomingQuit = quitting && !JobStatus.QUIT.getValue().equals(persisted.getStatus());
+            if (becomingQuit) {
+                queueBaselineService.removeMember(oldShopId == null ? newShopId : oldShopId, id, baselineDay);
+            } else if (!newShopId.equals(oldShopId)) {
+                // 永久调店：原店基准移除，新店基准置前（沿用调店优先口径），不再跨店改写 sequence
+                queueBaselineService.transferMember(oldShopId, newShopId, id, baselineDay);
             } else {
                 massagistSchedulesService.clearMassgistSortMap(newShopId);
             }
@@ -413,21 +419,6 @@ public class MassagistService extends BaseService<MassagistMapper, Massagist> {
         return list;
     }
 
-    /**
-     * 添加排序
-     *
-     * @param shopId
-     * @param massagistId
-     */
-    private void addSchedule(Long shopId, Long massagistId) {
-        massagistSchedulesService.clearMassgistSortMap(shopId);
-        String day = DateUtil.getCurrentDateCode();
-        List<Long> massagistIdList = massagistSchedulesService.getMassagistSchedulesList(day, shopId);
-        massagistIdList.remove(massagistId);
-        massagistIdList.add(massagistId);
-        rerank(day, shopId, massagistIdList);
-    }
-
     /** 把 newShopId 并入已有的 "[1,2]" 门店数组，保留人工授权的其他门店，非法项忽略 */
     private String mergeShopIdArr(String raw, Long newShopId) {
         LinkedHashSet<Long> ids = new LinkedHashSet<>();
@@ -453,38 +444,24 @@ public class MassagistService extends BaseService<MassagistMapper, Massagist> {
     }
 
     /**
-     * 重排序
-     *
-     * @param day
-     * @param shopId
-     * @param sortMassagistIdList
+     * 重排序：改为写入版本化基准（未指定生效日时默认次日生效），不再改写全员 sequence 或清空轮次。
      */
     @Transactional(rollbackFor = Exception.class)
     public void rerank(String day, Long shopId, List<Long> sortMassagistIdList) {
-        if (CollectionUtils.isEmpty(sortMassagistIdList)) {
+        if (CollectionUtils.isEmpty(sortMassagistIdList) || shopId == null) {
             return;
         }
+        LocalDate effectiveFrom;
         if (day == null) {
-            day = DateUtil.getCurrentDateCode();
-        }
-        List<Massagist> massagistList = listByIds(sortMassagistIdList);
-        for (Massagist massagist : massagistList) {
-            massagist.setSequenceEnableDay(day);
-            massagist.setSequence(sortMassagistIdList.indexOf(massagist.getId()) + 1);
-            if (shopId == null) {
-                shopId = massagist.getShopId();
+            effectiveFrom = LocalDate.now().plusDays(1);
+        } else {
+            try {
+                effectiveFrom = DateUtil.stringToLocalDate(day);
+            } catch (Exception e) {
+                effectiveFrom = LocalDate.now().plusDays(1);
             }
         }
-        updateBatchById(massagistList);
-        massagistSchedulesService.clearMassgistSortMap(shopId);
-        try {
-            //修改当天日期的排序
-            //roundScheduleService.
-            LocalDate d = DateUtil.stringToLocalDate(day);
-            roundScheduleService.removeExistData(d, shopId);
-        } catch (Exception e) {
-            log.error("luxin 修改排序", e);
-        }
+        queueBaselineService.saveBaseline(shopId, sortMassagistIdList, effectiveFrom);
     }
 
     /**
@@ -554,23 +531,10 @@ public class MassagistService extends BaseService<MassagistMapper, Massagist> {
     }
 
     /**
-     * 重排序
-     *
-     * @param newShopId
-     * @param oldShopId
-     * @param massagistId
+     * 永久调店后的基准迁移：原店移除、新店置前。
      */
     public void rerank(Long newShopId, Long oldShopId, Long massagistId) {
-        massagistSchedulesService.clearMassgistSortMap(newShopId);
-        List<Massagist> newMassagistList = sortList(null, newShopId);
-        List<Long> newMassagistIdList = newMassagistList.stream().map(Massagist::getId).collect(Collectors.toList());
-        rerank(null, newShopId, transferToHead(newMassagistIdList, massagistId));
-
-        massagistSchedulesService.clearMassgistSortMap(oldShopId);
-        List<Massagist> oldMassagistList = sortList(null, oldShopId);
-        List<Long> oldMassagistIdList = oldMassagistList.stream().map(Massagist::getId).collect(Collectors.toList());
-        rerank(null, oldShopId, oldMassagistIdList);
-
+        queueBaselineService.transferMember(oldShopId, newShopId, massagistId, LocalDate.now().plusDays(1));
     }
 
     /*public PageInfo pageInfoComent(Map<String, Object> params) {

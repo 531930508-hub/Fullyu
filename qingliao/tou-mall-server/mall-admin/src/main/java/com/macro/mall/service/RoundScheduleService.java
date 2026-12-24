@@ -55,6 +55,9 @@ public class RoundScheduleService extends BaseService<RoundScheduleMapper, Round
     ReceptionQueueService receptionQueueService;
     @Autowired
     ReceptionIssueService receptionIssueService;
+    @Autowired
+    @Lazy
+    QueueBaselineService queueBaselineService;
 
     @Override
     protected QueryWrapper<RoundSchedule> buildWrapper(Map<String, Object> params, QueryWrapper<RoundSchedule> queryWrapper) {
@@ -662,6 +665,34 @@ public class RoundScheduleService extends BaseService<RoundScheduleMapper, Round
     /** 手工调序：交换两个人的顺序（只动位置，不动值班分组与结果编号） */
     public void swapReceptionOrder(Long shopId, String date, Long massagistIdA, Long massagistIdB, String operator, int kind) {
         receptionQueueService.swap(date, shopId, massagistIdA, massagistIdB, operator, kind);
+    }
+
+    /** 整队重排当天轮牌顺序（手动校正，不影响其他日期与基准） */
+    public void reorderReceptionQueue(Long shopId, String date, List<Long> massagistIds, String operator, int kind) {
+        receptionQueueService.reorder(date, shopId, massagistIds, operator, kind);
+    }
+
+    /** 恢复基准：只重排当天空闲人员，已上钟/在服务的人位置不动 */
+    public int restoreReceptionBaseline(Long shopId, String date, String operator, int kind) {
+        return receptionQueueService.restore(date, shopId, operator, kind);
+    }
+
+    /** 设为基准：默认次日生效 */
+    public List<Long> saveQueueBaseline(Long shopId, List<Long> massagistIds, String effectiveDate) {
+        LocalDate day;
+        if (effectiveDate == null || effectiveDate.trim().isEmpty()) {
+            day = LocalDate.now().plusDays(1);
+        } else {
+            try {
+                day = LocalDate.parse(effectiveDate.trim());
+            } catch (Exception e) {
+                throw new BusinessException("生效日期格式应为 yyyy-MM-dd");
+            }
+        }
+        if (day.isBefore(LocalDate.now())) {
+            throw new BusinessException("生效日期不能早于今天");
+        }
+        return queueBaselineService.saveBaseline(shopId, massagistIds, day);
     }
 
     /** 当天轮牌事项（值班意向/无值班可接待/超时未接待） */

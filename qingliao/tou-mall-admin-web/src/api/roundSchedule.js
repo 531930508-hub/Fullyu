@@ -16,6 +16,29 @@ export default {
       params: {shopId: shopId, date: date, massagistIdA: massagistIdA, massagistIdB: massagistIdB}
     })
   },
+  reorderQueue(shopId, date, massagistIds) {
+    return request({
+      url: '/roundSchedule/queue/reorder',
+      method: 'post',
+      params: {shopId: shopId, date: date},
+      data: massagistIds
+    })
+  },
+  saveQueueBaseline(shopId, massagistIds, effectiveDate) {
+    return request({
+      url: '/roundSchedule/queue/baseline',
+      method: 'post',
+      params: effectiveDate ? {shopId: shopId, effectiveDate: effectiveDate} : {shopId: shopId},
+      data: massagistIds
+    })
+  },
+  restoreQueueBaseline(shopId, date) {
+    return request({
+      url: '/roundSchedule/queue/restore',
+      method: 'post',
+      params: {shopId: shopId, date: date}
+    })
+  },
   page(params) {
     return request({
       url: '/roundSchedule/page',

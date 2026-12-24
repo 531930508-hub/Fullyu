@@ -3,13 +3,15 @@
              :close-on-click-modal="false"
              :visible.sync="dialogVisible"
              :before-close="handleClose"
-             size="520px">
+             size="600px">
     <div class="MassagistSortDrawer" v-loading="loading">
 
       <div class="sort-tip">
-        拖拽行或点箭头调整顺序。当天调入本店的疗愈师固定排在最前（调店优先），本店只读。两处结果不同，可按需选择：
-        <div><b>实时交换（推荐在营业中使用）</b>：只把两个人对调，其他人的位置和结果编号都不变。</div>
-        <div><b>整轮重排</b>：按当前顺序重写整天的顺序和结果编号，会清掉当天已生成的轮次。</div>
+        拖拽行或点箭头调整顺序。当天调入本店的疗愈师固定排在最前（调店优先），本店只读。
+        <div><b>保存</b>：只对调改动的两个人，立即影响今天的队序，其他人的位置不变。</div>
+        <div><b>整队重排</b>：按当前列表重写今天的队序和结果编号，不改门店基准。</div>
+        <div><b>设为基准</b>：把当前顺序设为门店基准，默认次日生效，不影响今天已排好的队序。</div>
+        <div><b>恢复基准</b>：按门店基准重排今天的空闲人员，已上钟或正在服务的人位置不动。</div>
       </div>
 
       <div v-if="inboundList.length" class="sort-locked">
@@ -28,6 +30,7 @@
 
       <draggable v-model="sortList"
                  class="sort-table"
+                 @change="handleDragChange"
                  :style="{height: tableHeight + 'px'}"
                  :animation="150"
                  ghost-class="sort-row-ghost"
@@ -56,9 +59,13 @@
       <div class="sort-footer">
         <span v-if="hasChange" class="change-tip">顺序已修改，保存后生效</span>
         <span v-else class="change-tip muted">可拖拽或点箭头调整顺序</span>
-        <el-button icon="el-icon-close" @click="handleClose">取 消</el-button>
-        <el-button icon="el-icon-refresh-left" @click="handleFullRerank" :loading="rerankLoading">整轮重排</el-button>
-        <el-button icon="el-icon-check" type="primary" @click="onSubmit" :loading="saving">保 存</el-button>
+        <div class="footer-actions">
+          <el-button icon="el-icon-close" @click="handleClose">取 消</el-button>
+          <el-button icon="el-icon-refresh" @click="handleRestoreBaseline" :loading="restoreLoading">恢复基准</el-button>
+          <el-button icon="el-icon-sort" @click="handleReorder" :loading="reorderLoading">整队重排</el-button>
+          <el-button icon="el-icon-date" @click="handleSaveBaseline" :loading="baselineLoading">设为基准</el-button>
+          <el-button icon="el-icon-check" type="primary" @click="onSubmit" :loading="saving">保 存</el-button>
+        </div>
       </div>
     </div>
 
@@ -80,7 +87,9 @@ export default {
       dialogVisible: false,
       loading: false,
       saving: false,
-      rerankLoading: false,
+      reorderLoading: false,
+      baselineLoading: false,
+      restoreLoading: false,
       sortList: [],
       // 当天调入本店的人：档案在别的门店，固定置顶只读，不参与本店排序
       inboundList: [],
@@ -134,6 +143,14 @@ export default {
     normalize(list) {
       return list.map((item, index) => ({...item, order: index + 1}))
     },
+    handleDragChange() {
+      this.sortList = this.normalize(this.sortList)
+      this.hasChange = this.orderChanged()
+    },
+    orderChanged() {
+      return this.sortList.some((item, index) =>
+        !this.originalList[index] || Number(item.id) !== Number(this.originalList[index].id))
+    },
     /** 上移 / 下移一位：按 order 找到相邻的人换位 */
     moveItem(item, targetOrder) {
       if (!item || targetOrder < 1 || targetOrder > this.sortList.length) {
@@ -146,7 +163,7 @@ export default {
       target.order = item.order
       item.order = targetOrder
       this.sortList = this.normalize(this.sortList.slice().sort((a, b) => a.order - b.order))
-      this.hasChange = true
+      this.hasChange = this.orderChanged()
     },
     handleTop(index) {
       this.moveItem(this.sortList[index], index)
@@ -201,25 +218,73 @@ export default {
       })
       return changes
     },
-    /** 整轮重排：沿用原来的口径，按当前顺序重写整天顺序（会清掉当天已生成的轮次） */
-    async handleFullRerank() {
+    /** 整队重排：按当前列表重写今天的队序和结果编号，不改门店基准 */
+    async handleReorder() {
+      // 当天队列的完整视觉顺序：调入本店的人固定在最前，本店人员随后
+      const massagistIdList = this.inboundList.concat(this.sortList).map(item => item.id)
+      if (!massagistIdList.length) {
+        this.notify('提示', '当前没有可调整的本店疗愈师', 'warning')
+        return
+      }
       try {
-        await this.notifyConfirm('整轮重排会按当前顺序重写当天排班顺序，并清掉当天已生成的轮次，确定继续吗？', '整轮重排')
+        await this.notifyConfirm('整队重排会按当前列表重写今天的队序和结果编号（不改门店基准），确定继续吗？', '整队重排')
       } catch (e) {
         return
       }
-      const massagistIdList = this.sortList.map(item => item.id)
-      this.rerankLoading = true
+      this.reorderLoading = true
       this.showFullLoading()
       try {
-        await massagistApi.rerank(this.day, this.shopId, massagistIdList)
-        this.hideFullLoading()
-        this.notifySuccess('整轮重排成功')
+        await roundScheduleApi.reorderQueue(this.shopId, this.day, massagistIdList)
+        this.notifySuccess('整队重排成功')
         this.$emit('submit-success')
         await this.fetchData()
       } finally {
         this.hideFullLoading()
-        this.rerankLoading = false
+        this.reorderLoading = false
+      }
+    },
+    /** 设为基准：当前顺序写入门店基准，默认次日生效，不影响今天已起队的顺序 */
+    async handleSaveBaseline() {
+      const massagistIdList = this.sortList.map(item => item.id)
+      if (!massagistIdList.length) {
+        this.notify('提示', '当前没有可设为基准的本店疗愈师', 'warning')
+        return
+      }
+      try {
+        await this.notifyConfirm('将当前顺序设为门店基准，默认次日生效；不影响今天已经排好的队序，确定继续吗？', '设为基准')
+      } catch (e) {
+        return
+      }
+      this.baselineLoading = true
+      this.showFullLoading()
+      try {
+        await roundScheduleApi.saveQueueBaseline(this.shopId, massagistIdList)
+        this.notifySuccess('已设为基准，次日生效')
+        this.$emit('submit-success')
+        await this.fetchData()
+      } finally {
+        this.hideFullLoading()
+        this.baselineLoading = false
+      }
+    },
+    /** 恢复基准：只重排当天空闲人员，已上钟/在服务的人位置不动 */
+    async handleRestoreBaseline() {
+      try {
+        await this.notifyConfirm('恢复基准会按门店基准重排今天的空闲人员，已上钟或正在服务的人位置不动，确定继续吗？', '恢复基准')
+      } catch (e) {
+        return
+      }
+      this.restoreLoading = true
+      this.showFullLoading()
+      try {
+        const res = await roundScheduleApi.restoreQueueBaseline(this.shopId, this.day) || {}
+        const changed = Number(res.data) || 0
+        this.notifySuccess(changed > 0 ? `已恢复基准顺序，调整 ${changed} 人` : '当前空闲人员已符合基准顺序')
+        this.$emit('submit-success')
+        await this.fetchData()
+      } finally {
+        this.hideFullLoading()
+        this.restoreLoading = false
       }
     },
     async handleClose() {
@@ -383,16 +448,27 @@ export default {
   .sort-footer {
     margin-top: 12px;
     display: flex;
-    align-items: center;
-    justify-content: flex-end;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
 
     .change-tip {
-      flex: 1;
       font-size: 12px;
       color: #e6a23c;
 
       &.muted {
         color: #909399;
+      }
+    }
+
+    .footer-actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 8px;
+
+      .el-button + .el-button {
+        margin-left: 0;
       }
     }
   }
