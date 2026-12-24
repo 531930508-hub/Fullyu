@@ -20,6 +20,7 @@
       <view class="tab-bar" role="tablist" :aria-label="tr('预约状态', 'Booking status')"><button v-for="tab in tabs" :key="tab.value" role="tab" :aria-selected="currentTab === tab.value" class="tab-item" :class="{ active: currentTab === tab.value }" @tap="currentTab = tab.value">{{ tab.label }}<text v-if="tab.count" class="tab-count">{{ tab.count }}</text></button></view>
       <view class="course-list">
         <view v-for="item in currentList" :key="item.id" class="booking-card">
+          <view v-if="item.groupLabel" class="booking-watermark" :class="{ formed: item.groupFormed }">{{ item.groupLabel }}</view>
           <view class="booking-main" role="link" tabindex="0" @tap="goDetail(item.courseId)" @keydown.enter="goDetail(item.courseId)"><view class="date-block"><text class="date-month">{{ item.month }}</text><text class="date-day latin">{{ item.day }}</text><text class="date-week">{{ item.weekday }}</text></view><view class="booking-body"><view class="booking-top"><text class="order-type">{{ item.type }}</text><text class="status-label">{{ item.statusLabel }}</text></view><text class="booking-title serif">{{ item.name }}</text><text class="booking-meta">{{ item.time || tr('时间待确认', 'Time TBC') }}</text><text class="booking-meta">{{ item.venue || tr('场地待确认', 'Venue TBC') }}{{ item.trainer ? ' · ' + item.trainer : '' }}</text></view></view>
           <view class="booking-footer"><text class="muted">{{ footerHint(item) }}</text><view class="footer-actions"><button v-if="canCancelPaid(item)" class="cancel-link" :disabled="!!busyOrder" @tap="openCancelPaid(item)">{{ tr('取消预约', 'Cancel booking') }}</button><button v-if="canReviewOrder(item)" class="small-button" @tap="openReview(item)">{{ tr('写评价', 'Write a review') }}</button><text v-else-if="item.reviewed && reviewsLoaded && item.status === 'COMPLETED'" class="muted">{{ tr('已评价', 'Reviewed') }}</text><button v-else-if="item.courseId" class="detail-button" @tap="goDetail(item.courseId)">{{ tr('查看课程 ›', 'View course ›') }}</button></view></view>
         </view>
@@ -107,6 +108,14 @@ function mapOrder(o: OrderItem) {
   const startClock = /^(\d{1,2}):(\d{2})/.exec(String(course.startTime || ''))
   if (startAt && startClock) startAt.setHours(Number(startClock[1]), Number(startClock[2]), 0, 0)
   const startAtMs = startAt && Number.isFinite(startAt.getTime()) ? startAt.getTime() : 0
+  const minCapacity = Number(course.minCapacity) || 0
+  const enrolled = course.currentEnrolled == null ? null : Number(course.currentEnrolled)
+  const groupFormed = enrolled != null && minCapacity > 0 && enrolled >= minCapacity
+  const groupLabel = o.orderType === 'COURSE' && o.status === 'PAID' && minCapacity > 0 && enrolled != null
+    ? groupFormed
+      ? tr('已成团', 'Group confirmed')
+      : tr(`差 ${minCapacity - enrolled} 人成团`, `${minCapacity - enrolled} more to confirm`)
+    : ''
   return {
     id: o.id,
     courseId: o.courseId,
@@ -126,6 +135,8 @@ function mapOrder(o: OrderItem) {
     startAtMs,
     status: o.status,
     statusLabel,
+    groupLabel,
+    groupFormed,
     waitlistAhead: queue ? queue.ahead : null,
     checkedIn: typeof o.checkedIn === 'boolean' ? o.checkedIn : undefined,
     // 评价列表拉取失败时按「未评价」处理：宁可多给一次入口（服务端 upsert 覆盖），
@@ -319,7 +330,9 @@ function goHome() { uni.switchTab({ url: '/pages/index/index' }) }
 .tab-item.active { background: var(--c-primary); color: white; }
 .tab-count { font-size: 22rpx; }
 .course-list { padding: 0 32rpx; }
-.booking-card { background: var(--c-card); border-radius: var(--radius-card); padding: 28rpx; margin-bottom: 24rpx; box-shadow: var(--shadow-card); }
+.booking-card { position: relative; overflow: hidden; background: var(--c-card); border-radius: var(--radius-card); padding: 28rpx; margin-bottom: 24rpx; box-shadow: var(--shadow-card); }
+.booking-watermark { position: absolute; right: 24rpx; bottom: 112rpx; z-index: 0; pointer-events: none; white-space: nowrap; padding: 4rpx 16rpx; border: 2rpx solid currentColor; border-radius: 16rpx; font-size: 22rpx; letter-spacing: 2rpx; color: var(--c-brown); opacity: 0.18; transform: rotate(-8deg); }
+.booking-watermark.formed { color: var(--c-success); opacity: 0.2; }
 .booking-main { display: flex; gap: 24rpx; align-items: flex-start; }
 .date-block { width: 100rpx; flex-shrink: 0; background: var(--c-card-2); border-radius: 24rpx; padding: 16rpx 8rpx; display: flex; flex-direction: column; align-items: center; gap: 4rpx; color: var(--c-brown); }
 .date-month,.date-week { font-size: 24rpx; }

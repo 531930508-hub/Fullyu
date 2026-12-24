@@ -60,7 +60,7 @@
         <PageState v-else-if="!filteredCourses.length" state="empty" :title="showHistory ? tr('还没有往期课程', 'No past classes yet') : tr('这次还没有合适的课程', 'No matching classes yet')" :message="showHistory ? tr('上过的课会在这里留下记录。', 'Classes you have taken will be archived here.') : tr('换个日期或筛选条件，再找找看。', 'Try another date or filter.')" :action="tr('清除筛选', 'Clear filters')" @action="clearFilters" />
         <view v-else class="course-list"><view v-for="course in filteredCourses" :key="course.id" class="course-card" role="link" tabindex="0" @tap="goDetail(course.id)" @keydown.enter="goDetail(course.id)">
           <view class="card-cover" @tap.stop="previewImage(course.coverImage)"><image v-if="course.coverImage" class="card-cover-img" :src="course.coverImage" mode="aspectFill" :aria-label="course.title" lazy-load /><BrandCover v-else height="200rpx" :label="tr('在场', 'Presence')" /></view>
-          <view class="card-body"><view class="card-tags"><text class="course-tag">{{ typeLabel(course.type) }}</text><text v-if="course.phaseLabel" class="course-tag phase">{{ phaseLabel(course) }}</text><text v-if="course.difficulty" class="muted">{{ difficultyLabel(course.difficulty) }}</text></view><text class="card-title serif">{{ course.title }}</text><text class="card-meta">{{ formatDate(course.startDate) }} {{ course.startTime }}–{{ course.endTime }}</text><text class="card-meta">{{ course.venue?.name || tr('场地待确认', 'Venue TBC') }} · {{ course.trainer?.displayName || tr('导师待确认', 'Guide TBC') }}</text><view class="card-bottom"><text class="card-price latin">¥{{ toYuan(course.originalPrice) }}<text class="price-unit"> / {{ tr('人', 'person') }}</text></text><text class="seat-label" :class="{ full: course.phase === 'ENDED' || course.currentEnrolled >= course.maxCapacity }">{{ course.phase === 'ENDED' ? tr('已结束', 'Ended') : course.currentEnrolled >= course.maxCapacity ? tr('已满员', 'Full') : tr(`余 ${Math.max(0, course.maxCapacity - course.currentEnrolled)} 位`, `${Math.max(0, course.maxCapacity - course.currentEnrolled)} seats left`) }}</text></view></view>
+          <view class="card-body"><view class="card-tags"><text class="course-tag">{{ typeLabel(course.type) }}</text><text v-if="course.phaseLabel" class="course-tag phase">{{ phaseLabel(course) }}</text><text v-if="course.difficulty" class="muted">{{ difficultyLabel(course.difficulty) }}</text></view><text class="card-title serif">{{ course.title }}</text><text class="card-meta">{{ formatDate(course.startDate) }} {{ course.startTime }}–{{ course.endTime }}</text><text class="card-meta">{{ course.venue?.name || tr('场地待确认', 'Venue TBC') }} · {{ course.trainer?.displayName || tr('导师待确认', 'Guide TBC') }}</text><view class="card-bottom"><text class="card-price latin">¥{{ toYuan(course.currentPrice ?? course.originalPrice) }}<text class="price-unit"> / {{ tr('人', 'person') }}</text></text><text class="seat-label" :class="{ full: courseSeatInactive(course) }">{{ seatLabel(course) }}</text></view></view>
         </view></view>
     </view>
     <BottomSheet :show="citySheetVisible" :title="tr('选择城市', 'Choose a city')" @close="citySheetVisible = false">
@@ -100,7 +100,7 @@ import { loadBrandMember, type BrandCardProduct, type BrandMemberData } from '@/
 import { fetchNextCourse } from '@/api/order'
 import { updateTabBarLanguage, tr, isEnglish } from '@/locale'
 import { coursePhaseLabel } from '@fullyu/shared'
-import { cityLabel, cityOptionsFromVenues, filterCourseList, normalizeCity, venueIdsForCity } from '@/utils/presence-view'
+import { cityLabel, cityOptionsFromVenues, courseSeatInactive, courseSeatLabel, filterCourseList, normalizeCity, venueIdsForCity } from '@/utils/presence-view'
 import { cacheFresh, homeCache } from '@/utils/home-cache'
 import FloatingTabBar from '@/components/FloatingTabBar.vue'
 import PresenceIcon from '@/components/PresenceIcon.vue'
@@ -356,6 +356,7 @@ function switchLang() {
   updateTabBarLanguage()
 }
 function toYuan(fen: number) { return (Number(fen || 0) / 100).toFixed(fen % 100 === 0 ? 0 : 2) }
+function seatLabel(course: any) { return courseSeatLabel(course, isEnglish() ? 'en' : 'zh') }
 function typeLabel(value: string) { return value === 'SERIES' ? tr('系列课程', 'Series') : value === 'SINGLE' ? tr('单次课程', 'Single class') : value }
 function difficultyLabel(value: string) {
   const item = difficultyOptions.value.find(option => option.value === value)

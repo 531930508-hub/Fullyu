@@ -11,6 +11,14 @@ export interface CourseListItem {
   startTime: string
   endTime: string
   originalPrice: number
+  /** 当前可售档位价（已含待支付占位） */
+  currentPrice: number
+  /** 可售余位（已扣待支付占位） */
+  availableSeats: number
+  /** 当前档位价低于原价 */
+  discountTier: boolean
+  /** 当前优惠档卖完即涨价时的剩余席位数，否则为 null */
+  tierSeatsLeft: number | null
   maxCapacity: number
   currentEnrolled: number
   trainer?: { displayName: string; avatar?: string; level?: number }

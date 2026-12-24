@@ -12,6 +12,7 @@ import {
 } from '@fullyu/shared'
 import { TeacherFeesService } from '../settlement/teacher-fees.service'
 import { DEFAULT_SHARE_BPS } from '../settlement/teacher-fees.rules'
+import { tierPriceAt } from '../pricing/pricing.service'
 
 @Injectable()
 export class CourseService {
@@ -103,6 +104,7 @@ export class CourseService {
         currentEnrolled: true,
         maxCapacity: true,
         minCapacity: true,
+        priceTiers: { select: { seatFrom: true, seatTo: true, price: true } },
         venueId: true,
         trainer: { select: { displayName: true } },
         venue: { select: { name: true, address: true } },
@@ -115,18 +117,51 @@ export class CourseService {
         })
       : rows.filter((course) => isCourseDiscoverable(course, now))
     const total = visible.length
-    const items = visible
+    const pageCourses = visible
       .slice((page - 1) * pageSize, page * pageSize)
-      .map((course) => this.toListItem(decorateCourseLifecycle(course, now)))
+      .map((course) => decorateCourseLifecycle(course, now))
+    // 待支付订单占着席位与档位顺序位：卡片余位、当前档位价必须和下单口径一致。
+    const pendingCounts = pageCourses.length
+      ? await this.prisma.order.groupBy({
+          by: ['courseId'],
+          where: {
+            courseId: { in: pageCourses.map((course) => course.id) },
+            orderType: 'COURSE',
+            status: 'PENDING_PAYMENT',
+          },
+          _count: { _all: true },
+        })
+      : []
+    const pendingByCourse = new Map<string, number>()
+    for (const row of pendingCounts) {
+      if (row.courseId) pendingByCourse.set(row.courseId, row._count._all)
+    }
+    const items = pageCourses.map((course) =>
+      this.toListItem(course, pendingByCourse.get(course.id) || 0),
+    )
 
     return { items, total, page, pageSize, totalPages: Math.ceil(total / pageSize) }
   }
 
   /**
    * 发现流只返回卡片需要的字段。
-   * 图集、富文本、退款规则、阶梯价等详情字段留在 GET /courses/:id，避免首页为不展示的数据买单。
+   * 图集、富文本、退款规则等详情字段留在 GET /courses/:id；阶梯价只回卡片用的当前档位摘要。
    */
-  private toListItem(course: any) {
+  private toListItem(course: any, pending = 0) {
+    const tiers = course.priceTiers ?? []
+    const originalPrice = Number(course.originalPrice || 0)
+    const occupied = Number(course.currentEnrolled || 0) + pending
+    const availableSeats = Math.max(0, Number(course.maxCapacity || 0) - occupied)
+    const position = occupied + 1
+    const currentPrice = tierPriceAt(tiers, position, originalPrice)
+    const currentTier = tiers.find((tier: any) => position >= tier.seatFrom && position <= tier.seatTo)
+    let tierSeatsLeft: number | null = null
+    if (currentTier) {
+      const tierRemaining = currentTier.seatTo - occupied
+      // 席位先卖完时价格不会上涨，不构成「早鸟价收尾」。
+      const nextPrice = tierPriceAt(tiers, currentTier.seatTo + 1, originalPrice)
+      if (tierRemaining < availableSeats && nextPrice > currentPrice) tierSeatsLeft = tierRemaining
+    }
     return {
       id: course.id,
       title: course.title,
@@ -141,6 +176,10 @@ export class CourseService {
       startTime: course.startTime,
       endTime: course.endTime,
       originalPrice: course.originalPrice,
+      currentPrice,
+      availableSeats,
+      discountTier: currentPrice < originalPrice,
+      tierSeatsLeft,
       currentEnrolled: course.currentEnrolled,
       maxCapacity: course.maxCapacity,
       minCapacity: course.minCapacity,

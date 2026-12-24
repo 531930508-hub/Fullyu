@@ -145,3 +145,12 @@ test('图片压缩控制在 nginx 默认请求体以内并支持英文报错', (
   assert.match(image, /Could not read the image/)
   assert.doesNotMatch(image, /new Error\('图片/)
 })
+test('首页卡片价格取当前档位价，预约卡展示成团水印', () => {
+  const home = read('pages/index/index.vue')
+  assert.match(home, /course\.currentPrice \?\? course\.originalPrice/)
+  assert.match(home, /seatLabel\(course\)/)
+  const bookings = read('pages/my-courses/index.vue')
+  assert.match(bookings, /booking-watermark/)
+  assert.match(bookings, /已成团/)
+  assert.match(bookings, /人成团/)
+})

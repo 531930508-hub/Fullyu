@@ -96,6 +96,8 @@ export class OrderService {
             endDate: true,
             startTime: true,
             endTime: true,
+            minCapacity: true,
+            currentEnrolled: true,
             venue: { select: { name: true } },
             trainer: { select: { displayName: true } },
           },

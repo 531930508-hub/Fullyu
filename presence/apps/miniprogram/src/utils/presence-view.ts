@@ -10,7 +10,7 @@ export interface CourseFilters {
 /** 只筛真实字段，不以 SINGLE / SERIES 区分课程。 */
 export function filterCourseList<T extends {
   categories?: string[]; startDate?: string; venueId?: string; difficulty?: string
-  maxCapacity?: number; currentEnrolled?: number
+  maxCapacity?: number; currentEnrolled?: number; availableSeats?: number
 }>(courses: T[], filters: CourseFilters): T[] {
   return courses.filter(course =>
     (!filters.category || course.categories?.includes(filters.category)) &&
@@ -18,7 +18,7 @@ export function filterCourseList<T extends {
     (!filters.venueId || course.venueId === filters.venueId) &&
     (!filters.venueIds || filters.venueIds.includes(course.venueId || '')) &&
     (!filters.difficulty || course.difficulty === filters.difficulty) &&
-    (!filters.onlyAvailable || Number(course.maxCapacity) > Number(course.currentEnrolled)),
+    (!filters.onlyAvailable || courseAvailableSeats(course) > 0),
   )
 }
 
@@ -58,6 +58,48 @@ export function cityOptionsFromVenues(venues: CityVenueLike[], fallback = '上�
 export function venueIdsForCity(venues: CityVenueLike[], city: string): string[] {
   const target = normalizeCity(city)
   return venues.filter(venue => normalizeCity(venue.city) === target).map(venue => venue.id)
+}
+
+/** 余位紧张与档位收尾的展示阈值（席） */
+export const LOW_SEAT_THRESHOLD = 3
+
+export interface CourseSeatCardLike {
+  phase?: string
+  maxCapacity?: number
+  currentEnrolled?: number
+  availableSeats?: number
+  discountTier?: boolean
+  tierSeatsLeft?: number | null
+}
+
+function courseAvailableSeats(course: CourseSeatCardLike): number {
+  if (course.availableSeats != null) return Math.max(0, Number(course.availableSeats))
+  return Math.max(0, Number(course.maxCapacity || 0) - Number(course.currentEnrolled || 0))
+}
+
+/** 课程卡片右侧余位文案：已结束/满员 > 早鸟档收尾 > 总余位紧张 > 余 N 位 */
+export function courseSeatLabel(course: CourseSeatCardLike, language: 'zh' | 'en' = 'zh'): string {
+  const en = language === 'en'
+  if (course.phase === 'ENDED') return en ? 'Ended' : '已结束'
+  const available = courseAvailableSeats(course)
+  if (available <= 0) return en ? 'Full' : '已满员'
+  const tierLeft = course.tierSeatsLeft
+  if (tierLeft != null && tierLeft > 0 && tierLeft <= LOW_SEAT_THRESHOLD) {
+    if (en) return tierLeft === 1 ? 'Last early-bird seat' : `Last ${tierLeft} early-bird seats`
+    return `早鸟价最后 ${tierLeft} 席`
+  }
+  if (available <= LOW_SEAT_THRESHOLD) {
+    if (en) {
+      const last = available === 1 ? 'Last seat' : `Last ${available} seats`
+      return course.discountTier ? `${last} · early-bird` : last
+    }
+    return course.discountTier ? `最后 ${available} 席 · 早鸟价` : `最后 ${available} 席`
+  }
+  return en ? `${available} seats left` : `余 ${available} 位`
+}
+
+export function courseSeatInactive(course: CourseSeatCardLike): boolean {
+  return course.phase === 'ENDED' || courseAvailableSeats(course) <= 0
 }
 
 export function paymentSeconds(expireAt: string, now: number): number {

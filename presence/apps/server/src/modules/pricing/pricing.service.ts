@@ -70,6 +70,16 @@ function jsonArray<T>(v: unknown): T[] {
   return Array.isArray(v) ? (v as T[]) : []
 }
 
+/** 按报名顺序位取阶梯价；无匹配区间时回退课程原价。列表卡片摘要与下单共用同一口径。 */
+export function tierPriceAt(
+  tiers: Array<{ seatFrom: number; seatTo: number; price: Prisma.Decimal | number }>,
+  position: number,
+  fallback: Prisma.Decimal | number,
+): number {
+  const hit = tiers.find((t) => position >= t.seatFrom && position <= t.seatTo)
+  return Number(hit ? hit.price : fallback)
+}
+
 @Injectable()
 export class PricingService {
   constructor(
@@ -105,8 +115,7 @@ export class PricingService {
     position: number,
     fallback: Prisma.Decimal | number,
   ): number {
-    const hit = tiers.find((t) => position >= t.seatFrom && position <= t.seatTo)
-    return Number(hit ? hit.price : fallback)
+    return tierPriceAt(tiers, position, fallback)
   }
 
   /** 由 startDate（日期）+ startTime（HH:mm）拼出课程实际开课时刻（同 checkin 模块口径） */
