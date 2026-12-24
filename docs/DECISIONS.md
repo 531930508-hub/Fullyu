@@ -884,3 +884,17 @@ env（新生成两对生产 HMAC 密钥，值只落在 600 权限 env 文件，�
 发布：推 `main` 触发 CI 部署；探针前后 health 200，生产 admin 入口 `index-legacy-Dug8NJ6V.js` → `index-legacy-7Z66C15I.js`，index md5 `e3babde5…` → `4264484c…`，dist 标记文件 0 → 2，公网入口 JS 200 且含 `fullyu_admin_chunk_reload_at`；PM2 `fullyu-api` online 已重启。tag `prod-presence-20261223-2050`。
 
 未验收：真实旧标签页跨发版触发自动刷新需后续发版现场验证；Cindy 谭申请仍为 `PENDING`，未代为审批。回滚：CI 备份 `/tmp/fullyu-dist-admin.bak-<ts>.tgz` 还原或回退 commit `232f460d` 重跑（需另行授权）。
+
+---
+
+**2026-12-25 在场课程卡片档位价与早鸟收尾文案、预约卡成团水印（commit `e02929f`，生产已部署，小程序开发版 `1.0.20261224.1` 已上传）。**
+
+需求：课程卡片右侧由「余 N 位」升级为销售引导文案（阈值 3 席）：早鸟档最后 1–3 席显示「早鸟价最后 N 席」，总余位紧张显示「最后 N 席 · 早鸟价」，否则「余 N 位」，中英文同步；卡片左侧改为当前档位价。已报名课程卡片增加浅色成团水印，显示「已成团」或「差 N 人成团」。课程标题保持原样不拼接任何文案。
+
+实现：服务端 `course.service.ts` 审核发现流卡片摘要（`currentPrice`/`availableSeats`/`discountTier`/`tierSeatsLeft`），复用 `pricing.service.ts` 的 `tierPriceAt` 与待支付占位口径；`order.service.ts` 订单课程查询补 `minCapacity`、`currentEnrolled`；小程序 `presence-view.ts` 统一文案函数，首页卡片价格与右侧文案改用新字段，`my-courses` 只在已支付课程卡片右下角渲染浅色水印。QA 合成数据截图验证中英文、390/360 宽度、点击跳转均通过，无横向溢出与运行时错误。
+
+验证：server jest 8/8；小程序 node 测试 108/108；`build:mp-weixin` + `mp-release-gate` 通过；`scripts/release-check.sh --project presence --full` 9 项通过、2 项警告（未跟踪文件/未推送）。
+
+发布：CI `51619622388` build-check 与 deploy 均成功；探针前后 health 200、admin 200，生产 `/api/v1/courses` 返回字段新增 `currentPrice`/`availableSeats`/`discountTier`/`tierSeatsLeft`。tag `prod-presence-20261225-0001`。小程序快照 `~/Desktop/_releases/presence/20261224-235713-v1.0.20261224.1`（含 ROLLBACK.md）；开发版 `1.0.20261224.1` 已上传（`__FULL__` 1,037,088 B），体验版/提审/发布仍须公众平台手动操作。
+
+未验收：微信开发者工具/真机实际展示与预约卡水印点击；H5 仅用本地合成数据验证。回滚：生产回退 commit `e02929f` 重跑或还原 CI `/tmp/fullyu-dist-{admin,h5}.bak-<ts>.tar.gz` 与 `/tmp/server-dist.bak-<ts>.tar.gz`；小程序在公众平台回退或重传上一版。
