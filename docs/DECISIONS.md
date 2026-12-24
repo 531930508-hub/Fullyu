@@ -898,3 +898,17 @@ env（新生成两对生产 HMAC 密钥，值只落在 600 权限 env 文件，�
 发布：CI `51619622388` build-check 与 deploy 均成功；探针前后 health 200、admin 200，生产 `/api/v1/courses` 返回字段新增 `currentPrice`/`availableSeats`/`discountTier`/`tierSeatsLeft`。tag `prod-presence-20261225-0001`。小程序快照 `~/Desktop/_releases/presence/20261224-235713-v1.0.20261224.1`（含 ROLLBACK.md）；开发版 `1.0.20261224.1` 已上传（`__FULL__` 1,037,088 B），体验版/提审/发布仍须公众平台手动操作。
 
 未验收：微信开发者工具/真机实际展示与预约卡水印点击；H5 仅用本地合成数据验证。回滚：生产回退 commit `e02929f` 重跑或还原 CI `/tmp/fullyu-dist-{admin,h5}.bak-<ts>.tar.gz` 与 `/tmp/server-dist.bak-<ts>.tar.gz`；小程序在公众平台回退或重传上一版。
+
+---
+
+**2026-12-25 时叙「买一送一」改为支付后按杯发等额无门槛券（commit `d2dd5ba7`，测试与生产已同版部署，小程序开发版 `2026.12.25.1` 已上传）。**
+
+口径：选中现制茶饮买 N 杯，支付成功（小程序/营业台识别会员）后按杯各发 1 张等额无门槛券；面额按该杯实付（会员/自带杯减免并分摊券抵扣后按杯均分，余数给前几杯），默认 7 天有效（可配 1–365 天），全场通用、一单限用一张；活动停用只停止新发放，已发券仍可用。营业台未识别会员按标准价收款不发券。退款按退款杯数回收未使用赠券，已用不追回；日志记发放/作废张数。
+
+实现：新增 `Promotion`/`PromotionProduct` 与 `CustomerCoupon` 赠券字段/唯一键；`PromotionsService` 管理活动与在 `markPaid` 同事务发券，`orders.service` 退款回收；`catalog`/bootstrap 返回角标与 `validDays`；管理端沿用 `coupon:view/coupon:manage` 权限（避免扩充 43 个权限点断言），活动券模板禁止单改/手动发；客服端文案明确「送等额无门槛券，非本单直接减免」；小程序卡片角标「买一送一」，详情/结算写清券口径与有效天数。
+
+验证：服务端新增 `bogo.spec.ts` 5 例（MySQL 测试库）及相关回归 10 套件 119 例通过，`tsc --noEmit` 通过；admin `lint/build` 通过；小程序 `env-switch.test.cjs` 5/5、`build:mp-weixin` + `mp-release-gate` 通过；`release-check --project shixu` 通过。
+
+发布：测试 8.133 与生产 121.40 均手工执行 MySQL 版 `20261225120000_bogo_promotion`（只增：2 表、5 列、8 索引、4 外键；生产 44→46 表），同步 schema 后 `prisma generate`（teahour 身份），备份后覆盖 server/admin dist（不加 `--delete`），重启 active；探针 health 200、`/api/admin/promotions` 404→401、bootstrap `bogoPromotion` 就位、admin bundle `index-DM5WZSha.js`。备份：生产 `/root/backups/shixu-{server-dist,admin-dist}-20261225-012313.tar.gz`、`shixu-schema-20261225-012313.prisma`、`teahour-db-20261225-012313.sql.gz`；测试 `/root/backups/test-shixu-{server-dist,admin-dist}-20261225-012321.tar.gz`、`test-shixu-schema-20261225-012321.prisma`、`test-teahour-20261225-012351.tar.gz`。tag `test-shixu-20261225-0127` / `prod-shixu-20261225-0127`。小程序开发版 `2026.12.25.1`（AppID `wxd9e4e4568d1bc8bb`，`__FULL__` 1,208,051 B）；体验版/提审/发布需公众平台手动，本次未提审。详见 `shixu/docs/release-2026-12-25-买一送一.md`。
+
+未验收/待人工：生产后台创建活动并选品/日期/天数后启用；小程序体验版真机走通角标、下单、支付发券、我的券、退款作废；未做真实支付订单冒烟。回滚：按发布记录解备份 tar 覆盖 dist 并重启（新增表/列只增，代码回滚可不回库；DROP 需另行授权）；小程序在公众平台指回上一版本。
