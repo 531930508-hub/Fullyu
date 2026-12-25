@@ -1894,7 +1894,7 @@ public class OrderService extends BaseService<OrderMapper, Order> {
      *
      * @param dataMap
      */
-    public void handlePaySuccess(Map<String, Object> dataMap) {
+    public boolean handlePaySuccess(Map<String, Object> dataMap) {
         String orderSn = (String) dataMap.get("mchOrderNo");
         String outTransId = "";
         String partyOrderId = "";
@@ -1916,7 +1916,7 @@ public class OrderService extends BaseService<OrderMapper, Order> {
         Order order = getByOrderSn(orderSn);
         if (order == null) {
             log.error("[OmsOrderService - paySuccess] 订单信息未找到 orderSn={}", orderSn);
-            return;
+            return false;
         }
         Long orderId = order.getId();
 
@@ -1940,7 +1940,13 @@ public class OrderService extends BaseService<OrderMapper, Order> {
 
             if (!OrderState.NOT_PAY.getValue().equals(state) && !OrderState.TIMEOUT.getValue().equals(state)) {
                 log.warn("订单状态异常");
-                return;
+                return false;
+            }
+            // 仅退款后订单回到未付款，上一笔旧交易的迟到通知/重放查单不能再把订单打回已付款
+            if (isReplayOfSettledPayment(order, hfSeqId, outTransId)) {
+                log.warn("支付成功命中已结算过的上一笔交易，忽略 orderId={} hfSeqId={} outTransId={}",
+                        orderId, hfSeqId, outTransId);
+                return false;
             }
             // 通知、客户端轮询、对账任务可能并发结算同一单；synchronized 不跨 JVM，
             // 多实例下靠条件更新原子抢占，抢不到说明已有一方结算过，直接让出
@@ -1950,7 +1956,7 @@ public class OrderService extends BaseService<OrderMapper, Order> {
                     .set(Order::getState, OrderState.PAID_NOT_COMMENT.getValue()));
             if (!claimed) {
                 log.warn("订单已被并发结算，让出 orderId={}", orderId);
-                return;
+                return false;
             }
 //            if (OrderState.TIMEOUT.getValue().equals(state)) {
 //                log.warn("超时自动退款，orderId={}", orderId);
@@ -2153,6 +2159,22 @@ public class OrderService extends BaseService<OrderMapper, Order> {
             }
         }
         afterOrderPaid(order);
+        return true;
+    }
+
+    /**
+     * 是否在重放上一轮已经结算过的支付交易。
+     * 仅退款后订单回到未付款，但 order 上仍留着上一笔的支付流水；同一笔交易的通知/查单
+     * 只能算重放，新发起的支付会有新的 hfSeqId/outTransId，可以正常入账。
+     */
+    private boolean isReplayOfSettledPayment(Order order, String hfSeqId, String outTransId) {
+        if (order == null || order.getPayTime() == null) {
+            return false;
+        }
+        if (StringUtils.hasText(hfSeqId) && hfSeqId.equals(order.getHfSeqId())) {
+            return true;
+        }
+        return StringUtils.hasText(outTransId) && outTransId.equals(order.getOutTransId());
     }
 
     /**
@@ -3650,27 +3672,34 @@ public class OrderService extends BaseService<OrderMapper, Order> {
             return false;
         }
         String transAmt = String.valueOf(amtObj);
+        // V3 查单响应的支付全局流水叫 org_hf_seq_id；hf_seq_id 是通知体里的叫法
+        Object hfSeqIdObj = paid.resp.get("hf_seq_id") != null ? paid.resp.get("hf_seq_id") : paid.resp.get("org_hf_seq_id");
+        String hfSeqId = hfSeqIdObj == null ? null : String.valueOf(hfSeqIdObj);
+        String outTransId = paid.resp.get("out_trans_id") == null ? null : String.valueOf(paid.resp.get("out_trans_id"));
+        // 仅退款回到未付款的单，按旧单号查到的仍是上一轮已退掉的那笔交易，不能当成新收款再入账
+        if (isReplayOfSettledPayment(order, hfSeqId, outTransId)) {
+            log.warn("汇付查单命中已结算过的上一笔交易，忽略补结算 orderSn={} merOrdId={} reqDate={} hfSeqId={}",
+                    order.getCode(), merOrdId, paid.reqDate, hfSeqId);
+            return false;
+        }
         Map<String, Object> paramMap = new HashMap<>();
         paramMap.put("mchOrderNo", merOrdId);
         paramMap.put("merOrdId", merOrdId);
         paramMap.put("amount", new BigDecimal(transAmt)
                 .multiply(BigDecimal.valueOf(100)).setScale(0, RoundingMode.HALF_UP).toString());
-        // V3 查单响应的支付全局流水叫 org_hf_seq_id；hf_seq_id 是通知体里的叫法
-        Object hfSeqId = paid.resp.get("hf_seq_id") != null ? paid.resp.get("hf_seq_id") : paid.resp.get("org_hf_seq_id");
         if (hfSeqId != null) {
             paramMap.put("hfSeqId", hfSeqId);
         }
-        if (paid.resp.get("out_trans_id") != null) {
-            paramMap.put("outTransId", paid.resp.get("out_trans_id"));
+        if (outTransId != null) {
+            paramMap.put("outTransId", outTransId);
         }
         if (paid.resp.get("party_order_id") != null) {
-            paramMap.put("partyOrderId", paid.resp.get("party_order_id"));
+            paramMap.put("partyOrderId", String.valueOf(paid.resp.get("party_order_id")));
         }
 
         log.info("汇付查单确认已收款，补结算 orderSn={} merOrdId={} reqDate={} trans_amt={}",
                 order.getCode(), merOrdId, paid.reqDate, transAmt);
-        handlePaySuccess(paramMap);
-        return true;
+        return handlePaySuccess(paramMap);
     }
 
     /** 查单定位到的收款交易 */

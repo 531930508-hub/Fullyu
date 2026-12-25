@@ -52,6 +52,16 @@ public class RefundApplyService extends BaseService<RefundApplyMapper, RefundApp
             //改变订单状态为退款中
             Order order = orderService.getById(orderId);
 
+            // 同一订单已有审批中的退款申请就不再新建审批，避免生成重复待办与提醒
+            if (refundApply.getId() == null) {
+                long approving = count(new LambdaQueryWrapper<RefundApply>()
+                        .eq(RefundApply::getOrderId, orderId)
+                        .eq(RefundApply::getRefundStatus, FlowState.APPROVING.getValue()));
+                if (approving > 0) {
+                    throw new BusinessException("已存在退款审批，无需重复提交");
+                }
+            }
+
             //确保取消订单状态一旦确定不可以修改
             if (!ObjUtil.isEmpty(order) && (order.getCancelOrderType()==null||order.getCancelOrderType()==5)) {
                 order.setCancelOrderType(refundApply.getCancelOrderType());
