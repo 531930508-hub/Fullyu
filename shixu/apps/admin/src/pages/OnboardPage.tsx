@@ -308,15 +308,19 @@ function PhotoPicker({
   preview?: string;
   onPick: (file: File | null) => void;
 }) {
+  const handleChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    onPick(event.target.files?.[0] || null);
+    event.target.value = '';
+  };
+
   return (
-    <label
+    <div
       className="field"
       style={{
         border: '1px dashed #c9c1b6',
         borderRadius: 10,
         padding: 10,
-        width: 180,
-        cursor: 'pointer',
+        width: 200,
         background: '#fff'
       }}
     >
@@ -324,17 +328,26 @@ function PhotoPicker({
       {preview ? (
         <img src={preview} alt={label} style={{ width: '100%', borderRadius: 8, display: 'block' }} />
       ) : (
-        <span className="muted small" style={{ display: 'block', padding: '28px 0', textAlign: 'center' }}>
-          点击拍照或选择图片
+        <span className="muted small" style={{ display: 'block', padding: '20px 0', textAlign: 'center' }}>
+          支持拍照或从相册选择
         </span>
       )}
-      <input
-        type="file"
-        accept="image/*"
-        capture="environment"
-        style={{ display: 'none' }}
-        onChange={(event) => onPick(event.target.files?.[0] || null)}
-      />
-    </label>
+      <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
+        <label className="btn btn-sm btn-outline" style={{ flex: 1, justifyContent: 'center', cursor: 'pointer' }}>
+          拍照
+          <input
+            type="file"
+            accept="image/*"
+            capture="environment"
+            style={{ display: 'none' }}
+            onChange={handleChange}
+          />
+        </label>
+        <label className="btn btn-sm btn-outline" style={{ flex: 1, justifyContent: 'center', cursor: 'pointer' }}>
+          从相册选择
+          <input type="file" accept="image/*" style={{ display: 'none' }} onChange={handleChange} />
+        </label>
+      </div>
+    </div>
   );
 }
