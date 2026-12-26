@@ -65,7 +65,7 @@ export class ScheduleSettingsService {
       this.prisma.store.findUnique({ where: { id: storeId } }),
       this.prisma.storeBusinessHour.findMany({ where: { storeId } }),
       this.prisma.employee.findMany({
-        where: { status: 'active', stores: { some: { storeId } } },
+        where: { status: 'active', businessLine: 'teahour', stores: { some: { storeId } } },
         orderBy: { realName: 'asc' }
       }),
       this.prisma.staffRestRule.findMany({ where: { storeId } })
@@ -151,7 +151,11 @@ export class ScheduleSettingsService {
   ) {
     const store = await this.resolveStore(staff, input.storeId);
     const people = await this.prisma.employee.findMany({
-      where: { id: { in: input.rules.map((row) => row.employeeId) }, stores: { some: { storeId: store.id } } },
+      where: {
+        id: { in: input.rules.map((row) => row.employeeId) },
+        businessLine: 'teahour',
+        stores: { some: { storeId: store.id } }
+      },
       orderBy: { realName: 'asc' }
     });
     const nameOf = new Map(people.map((person) => [person.id, employeeDisplayName(person)]));
@@ -211,7 +215,7 @@ export class ScheduleSettingsService {
   private async restRulesOf(storeId: string): Promise<RestRuleRow[]> {
     const [people, rules] = await Promise.all([
       this.prisma.employee.findMany({
-        where: { status: 'active', stores: { some: { storeId } } },
+        where: { status: 'active', businessLine: 'teahour', stores: { some: { storeId } } },
         orderBy: { realName: 'asc' }
       }),
       this.prisma.staffRestRule.findMany({ where: { storeId } })

@@ -88,7 +88,7 @@ export class AttendanceReportService {
 
     const [people, boundUsers, shifts, sessions] = await Promise.all([
       this.prisma.employee.findMany({
-        where: { status: 'active', stores: { some: { storeId: store.id } } },
+        where: { status: 'active', businessLine: 'teahour', stores: { some: { storeId: store.id } } },
         orderBy: { realName: 'asc' }
       }),
       // 还没建员工档案的历史账号：按账号补一行，月报不能凭空少人
@@ -151,8 +151,16 @@ export class AttendanceReportService {
 
     const rows = people.map((person) => buildRow(person.id, person.userId, employeeDisplayName(person)));
     const boundUserIds = new Set(people.map((person) => person.userId).filter((id): id is string => Boolean(id)));
+    const linkedEmployees = boundUsers.length
+      ? await this.prisma.employee.findMany({
+          where: { userId: { in: boundUsers.map((user) => user.id) } },
+          select: { userId: true }
+        })
+      : [];
+    const linkedUserIds = new Set(linkedEmployees.map((row) => row.userId).filter((id): id is string => Boolean(id)));
     for (const user of boundUsers) {
-      if (boundUserIds.has(user.id)) continue;
+      // 只兜底真正没有员工档案的历史账号；绑定了员工但非时叙/非在职的账号不能重新混进月报。
+      if (boundUserIds.has(user.id) || linkedUserIds.has(user.id)) continue;
       rows.push(buildRow(user.id, user.id, user.name));
     }
     // 本月有班或有工时、但已不在门店员工列表里的人（调店、停用）：漏掉会让工时凭空消失
@@ -170,6 +178,7 @@ export class AttendanceReportService {
       const nameOf = new Map(users.map((user) => [user.id, user.name]));
       for (const key of orphans) {
         const employee = employeeOf.get(key);
+        if (employee && employee.businessLine !== 'teahour') continue;
         rows.push(
           buildRow(
             key,

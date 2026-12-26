@@ -142,9 +142,9 @@ export class ShiftService {
     if (!store) throw badRequest('没有可排班的门店');
 
     const [people, boundUsers, shifts, sessions, hourRows] = await Promise.all([
-      // 排班名单只认在职员工；暂挂/离职如果有历史班次，会在下方以灰行补出来。
+      // 排班名单只认时叙业态的在职员工；非时叙人员与暂挂/离职一样不进入排班列表。
       this.prisma.employee.findMany({
-        where: { status: 'active', stores: { some: { storeId: store.id } } },
+        where: { status: 'active', businessLine: 'teahour', stores: { some: { storeId: store.id } } },
         orderBy: { realName: 'asc' }
       }),
       // 兜底：极少数还没建员工档案的历史账号，先按账号显示，避免班表凭空少人
@@ -235,9 +235,16 @@ export class ShiftService {
 
     const rows = people.map((person) => buildRow(person.id, person.userId, employeeDisplayName(person), person.status));
     const boundUserIds = new Set(people.map((person) => person.userId).filter((id): id is string => Boolean(id)));
+    const linkedEmployees = boundUsers.length
+      ? await this.prisma.employee.findMany({
+          where: { userId: { in: boundUsers.map((user) => user.id) } },
+          select: { userId: true }
+        })
+      : [];
+    const linkedUserIds = new Set(linkedEmployees.map((row) => row.userId).filter((id): id is string => Boolean(id)));
     for (const user of boundUsers) {
-      if (boundUserIds.has(user.id)) continue;
-      // 还没建员工档案的账号：按账号补一行，避免排班页无故少人
+      // 只兜底真正没有员工档案的历史账号；绑定了员工但非时叙/非在职的账号不能重新混进排班。
+      if (boundUserIds.has(user.id) || linkedUserIds.has(user.id)) continue;
       rows.push(buildRow(user.id, user.id, user.name, 'active'));
     }
 
@@ -256,6 +263,7 @@ export class ShiftService {
       const userNameOf = new Map(users.map((user) => [user.id, user.name]));
       for (const key of orphans) {
         const employee = employeeOf.get(key);
+        if (employee && employee.businessLine !== 'teahour') continue;
         rows.push(
           buildRow(
             key,
@@ -340,6 +348,9 @@ export class ShiftService {
     if (!person) throw notFound(employeeId ? '合作者不存在' : '这个账号还没有绑定合作者，请先在「合作者管理」里绑定');
     if (person.status !== 'active') {
       throw badRequest(`${employeeDisplayName(person)} 当前不是合作中状态（${person.status}），不能排班`);
+    }
+    if (person.businessLine !== 'teahour') {
+      throw badRequest(`${employeeDisplayName(person)} 不属于时叙业务，不能排班`);
     }
     // 只允许给「在这家店有岗」的人排班：跨店排班看着能用，实际会让人去错店
     if (!person.stores.length) {

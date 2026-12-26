@@ -52,6 +52,23 @@ describe('排班（轻班表）', () => {
         stores: { create: { storeId: 'sh-west' } }
       }
     });
+    // 非时叙（轻疗）在职人员：即使绑定了本店账号，也不能出现在时叙排班或休息规则里
+    await h.prisma.user.create({
+      data: { id: 'u-ql', name: '轻疗测试', username: '13800009999', passwordHash: 'x', active: true, allStores: false }
+    });
+    await h.prisma.userStore.create({ data: { userId: 'u-ql', storeId: 'sh' } });
+    await h.prisma.employee.create({
+      data: {
+        id: 'EMP-ql-test',
+        realName: '轻疗测试',
+        nickname: '轻测',
+        phone: '13800009999',
+        status: 'active',
+        businessLine: 'qingliao',
+        userId: 'u-ql',
+        stores: { create: { storeId: 'sh' } }
+      }
+    });
     managerToken = await h.login(ACCOUNTS.managerSh);
     staffToken = await h.login(ACCOUNTS.staffSh);
     auditToken = await h.login(ACCOUNTS.audit);
@@ -99,6 +116,35 @@ describe('排班（轻班表）', () => {
       (await saveShift(managerToken, { storeId: store, userId: 'u-gu', businessDate: day1, startMin: 540, endMin: 1080 }))
         .status
     ).toBe(200);
+  });
+
+  it('非时叙业务人员不进入排班列表，也不能被排班或配置休息规则', async () => {
+    const list = await listShifts(managerToken, `?storeId=${store}`);
+    expect(list.status).toBe(200);
+    const rows = (list.body as ShiftMatrix).rows;
+    expect(rows.some((row) => row.name.includes('轻疗测试'))).toBe(false);
+    expect(rows.some((row) => row.userId === 'u-ql')).toBe(false);
+    expect(rows.some((row) => (row as unknown as { employeeId: string }).employeeId === 'EMP-ql-test')).toBe(false);
+
+    const settings = await h.api('get', `/attendance/schedule-settings?storeId=${store}`, managerToken);
+    expect(settings.status).toBe(200);
+    expect(settings.body.restRules.some((row: { employeeId: string }) => row.employeeId === 'EMP-ql-test')).toBe(false);
+
+    const deniedShift = await saveShift(managerToken, {
+      storeId: store,
+      employeeId: 'EMP-ql-test',
+      businessDate: day1,
+      startMin: 540,
+      endMin: 1080
+    });
+    expect(deniedShift.status).toBe(400);
+    expect(deniedShift.body.message).toContain('不属于时叙');
+
+    const deniedRule = await h.api('put', '/attendance/rest-rules', managerToken, {
+      storeId: store,
+      rules: [{ employeeId: 'EMP-ql-test', restDaysPerWeek: 1, maxConsecutiveDays: 6 }]
+    });
+    expect(deniedRule.status).toBe(400);
   });
 
   it('矩阵里能读到刚排的班，同一格重复提交是覆盖而不是新增', async () => {

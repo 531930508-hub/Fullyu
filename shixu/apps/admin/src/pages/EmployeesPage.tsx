@@ -4,6 +4,8 @@ import { useApi } from '../lib/hooks';
 import { useStaffAuth } from '../lib/auth';
 import { csvCell, csvLocked, dateTimeText, downloadText, todayText } from '../lib/format';
 import { qrDataUrl } from '../lib/qr';
+import { downloadEmployeeAgreement } from '../lib/agreement';
+import { BUSINESS_LINE_OPTIONS, businessLineLabel, residenceLabel, residenceTypeLabel } from '../lib/employeeMeta';
 import { Icon } from '../components/Icons';
 import {
   Badge,
@@ -24,6 +26,7 @@ import {
 import type {
   CreatedEmployeeInvite,
   EmployeeAccount,
+  EmployeeBusinessLine,
   EmployeeDetail,
   EmployeeInvite,
   EmployeeRow,
@@ -59,6 +62,9 @@ type EmployeeEditBody = {
   bankAccount?: string;
   uniformSize?: string;
   shoeSize?: string;
+  residenceType?: 'dorm' | 'self';
+  address?: string;
+  businessLine?: EmployeeBusinessLine;
   storeIds?: string[];
 };
 
@@ -79,6 +85,7 @@ export function EmployeesPage() {
   const [selected, setSelected] = useState<string | null>(null);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [agreementBusyId, setAgreementBusyId] = useState<string | null>(null);
 
   const storesQ = useApi(() => api.customerStores(), []);
   const query = useApi(
@@ -96,6 +103,27 @@ export function EmployeesPage() {
   const data = query.data;
   if (!data) return null;
 
+  const downloadAgreement = async (row: EmployeeRow) => {
+    if (!row.sensitive.idNumber.trim()) {
+      notify('缺少身份证号，请先在「编辑资料」中补全', 'danger');
+      return;
+    }
+    setAgreementBusyId(row.id);
+    try {
+      await downloadEmployeeAgreement({
+        realName: row.realName,
+        idNumber: row.sensitive.idNumber,
+        phone: row.phone,
+        address: row.address,
+        residenceType: row.residenceType
+      });
+    } catch (err) {
+      notify(err instanceof Error ? err.message : '协议生成失败，请稍后重试', 'danger');
+    } finally {
+      setAgreementBusyId(null);
+    }
+  };
+
   const exportCsv = async () => {
     setExporting(true);
     try {
@@ -105,7 +133,7 @@ export function EmployeesPage() {
         keyword: keyword || undefined
       });
       const header = [
-        '姓名', '花名', '花名英文', '手机号', '性别', '生日', '工服尺码', '鞋码', '合作门店',
+        '姓名', '花名', '花名英文', '手机号', '性别', '生日', '工服尺码', '鞋码', '所属业务', '住宿方式', '常住地址', '合作门店',
         '登录账号', '账号状态', '合作状态', '加入日期', '结束日期', '暂停原因', '结束原因',
         '身份证号', '银行卡号', '登记时间'
       ];
@@ -121,6 +149,9 @@ export function EmployeesPage() {
             csvCell(row.birthday || ''),
             csvCell(row.uniformSize),
             csvCell(row.shoeSize),
+            csvCell(businessLineLabel(row.businessLine)),
+            csvCell(residenceTypeLabel(row.residenceType)),
+            csvCell(row.residenceType === 'dorm' ? '公司宿舍' : row.address),
             csvCell(row.stores.map((store) => store.name).join('、')),
             csvCell(row.account?.username || ''),
             csvCell(row.account ? (row.account.active ? '启用' : '已停用') : '未绑定'),
@@ -269,6 +300,7 @@ export function EmployeesPage() {
                   <th>合作者</th>
                   <th>花名英文</th>
                   <th>手机号</th>
+                  <th>业务</th>
                   <th>门店</th>
                   <th>账号</th>
                   <th>状态</th>
@@ -291,6 +323,7 @@ export function EmployeesPage() {
                       </td>
                       <td className="small">{row.nicknameEn || '—'}</td>
                       <td className="mono small">{row.phone}</td>
+                      <td className="small">{businessLineLabel(row.businessLine)}</td>
                       <td className="small">{row.stores.map((store) => store.name).join('、') || '—'}</td>
                       <td className="small">
                         {row.account ? (
@@ -308,6 +341,14 @@ export function EmployeesPage() {
                       <td className="actions">
                         <button type="button" className="btn btn-sm btn-ghost" onClick={() => setSelected(row.id)}>
                           {row.status === 'review' ? '审核' : '详情'}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-ghost"
+                          disabled={agreementBusyId === row.id}
+                          onClick={() => downloadAgreement(row)}
+                        >
+                          {agreementBusyId === row.id ? '生成中…' : '下载协议'}
                         </button>
                         {canEdit && row.status === 'review' ? (
                           <button type="button" className="btn btn-sm btn-ghost" onClick={() => remove(row)}>
@@ -882,6 +923,15 @@ function ProfileSection({
         <Field label="鞋码">
           <input value={detail.shoeSize || '—'} readOnly />
         </Field>
+        <Field label="所属业务">
+          <input value={businessLineLabel(detail.businessLine)} readOnly />
+        </Field>
+        <Field label="住宿方式">
+          <input value={residenceTypeLabel(detail.residenceType)} readOnly />
+        </Field>
+        <Field label="常住地址" className="span-2">
+          <input value={residenceLabel(detail.residenceType, detail.address)} readOnly />
+        </Field>
         <Field label="加入日期">
           <input value={detail.hireDate || '—'} readOnly />
         </Field>
@@ -1086,6 +1136,15 @@ function ReviewForm({
         <Field label="鞋码">
           <input value={detail.shoeSize || '—'} readOnly />
         </Field>
+        <Field label="所属业务">
+          <input value={businessLineLabel(detail.businessLine)} readOnly />
+        </Field>
+        <Field label="住宿方式">
+          <input value={residenceTypeLabel(detail.residenceType)} readOnly />
+        </Field>
+        <Field label="常住地址" className="span-2">
+          <input value={residenceLabel(detail.residenceType, detail.address)} readOnly />
+        </Field>
       </div>
 
       <div className="form-grid">
@@ -1285,6 +1344,9 @@ function EmployeeEditModal({
     birthday: detail.birthday || '',
     uniformSize: detail.uniformSize || '',
     shoeSize: detail.shoeSize || '',
+    businessLine: detail.businessLine || 'teahour',
+    residenceType: detail.residenceType || '',
+    address: detail.address || '',
     idNumber: '',
     bankAccount: '',
     storeIds: detail.stores.map((store) => store.id)
@@ -1320,6 +1382,21 @@ function EmployeeEditModal({
     if (form.birthday && form.birthday !== (detail.birthday || '')) body.birthday = form.birthday;
     if (form.uniformSize && form.uniformSize !== detail.uniformSize) body.uniformSize = form.uniformSize;
     if (form.shoeSize && form.shoeSize !== detail.shoeSize) body.shoeSize = form.shoeSize;
+    if (form.businessLine && form.businessLine !== detail.businessLine) {
+      body.businessLine = form.businessLine as EmployeeBusinessLine;
+    }
+    const residenceType = form.residenceType as '' | 'dorm' | 'self';
+    const address = residenceType === 'dorm' ? '' : form.address.trim();
+    if (residenceType === 'self' && !address) {
+      setLocalError('请填写常住地址');
+      return;
+    }
+    if (address.length > 120) {
+      setLocalError('常住地址最多 120 个字');
+      return;
+    }
+    if (residenceType && residenceType !== detail.residenceType) body.residenceType = residenceType;
+    if (residenceType !== 'dorm' && address !== detail.address) body.address = address;
     if (form.idNumber.trim()) body.idNumber = form.idNumber.trim().toUpperCase();
     if (form.bankAccount.trim()) body.bankAccount = form.bankAccount.trim();
     const current = detail.stores.map((store) => store.id).sort().join(',');
@@ -1399,6 +1476,37 @@ function EmployeeEditModal({
               </option>
             ))}
           </select>
+        </Field>
+        <Field label="所属业务">
+          <select
+            value={form.businessLine}
+            onChange={(event) => patch({ businessLine: event.target.value as EmployeeBusinessLine })}
+          >
+            {BUSINESS_LINE_OPTIONS.map((item) => (
+              <option key={item.value} value={item.value}>
+                {item.label}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="住宿方式">
+          <select
+            value={form.residenceType}
+            onChange={(event) => patch({ residenceType: event.target.value as '' | 'dorm' | 'self' })}
+          >
+            <option value="">未填写</option>
+            <option value="dorm">住宿舍</option>
+            <option value="self">自己填住址</option>
+          </select>
+        </Field>
+        <Field label="常住地址" className="span-2">
+          <input
+            value={form.residenceType === 'dorm' ? '' : form.address}
+            disabled={form.residenceType !== 'self'}
+            maxLength={120}
+            placeholder={form.residenceType === 'dorm' ? '住宿舍无需填写地址' : '选择「自己填住址」后填写'}
+            onChange={(event) => patch({ address: event.target.value })}
+          />
         </Field>
         <div className="span-2">
           <div className="cust-sheet-label">合作门店</div>

@@ -60,6 +60,48 @@ describe('考勤月报', () => {
     managerToken = await h.login(ACCOUNTS.managerSh);
     staffToken = await h.login(ACCOUNTS.staffSh);
 
+    // 非时叙（轻疗）在职人员：即使有班次和计时，也不能混进时叙月报
+    await h.prisma.user.create({
+      data: { id: 'u-ql', name: '轻疗测试', username: '13800009999', passwordHash: 'x', active: true, allStores: false }
+    });
+    await h.prisma.userStore.create({ data: { userId: 'u-ql', storeId: 'sh' } });
+    await h.prisma.employee.create({
+      data: {
+        id: 'EMP-ql-test',
+        realName: '轻疗测试',
+        nickname: '轻测',
+        phone: '13800009999',
+        status: 'active',
+        businessLine: 'qingliao',
+        userId: 'u-ql',
+        stores: { create: { storeId: 'sh' } }
+      }
+    });
+    await h.prisma.plannedShift.create({
+      data: {
+        id: 'ps-report-ql',
+        storeId: store,
+        userId: 'u-ql',
+        employeeId: 'EMP-ql-test',
+        businessDate: day(10),
+        startMin: 540,
+        endMin: 1080
+      }
+    });
+    await h.prisma.workSession.create({
+      data: {
+        id: 'ws-report-ql',
+        storeId: store,
+        userId: 'u-ql',
+        businessDate: day(10),
+        clockInAt: at(day(10), 9),
+        clockOutAt: at(day(10), 17),
+        inLat: 31.176,
+        inLng: 121.459,
+        status: 'closed'
+      }
+    });
+
     // 10 号：排 9 小时、实际 8 小时 → 短时
     await h.prisma.plannedShift.create({
       data: { id: `ps-report-1`, storeId: store, userId: 'u-gu', businessDate: day(10), startMin: 540, endMin: 1080 }
@@ -166,6 +208,15 @@ describe('考勤月报', () => {
       shortDays: 1,
       unresolvedCount: 1
     });
+  });
+
+  it('非时叙人员不进入月报名单，即使有班次或计时', async () => {
+    const res = await getReport(managerToken, `?storeId=${store}&month=${month}`);
+    expect(res.status).toBe(200);
+    const rows = (res.body as Report).rows;
+    expect(rows.some((row) => row.name.includes('轻疗测试'))).toBe(false);
+    expect(rows.some((row) => row.userId === 'u-ql')).toBe(false);
+    expect(rows.some((row) => (row as unknown as { employeeId: string }).employeeId === 'EMP-ql-test')).toBe(false);
   });
 
   it('月报只核工时，不带金额字段', async () => {

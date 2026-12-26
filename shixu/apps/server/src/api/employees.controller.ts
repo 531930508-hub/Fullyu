@@ -56,6 +56,9 @@ const updateSchema = z.object({
   bankAccount: z.string().trim().optional(),
   uniformSize: z.string().trim().optional(),
   shoeSize: z.string().trim().optional(),
+  residenceType: z.enum(['dorm', 'self']).optional(),
+  address: z.string().trim().max(120, '常住地址最多 120 个字').optional(),
+  businessLine: z.enum(['teahour', 'qingliao', 'presence', 'other']).optional(),
   storeIds: z.array(z.string().min(1)).min(1).optional()
 });
 

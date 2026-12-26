@@ -28,6 +28,9 @@ describe('员工管理与入职审核', () => {
     bankAccount: '6222020202020202',
     uniformSize: 'M',
     shoeSize: '42',
+    residenceType: 'self',
+    address: '上海市徐汇区测试路 1 号',
+    businessLine: 'teahour',
     idFront: { base64: JPEG, contentType: 'image/jpeg' },
     idBack: { base64: JPEG, contentType: 'image/jpeg' },
     consent: true,
@@ -118,6 +121,16 @@ describe('员工管理与入职审核', () => {
     const badId = await submit(token, onboardBody({ idNumber: '310101199503121231' }));
     expect(badId.status).toBe(400);
 
+    const missingResidence = await submit(token, onboardBody({ residenceType: '' }));
+    expect(missingResidence.status).toBe(400);
+    expect(missingResidence.body.message).toContain('住宿方式');
+    const missingAddress = await submit(token, onboardBody({ residenceType: 'self', address: '   ' }));
+    expect(missingAddress.status).toBe(400);
+    expect(missingAddress.body.message).toContain('常住地址');
+    const missingBusiness = await submit(token, onboardBody({ businessLine: '' }));
+    expect(missingBusiness.status).toBe(400);
+    expect(missingBusiness.body.message).toContain('所属业务');
+
     const ok = await submit(token, onboardBody());
     expect(ok.status).toBe(201);
     expect(ok.body.employeeId).toMatch(/^EMP/);
@@ -129,6 +142,9 @@ describe('员工管理与入职审核', () => {
     expect(employee.status).toBe('review');
     expect(employee.nickname).toBe('小测');
     expect(employee.shoeSize).toBe('42');
+    expect(employee.residenceType).toBe('self');
+    expect(employee.address).toBe('上海市徐汇区测试路 1 号');
+    expect(employee.businessLine).toBe('teahour');
 
     const stored = await h.prisma.employeePrivate.findUniqueOrThrow({ where: { employeeId: employee.id } });
     // 库里必须是密文，且能解回原文
@@ -164,6 +180,9 @@ describe('员工管理与入职审核', () => {
     expect(detail.body.sensitive.canView).toBe(true);
     expect(detail.body.sensitive.idNumber).toBe(ID_NUMBER);
     expect(detail.body.sensitive.bankAccount).toBe('6222020202020202');
+    expect(detail.body.residenceType).toBe('self');
+    expect(detail.body.address).toBe('上海市徐汇区测试路 1 号');
+    expect(detail.body.businessLine).toBe('teahour');
 
     // 证件照与审核仍要求 hr:sensitive：财务已没有该权限，超管可以。
     const financeDoc = await h.api('get', `/admin/employees/${employee.id}/documents/idFront`, financeToken);
@@ -358,6 +377,25 @@ describe('员工管理与入职审核', () => {
     const badShoe = await h.api('patch', `/admin/employees/${id}`, superToken, { shoeSize: '50' });
     expect(badShoe.status).toBe(400);
     expect(badShoe.body.message).toContain('鞋码');
+
+    const dorm = await h.api('patch', `/admin/employees/${id}`, superToken, {
+      residenceType: 'dorm',
+      address: '住宿舍时地址应被清空'
+    });
+    expect(dorm.status).toBe(200);
+    expect(dorm.body.residenceType).toBe('dorm');
+    expect(dorm.body.address).toBe('');
+    const missingSelfAddress = await h.api('patch', `/admin/employees/${id}`, superToken, {
+      residenceType: 'self',
+      address: ''
+    });
+    expect(missingSelfAddress.status).toBe(400);
+    expect(missingSelfAddress.body.message).toContain('常住地址');
+    const business = await h.api('patch', `/admin/employees/${id}`, superToken, { businessLine: 'qingliao' });
+    expect(business.status).toBe(200);
+    expect(business.body.businessLine).toBe('qingliao');
+    const badBusiness = await h.api('patch', `/admin/employees/${id}`, superToken, { businessLine: 'unknown' });
+    expect(badBusiness.status).toBe(400);
 
     // 生日与身份证不一致 → 400
     const mismatch = await h.api('patch', `/admin/employees/${id}`, superToken, {

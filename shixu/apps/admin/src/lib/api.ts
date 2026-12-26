@@ -413,6 +413,9 @@ export const api = {
       bankAccount?: string;
       uniformSize?: string;
       shoeSize?: string;
+      residenceType?: 'dorm' | 'self';
+      address?: string;
+      businessLine?: import('./types').EmployeeBusinessLine;
       storeIds?: string[];
     }
   ) => request<import('./types').EmployeeDetail>(`/admin/employees/${id}`, { method: 'PATCH', body }),
@@ -446,6 +449,9 @@ export const api = {
       bankAccount: string;
       uniformSize: string;
       shoeSize: string;
+      residenceType: 'dorm' | 'self';
+      address?: string;
+      businessLine: import('./types').EmployeeBusinessLine;
       idFront: import('./types').OnboardPhoto;
       idBack: import('./types').OnboardPhoto;
       consent: true;

@@ -971,6 +971,8 @@ export type SettlementList = {
 /* ------------------------------ 员工管理 ------------------------------ */
 
 export type EmployeeStatus = 'review' | 'active' | 'suspended' | 'left' | 'rejected';
+export type EmployeeBusinessLine = 'teahour' | 'qingliao' | 'presence' | 'other';
+export type EmployeeResidenceType = '' | 'dorm' | 'self';
 
 export type EmployeeDocument = {
   id: string;
@@ -992,6 +994,9 @@ export type EmployeeRow = {
   birthday: string | null;
   uniformSize: string;
   shoeSize: string;
+  residenceType: EmployeeResidenceType;
+  address: string;
+  businessLine: EmployeeBusinessLine;
   status: EmployeeStatus;
   hireDate: string | null;
   leaveDate: string | null;

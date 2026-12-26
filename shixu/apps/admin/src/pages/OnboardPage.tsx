@@ -3,7 +3,8 @@ import { useParams } from 'react-router-dom';
 import { api, ApiError } from '../lib/api';
 import { prepareProductImage } from '../lib/image';
 import { Segmented, Spinner } from '../components/ui';
-import type { OnboardInfo, OnboardPhoto } from '../lib/types';
+import { BUSINESS_LINE_OPTIONS } from '../lib/employeeMeta';
+import type { EmployeeBusinessLine, OnboardInfo, OnboardPhoto } from '../lib/types';
 
 const UNIFORM_SIZES = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'];
 const SHOE_SIZES = ['34', '35', '36', '37', '38', '39', '40', '41', '42', '43', '44', '45', '46', '47'];
@@ -19,6 +20,9 @@ const EMPTY_FORM = {
   bankAccount: '',
   uniformSize: '',
   shoeSize: '',
+  businessLine: '' as '' | EmployeeBusinessLine,
+  residenceType: '' as '' | 'dorm' | 'self',
+  address: '',
   consent: false
 };
 
@@ -83,6 +87,12 @@ export function OnboardPage() {
     if (!/^\d{16,19}$/.test(form.bankAccount.replace(/\s+/g, ''))) return setError('银行卡号应为 16–19 位数字');
     if (!form.uniformSize) return setError('请选择衣服尺码');
     if (!form.shoeSize) return setError('请选择鞋码');
+    if (!form.businessLine) return setError('请选择所属业务');
+    if (form.residenceType !== 'dorm' && form.residenceType !== 'self') return setError('请选择住宿方式');
+    if (form.residenceType === 'self') {
+      if (!form.address.trim()) return setError('请填写常住地址');
+      if (form.address.trim().length > 120) return setError('常住地址最多 120 个字');
+    }
     if (!photos.idFront) return setError('请上传身份证正面');
     if (!photos.idBack) return setError('请上传身份证反面');
     if (!form.consent) return setError('请先同意个人信息采集说明');
@@ -100,6 +110,9 @@ export function OnboardPage() {
         bankAccount: form.bankAccount.replace(/\s+/g, ''),
         uniformSize: form.uniformSize,
         shoeSize: form.shoeSize,
+        residenceType: form.residenceType as 'dorm' | 'self',
+        address: form.residenceType === 'dorm' ? '' : form.address.trim(),
+        businessLine: form.businessLine as EmployeeBusinessLine,
         idFront: photos.idFront,
         idBack: photos.idBack,
         consent: true
@@ -249,6 +262,43 @@ export function OnboardPage() {
                   ))}
                 </select>
               </label>
+              <label className="field">
+                <span className="field-label">所属业务</span>
+                <select
+                  value={form.businessLine}
+                  onChange={(event) => patch({ businessLine: event.target.value as '' | EmployeeBusinessLine })}
+                >
+                  <option value="">请选择</option>
+                  {BUSINESS_LINE_OPTIONS.map((item) => (
+                    <option key={item.value} value={item.value}>
+                      {item.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div className="field">
+                <span className="field-label">住宿方式</span>
+                <Segmented
+                  value={form.residenceType}
+                  onChange={(next) => patch({ residenceType: next as '' | 'dorm' | 'self' })}
+                  options={[
+                    { value: 'dorm', label: '住宿舍' },
+                    { value: 'self', label: '自己填住址' }
+                  ]}
+                  ariaLabel="住宿方式"
+                />
+              </div>
+              {form.residenceType === 'self' ? (
+                <label className="field">
+                  <span className="field-label">常住地址</span>
+                  <input
+                    value={form.address}
+                    maxLength={120}
+                    onChange={(event) => patch({ address: event.target.value })}
+                    placeholder="请填写详细住址"
+                  />
+                </label>
+              ) : null}
             </div>
 
             <h3 style={{ fontSize: 16, margin: '18px 0 8px' }}>身份证照片</h3>

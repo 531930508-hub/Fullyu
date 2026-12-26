@@ -30,6 +30,13 @@ const submitSchema = z.object({
   shoeSize: z.enum(['34', '35', '36', '37', '38', '39', '40', '41', '42', '43', '44', '45', '46', '47'], {
     errorMap: () => ({ message: '请选择鞋码' })
   }),
+  residenceType: z.enum(['dorm', 'self'], {
+    errorMap: () => ({ message: '请选择住宿方式' })
+  }),
+  address: z.string().trim().max(120, '常住地址最多 120 个字').optional().default(''),
+  businessLine: z.enum(['teahour', 'qingliao', 'presence', 'other'], {
+    errorMap: () => ({ message: '请选择所属业务' })
+  }),
   idFront: photoSchema,
   idBack: photoSchema,
   consent: z.literal(true, { errorMap: () => ({ message: '请先同意个人信息采集说明' }) })

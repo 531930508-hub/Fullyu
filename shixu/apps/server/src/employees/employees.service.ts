@@ -37,6 +37,8 @@ import {
 
 const UNIFORM_SIZES = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'];
 const SHOE_SIZES = ['34', '35', '36', '37', '38', '39', '40', '41', '42', '43', '44', '45', '46', '47'];
+const RESIDENCE_TYPES = ['dorm', 'self'];
+const BUSINESS_LINES = ['teahour', 'qingliao', 'presence', 'other'];
 const PHONE_RE = /^1[3-9]\d{9}$/;
 const NICKNAME_RE = /^[\u4e00-\u9fa5]{2}$/;
 const NICKNAME_EN_RE = /^[A-Za-z][A-Za-z .'-]{0,29}$/;
@@ -69,6 +71,9 @@ export type OnboardSubmitInput = {
   bankAccount: string;
   uniformSize: string;
   shoeSize: string;
+  residenceType: 'dorm' | 'self';
+  address?: string;
+  businessLine: 'teahour' | 'qingliao' | 'presence' | 'other';
   idFront: PhotoInput;
   idBack: PhotoInput;
   consent: true;
@@ -96,6 +101,9 @@ export type EmployeeUpdateInput = {
   bankAccount?: string;
   uniformSize?: string;
   shoeSize?: string;
+  residenceType?: 'dorm' | 'self';
+  address?: string;
+  businessLine?: 'teahour' | 'qingliao' | 'presence' | 'other';
   storeIds?: string[];
 };
 
@@ -229,6 +237,9 @@ export class EmployeesService {
       birthday: row.birthday,
       uniformSize: row.uniformSize,
       shoeSize: row.shoeSize,
+      residenceType: row.residenceType,
+      address: row.address,
+      businessLine: row.businessLine,
       status: row.status,
       hireDate: row.hireDate,
       leaveDate: row.leaveDate,
@@ -423,6 +434,13 @@ export class EmployeesService {
     if (!UNIFORM_SIZES.includes(uniformSize)) throw badRequest('请选择衣服尺码');
     const shoeSize = input.shoeSize.trim();
     if (!SHOE_SIZES.includes(shoeSize)) throw badRequest('请选择鞋码');
+    const residenceType = input.residenceType?.trim();
+    if (!RESIDENCE_TYPES.includes(residenceType)) throw badRequest('请选择住宿方式');
+    const address = residenceType === 'dorm' ? '' : (input.address || '').trim();
+    if (residenceType === 'self' && !address) throw badRequest('请填写常住地址');
+    if (address.length > 120) throw badRequest('常住地址最多 120 个字');
+    const businessLine = input.businessLine?.trim();
+    if (!BUSINESS_LINES.includes(businessLine)) throw badRequest('请选择所属业务');
 
     const nicknameTaken = await this.prisma.employee.findUnique({ where: { nicknameKey: nickname } });
     if (nicknameTaken) throw conflict('这个花名已经被使用，请换一个');
@@ -470,6 +488,9 @@ export class EmployeesService {
             birthday,
             uniformSize,
             shoeSize,
+            residenceType,
+            address,
+            businessLine,
             status: EMPLOYEE_STATUS.review,
             stores: { create: storeIds.map((storeId) => ({ storeId })) }
           }
@@ -691,6 +712,35 @@ export class EmployeesService {
       if (shoeSize !== row.shoeSize) {
         data.shoeSize = shoeSize;
         changes.push('鞋码');
+      }
+    }
+
+    const residenceType = input.residenceType?.trim();
+    if (residenceType !== undefined && !RESIDENCE_TYPES.includes(residenceType)) {
+      throw badRequest('请选择住宿方式');
+    }
+    const addressInput = input.address?.trim();
+    if (residenceType !== undefined || addressInput !== undefined) {
+      const nextType = residenceType ?? row.residenceType;
+      const nextAddress = nextType === 'dorm' ? '' : (addressInput ?? row.address).trim();
+      if (nextType === 'self' && !nextAddress) throw badRequest('请填写常住地址');
+      if (nextAddress.length > 120) throw badRequest('常住地址最多 120 个字');
+      if (nextType !== row.residenceType) {
+        data.residenceType = nextType;
+        changes.push('住宿方式');
+      }
+      if (nextAddress !== row.address) {
+        data.address = nextAddress;
+        changes.push('常住地址');
+      }
+    }
+
+    const businessLine = input.businessLine?.trim();
+    if (businessLine !== undefined) {
+      if (!BUSINESS_LINES.includes(businessLine)) throw badRequest('请选择所属业务');
+      if (businessLine !== row.businessLine) {
+        data.businessLine = businessLine;
+        changes.push('所属业务');
       }
     }
 

@@ -1001,6 +1001,11 @@ model Employee {
   birthday      String?
   uniformSize   String   @default("") @map("uniform_size")
   shoeSize      String   @default("") @map("shoe_size")
+  /// dorm | self；空串为存量未采集
+  residenceType String   @default("") @map("residence_type")
+  address       String   @default("") @map("address")
+  /// teahour | qingliao | presence | other；只有 teahour 进入时叙排班
+  businessLine  String   @default("teahour") @map("business_line")
   /// review | active | suspended | left | rejected
   status        String   @default("review")
   hireDate      String?  @map("hire_date")
