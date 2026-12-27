@@ -4,6 +4,7 @@ import com.macro.mall.controller.RoundScheduleController;
 import com.macro.mall.entity.ReceptionQueue;
 import com.macro.mall.entity.ShopQueueBaseline;
 import com.macro.mall.entity.ShopQueueCursor;
+import com.macro.mall.entity.ShopQueueDayOrder;
 import com.macro.mall.enums.ReceptionQueueAction;
 import org.junit.jupiter.api.Test;
 
@@ -36,6 +37,10 @@ class QueueBaselineContractTest {
         assertEquals(LocalDate.class, ShopQueueBaseline.class.getDeclaredField("effectiveFrom").getType());
         assertEquals(Long.class, ShopQueueCursor.class.getDeclaredField("lastStartMassagistId").getType());
         assertEquals(LocalDate.class, ShopQueueCursor.class.getDeclaredField("lastStartDate").getType());
+        assertEquals(Long.class, ShopQueueDayOrder.class.getDeclaredField("shopId").getType());
+        assertEquals(LocalDate.class, ShopQueueDayOrder.class.getDeclaredField("day").getType());
+        assertEquals(Long.class, ShopQueueDayOrder.class.getDeclaredField("massagistId").getType());
+        assertEquals(Integer.class, ShopQueueDayOrder.class.getDeclaredField("position").getType());
     }
 
     @Test
@@ -80,5 +85,18 @@ class QueueBaselineContractTest {
         assertFalse(service.contains("setSequence(100)"), "新人/调店不再写 sequence=100 触发全员重排");
         assertTrue(service.contains("appendMember"), "新人走基准末尾追加");
         assertTrue(service.contains("transferMember"), "永久调店写目标店基准");
+    }
+
+    @Test
+    void dailyChainMigrationAndProdVersionExist() throws Exception {
+        String sql = read("sql", "2026-12-27-queue-daily-chain.sql");
+        assertTrue(sql.replace(" ", "").contains("DATABASE()='tou_mall_test'"));
+        assertTrue(sql.contains("s_shop_queue_day_order"));
+        assertTrue(sql.contains("CREATE TABLE IF NOT EXISTS"));
+        Path prod = Paths.get("..", "sql", "prod", "2026-12-27-queue-daily-chain.sql");
+        assertTrue(Files.exists(prod));
+        String prodSql = new String(Files.readAllBytes(prod), StandardCharsets.UTF_8);
+        assertTrue(prodSql.contains("IF(DATABASE()<>'', 1, 0)"));
+        assertTrue(prodSql.contains("s_shop_queue_day_order"));
     }
 }

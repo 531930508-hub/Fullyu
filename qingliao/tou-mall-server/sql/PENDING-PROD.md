@@ -634,3 +634,12 @@ STATISTICS` 判存量，可重复执行；`sql/prod/` 已由 `scripts/make-prod-
   `RoundScheduleController` 新增 `POST /queue/reorder`、`/queue/baseline`、`/queue/restore`（默认次日生效），审计写 `REORDER`/`RESTORE` 流水。
 - **已发布（2026-12-24，`3ba76ad6`）**：后端 jar 311,900,605 B、sha256 `bd09173b…4641`（`Implementation-Build: 3ba76ad6…`，JDK17 release=8 / class major 52），备份 `/server/java/fully/backup/20261224-114833/`，新 PID 1902970，`HEALTH_OK`；管理端 dist 标记 27/27、sha256 `852d5a86…7dcb`，备份 `dist.bak-20261224-115113`，公网 `build-info` 回读 `commit=3ba76ad6 / env=prod / markers=27`；新接口未登录返回业务 401，新分块 `40.d41dbfeb…` 公网 200。完整记录见 `docs/ops/生产上线手册.md` §36。
 - **回滚**：jar `./scripts/rollback-prod-code.sh --jar-dir 20261224-114833`；dist 切回 `/server/www/fully/dist.bak-20261224-115113`；旧 jar 不读新表/新列，SQL 无需回滚，新表与 `base_seq` 可保留（回滚后新表停更）。
+
+## 二十三、2026-12-27：轮牌改为「固定槽位顺序环 + 每日顺序快照」—— 待发布（未执行）
+
+- **SQL**：`sql/2026-12-27-queue-daily-chain.sql`（生产版 `sql/prod/2026-12-27-queue-daily-chain.sql` 已生成并 `--check` 通过）。
+  新建 `s_shop_queue_day_order`（`shop_id + day + massagist_id` 唯一，`position` 当天服务队基准顺序快照）。纯加表，可先于换 jar 执行；守卫按 `tou_mall_test`，可重复执行。
+- **代码**：`QueueBaselineService` 改为固定槽位顺序环 + 每日快照：当天头排次日到尾排；休假/调出保留槽位，回岗/调回回原位；首次调入新店置前，新人进环尾；当天手动整队保存会改写当天快照与环内在场人槽位；未来日期只读预览不推其他日期顺序。旧 `s_shop_queue_cursor` 停用但表保留，旧基准表最新一版作为顺序环。
+- **前端**：`MassagistSortDrawer.vue` 收口为单「保存」，按完整列表调用 `POST /roundSchedule/queue/reorder`；移除恢复基准/整队重排/设为基准按钮和旧说明。
+- **上线顺序**：生产先跑 `sql/prod/2026-12-27-queue-daily-chain.sql`，再换后端 jar 与管理端 dist。
+- **回滚**：旧 jar 不读 `s_shop_queue_day_order`，换回旧 jar/dist 即可；新表可保留。

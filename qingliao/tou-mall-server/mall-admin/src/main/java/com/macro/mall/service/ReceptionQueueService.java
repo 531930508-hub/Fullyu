@@ -866,6 +866,9 @@ public class ReceptionQueueService extends BaseService<ReceptionQueueMapper, Rec
             }
             updateBatchById(update);
             saveLogs(logs);
+            if (kind == KIND_SERVICE) {
+                queueBaselineService.updateDayOrder(shopId, parseDay(day), new ArrayList<>(finalIds));
+            }
             massagistSchedulesService.clearMassgistSortMap(shopId);
             log.info("轮牌整队重排 shop={} day={} kind={} 人数={} 顺序={} operator={}",
                     shopId, day, kind, finalIds.size(), finalIds, operator);
@@ -1025,26 +1028,25 @@ public class ReceptionQueueService extends BaseService<ReceptionQueueMapper, Rec
     // ==================== 内部 ====================
 
     /**
-     * 当天起队顺序：基准顺序（版本化）+ 游标按人轮转，当天有班的人参与；调入本店者排最前。
-     *
-     * <p>不再用 massagist.sequence 按日历天取模轮换：名单一变相位全变的问题在这里消除。</p>
+     * 当天起队顺序：门店顺序环从今天头排开始取当天有班的人；已有当天快照直接用快照。
+     * 调入本店者（不在环里）排最前；persist=true 时才把当天顺序落成快照。
      */
-    private LinkedHashSet<Long> shiftOrder(String day, Long shopId, boolean advanceCursor) {
+    private LinkedHashSet<Long> shiftOrder(String day, Long shopId, boolean persist) {
         LinkedHashSet<Long> scheduled = new LinkedHashSet<>();
         for (MassagistSchedules s : massagistSchedulesService.simpleListByDateAndShopId(day, shopId)) {
             if (s.getMassagistId() != null) {
                 scheduled.add(s.getMassagistId());
             }
         }
-        List<Long> plan = queueBaselineService.planDay(shopId, parseDay(day), scheduled, advanceCursor);
+        List<Long> plan = queueBaselineService.planDay(shopId, parseDay(day), scheduled, persist);
         return new LinkedHashSet<>(plan);
     }
 
     private void initDay(String day, Long shopId, Collection<Long> candidateIds, int kind) {
         LocalDate queueDate = parseDay(day);
-        // 服务队起队时推进游标；同一天接待队复算时游标已指向当天起点，会取到同一份顺序
+        // 当天及未来实际起队时落当天顺序快照；接待队复用同一份快照后倒序
         LinkedHashSet<Long> order = shiftOrder(day, shopId,
-                kind == KIND_SERVICE && !queueDate.isBefore(LocalDate.now()));
+                !queueDate.isBefore(LocalDate.now()));
         if (queueDate.isBefore(LocalDate.now())) {
             // 历史日期补建：按当天真实的上下钟顺序回填，别拿今天的班次顺序糊历史
             LinkedHashSet<Long> actual = actualAssignOrder(shopId, queueDate);

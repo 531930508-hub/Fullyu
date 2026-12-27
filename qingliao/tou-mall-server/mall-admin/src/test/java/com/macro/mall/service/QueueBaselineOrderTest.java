@@ -9,81 +9,80 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
- * 版本化基准 + 按人游标的轮转口径（纯函数）：
- * 新人追加末尾不打乱老人相对顺序；休假保留基准槽位、回来回原位；漏了几天按基准步数推进。
+ * 门店固定槽位顺序环 + 每日左移口径（纯函数）：
+ * 当天头排次日到尾排；休假/调出保留槽位，回来回原位；首次调入排最前。
  */
 class QueueBaselineOrderTest {
 
     @Test
-    void firstDayStartsFromFirstPresentInBaseline() {
+    void firstDayStartsFromFirstPresentInRing() {
         assertEquals(Arrays.asList(1L, 2L, 3L),
-                QueueBaselineService.dailyOrder(Arrays.asList(1L, 2L, 3L), Arrays.asList(1L, 2L, 3L), null, 0));
+                QueueBaselineService.nextDayOrder(Arrays.asList(1L, 2L, 3L), null, Arrays.asList(1L, 2L, 3L)));
     }
 
     @Test
-    void cursorAdvancesByPersonNotCalendarPhase() {
-        // 昨天起点是 2 → 今天从 3 开始
+    void yesterdayHeadMovesToTailToday() {
+        // 昨天 [1,2,3]，头排 1 → 今天 [2,3,1]
+        assertEquals(Arrays.asList(2L, 3L, 1L),
+                QueueBaselineService.nextDayOrder(Arrays.asList(1L, 2L, 3L), 1L, Arrays.asList(1L, 2L, 3L)));
+        // 再下一天头排 2 → [3,1,2]
         assertEquals(Arrays.asList(3L, 1L, 2L),
-                QueueBaselineService.dailyOrder(Arrays.asList(1L, 2L, 3L), Arrays.asList(1L, 2L, 3L), 2L, 1));
+                QueueBaselineService.nextDayOrder(Arrays.asList(1L, 2L, 3L), 2L, Arrays.asList(1L, 2L, 3L)));
     }
 
     @Test
     void newHireAppendedAtTailDoesNotChangeExistingRelativeOrder() {
-        List<Long> baseline = Arrays.asList(1L, 2L, 3L, 4L);
-        List<Long> present = Arrays.asList(1L, 2L, 3L, 4L);
-
-        // 昨天起点 3（基准末尾）：新人 4 追加在基准末尾，按基准循环顺序从 4 开始
-        List<Long> order = QueueBaselineService.dailyOrder(baseline, present, 3L, 1);
-
-        assertEquals(Arrays.asList(4L, 1L, 2L, 3L), order, "新人排基准末尾，老人相对顺序 1→2→3 原样保留");
+        List<Long> ring = Arrays.asList(1L, 2L, 3L, 4L);
+        List<Long> order = QueueBaselineService.nextDayOrder(ring, 3L, ring);
+        assertEquals(Arrays.asList(4L, 1L, 2L, 3L), order);
         assertEquals(Arrays.asList(1L, 2L, 3L),
                 order.stream().filter(id -> id != 4L).collect(java.util.stream.Collectors.toList()),
-                "去掉新人后，老人的相对顺序和未加新人时一致");
+                "去掉新人后，老人的相对顺序不变");
     }
 
     @Test
-    void newHireDoesNotShiftExistingRotationWhenInsertedAfterAnchor() {
-        // 昨天起点 1 → 今天该 2 开始；新人 4 在末尾，今天仍从 2 开始
-        List<Long> order = QueueBaselineService.dailyOrder(
-                Arrays.asList(1L, 2L, 3L, 4L), Arrays.asList(1L, 2L, 3L, 4L), 1L, 1);
-        assertEquals(Arrays.asList(2L, 3L, 4L, 1L), order);
+    void leaveSkipsPersonButKeepsSlotForReturn() {
+        List<Long> ring = Arrays.asList(1L, 2L, 3L);
+        // 昨天 [1,2,3] 头排 1；今天 2 休假 → 跳过 2，[3,1]
+        List<Long> onLeaveDay = QueueBaselineService.nextDayOrder(ring, 1L, Arrays.asList(1L, 3L));
+        assertEquals(Arrays.asList(3L, 1L), onLeaveDay);
+
+        // 今天头排 3；明天 2 回来 → 从 3 后面继续 [1,2,3]，2 回到原槽位而不是队尾
+        List<Long> backDay = QueueBaselineService.nextDayOrder(ring, 3L, Arrays.asList(1L, 2L, 3L));
+        assertEquals(Arrays.asList(1L, 2L, 3L), backDay);
     }
 
     @Test
-    void leaveKeepsBaselineSlotAndReturningPersonComesBackToSameSlot() {
-        List<Long> baseline = Arrays.asList(1L, 2L, 3L);
-        // 昨天起点 1 → 今天本应 2 开始；2 休假，3 顶上先接 [3,1]
-        List<Long> onLeaveDay = QueueBaselineService.dailyOrder(baseline, Arrays.asList(1L, 3L), 1L, 1);
-        assertEquals(Arrays.asList(3L, 1L), onLeaveDay, "休假的人不参与当天队列，其他人按基准顺序轮转");
+    void transferredOutRetainsSlotAndReturningRestoresPosition() {
+        List<Long> ring = Arrays.asList(1L, 2L, 3L, 4L);
+        // 昨天 [1,2,3,4] 头排 1；今天 3 调出 → [2,4,1]
+        List<Long> outDay = QueueBaselineService.nextDayOrder(ring, 1L, Arrays.asList(1L, 2L, 4L));
+        assertEquals(Arrays.asList(2L, 4L, 1L), outDay);
 
-        // 游标推进到当天实际起点 3；第二天 2 回来：从 3 后一位开始 → 1,2,3，2 回到原槽位
-        List<Long> backDay = QueueBaselineService.dailyOrder(baseline, Arrays.asList(1L, 2L, 3L), 3L, 1);
-        assertEquals(Arrays.asList(1L, 2L, 3L), backDay, "休假保留基准槽位，回来后原位");
+        // 今天头排 2；明天 3 调回 → 从 2 后面继续 [3,4,1,2]，3 回到原位
+        List<Long> returnDay = QueueBaselineService.nextDayOrder(ring, 2L, Arrays.asList(1L, 2L, 3L, 4L));
+        assertEquals(Arrays.asList(3L, 4L, 1L, 2L), returnDay);
     }
 
     @Test
-    void multipleMissedDaysAdvanceAcrossBaseline() {
-        // 游标停在 1，隔了 2 天：从 1 后走 2 步 → 3 开始
-        assertEquals(Arrays.asList(3L, 1L, 2L),
-                QueueBaselineService.dailyOrder(Arrays.asList(1L, 2L, 3L), Arrays.asList(1L, 2L, 3L), 1L, 2));
+    void inboundFromOtherShopStillGoesFirst() {
+        assertEquals(Arrays.asList(9L, 3L, 1L),
+                QueueBaselineService.dailyOrder(Arrays.asList(1L, 2L, 3L), Arrays.asList(9L, 1L, 3L), 2L, 1));
     }
 
     @Test
-    void sameDayRecomputeUsesCursorAnchorItself() {
-        // 同一天第二套队列按 steps=0 复算，起点就是锚点本身，不能再往后走
-        assertEquals(Arrays.asList(2L, 3L, 1L),
-                QueueBaselineService.dailyOrder(Arrays.asList(1L, 2L, 3L), Arrays.asList(1L, 2L, 3L), 2L, 0));
+    void manualAdjustmentOrderCanDriveNextDay() {
+        // 手工把今天调成 [2,1,3] 后，环在场槽位变为 [2,1,3]，明天从头排 2 后面开始 → [1,3,2]
+        List<Long> adjustedRing = Arrays.asList(2L, 1L, 3L);
+        assertEquals(Arrays.asList(1L, 3L, 2L),
+                QueueBaselineService.nextDayOrder(adjustedRing, 2L, Arrays.asList(1L, 2L, 3L)));
     }
 
     @Test
-    void unknownOrMissingPeopleAreTolerated() {
-        assertEquals(Arrays.asList(3L, 1L),
-                QueueBaselineService.dailyOrder(Arrays.asList(1L, 2L, 3L), Arrays.asList(1L, 3L), 2L, 1),
-                "锚点之后一位在岗，按基准顺序接上，休假的人不参与当天队列");
+    void emptyOrUnknownInputsAreTolerated() {
         assertEquals(Collections.emptyList(),
-                QueueBaselineService.dailyOrder(Collections.emptyList(), Collections.emptyList(), null, 0));
+                QueueBaselineService.nextDayOrder(Collections.emptyList(), null, Collections.emptyList()));
         assertEquals(Arrays.asList(9L),
-                QueueBaselineService.dailyOrder(Arrays.asList(1L), Arrays.asList(9L), 1L, 1),
-                "不在基准里的临时人员保留，不丢人");
+                QueueBaselineService.nextDayOrder(Arrays.asList(1L), 1L, Collections.singletonList(9L)));
     }
 }

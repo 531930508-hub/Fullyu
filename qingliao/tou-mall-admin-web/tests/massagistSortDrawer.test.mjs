@@ -56,29 +56,22 @@ test('拖拽后按数组顺序重排并标记已修改', () => {
   assert.equal(state.hasChange, true);
 });
 
-test('整队重排提交完整视觉顺序且不走旧 rerank', async () => {
+test('保存提交完整视觉顺序（含调入人员）并通知成功', async () => {
   const {state, calls, emitted} = setup();
   state.sortList = [{id: 2, order: 1}, {id: 1, order: 2}];
-  await state.handleReorder();
+  await state.onSubmit();
   assert.deepEqual(calls, [{api: 'reorder', args: [1, '2026-12-24', [9, 2, 1]]}]);
   assert.deepEqual(emitted, ['submit-success']);
 });
 
-test('设为基准只提交本店人员，恢复基准展示调整人数', async () => {
+test('顺序未变化时不发请求并提示', async () => {
   const {state, calls, notifications} = setup();
-  state.sortList = [{id: 2, order: 1}, {id: 1, order: 2}];
-  await state.handleSaveBaseline();
-  assert.deepEqual(calls, [{api: 'baseline', args: [1, [2, 1]]}]);
-  await state.handleRestoreBaseline();
-  assert.deepEqual(calls[1], {api: 'restore', args: [1, '2026-12-24']});
-  assert.equal(notifications[0], '已设为基准，次日生效');
-  assert.match(notifications[1], /调整 2 人/);
+  await state.onSubmit();
+  assert.equal(calls.length, 0);
+  assert.equal(notifications[0][1], '顺序没有变化');
 });
 
-test('取消确认不发请求', async () => {
-  const {state, calls} = setup(false);
-  await state.handleReorder();
-  await state.handleSaveBaseline();
-  await state.handleRestoreBaseline();
-  assert.equal(calls.length, 0);
+test('抽屉只保留保存与取消入口', () => {
+  assert.doesNotMatch(source, /恢复基准|整队重排|设为基准/);
+  assert.match(source, /@click="onSubmit"/);
 });

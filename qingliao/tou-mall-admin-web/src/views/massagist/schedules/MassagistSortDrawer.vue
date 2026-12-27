@@ -7,11 +7,8 @@
     <div class="MassagistSortDrawer" v-loading="loading">
 
       <div class="sort-tip">
-        拖拽行或点箭头调整顺序。当天调入本店的疗愈师固定排在最前（调店优先），本店只读。
-        <div><b>保存</b>：只对调改动的两个人，立即影响今天的队序，其他人的位置不变。</div>
-        <div><b>整队重排</b>：按当前列表重写今天的队序和结果编号，不改门店基准。</div>
-        <div><b>设为基准</b>：把当前顺序设为门店基准，默认次日生效，不影响今天已排好的队序。</div>
-        <div><b>恢复基准</b>：按门店基准重排今天的空闲人员，已上钟或正在服务的人位置不动。</div>
+        拖拽行或点箭头调整顺序，当天调入本店的疗愈师固定排在最前（只读）。
+        <div><b>保存</b>：立即生效，今天按新顺序排队，第二天继续从今天的头排往后顺延；休假、调出的人保留原位置。</div>
       </div>
 
       <div v-if="inboundList.length" class="sort-locked">
@@ -61,9 +58,6 @@
         <span v-else class="change-tip muted">可拖拽或点箭头调整顺序</span>
         <div class="footer-actions">
           <el-button icon="el-icon-close" @click="handleClose">取 消</el-button>
-          <el-button icon="el-icon-refresh" @click="handleRestoreBaseline" :loading="restoreLoading">恢复基准</el-button>
-          <el-button icon="el-icon-sort" @click="handleReorder" :loading="reorderLoading">整队重排</el-button>
-          <el-button icon="el-icon-date" @click="handleSaveBaseline" :loading="baselineLoading">设为基准</el-button>
           <el-button icon="el-icon-check" type="primary" @click="onSubmit" :loading="saving">保 存</el-button>
         </div>
       </div>
@@ -87,13 +81,10 @@ export default {
       dialogVisible: false,
       loading: false,
       saving: false,
-      reorderLoading: false,
-      baselineLoading: false,
-      restoreLoading: false,
       sortList: [],
       // 当天调入本店的人：档案在别的门店，固定置顶只读，不参与本店排序
       inboundList: [],
-      // 打开时的顺序，用来算拖拽后该跟谁交换
+      // 打开时的顺序，用来判断是否有改动
       originalList: [],
       hasChange: false,
       day: '',
@@ -171,19 +162,21 @@ export default {
     handleBottom(index) {
       this.moveItem(this.sortList[index], index + 2)
     },
-    /** 保存：只提交换了位置的人，逐个调用实时交换接口（一次只对调两个人） */
+    /** 保存：按当前完整顺序重写今天队序，并作为第二天开始的基准顺序 */
     async onSubmit() {
-      const changes = this.diffChanges()
-      if (!changes.length) {
+      if (!this.orderChanged()) {
         this.notify('提示', '顺序没有变化', 'info')
+        return
+      }
+      const massagistIdList = this.inboundList.concat(this.sortList).map(item => item.id)
+      if (!massagistIdList.length) {
+        this.notify('提示', '当前没有可调整的疗愈师', 'warning')
         return
       }
       this.saving = true
       this.showFullLoading('正在保存顺序')
       try {
-        for (const item of changes) {
-          await roundScheduleApi.swapQueue(this.shopId, this.day, item.current, item.original)
-        }
+        await roundScheduleApi.reorderQueue(this.shopId, this.day, massagistIdList)
         this.hideFullLoading()
         this.notifySuccess()
         this.$emit('submit-success')
@@ -193,98 +186,6 @@ export default {
         this.hideFullLoading()
       } finally {
         this.saving = false
-      }
-    },
-    /**
-     * 找出换了位置的人。
-     *
-     * <p>列表是按 order 渲染的，拖拽过程中 order 没变、变的只是「谁占了这个位置」。
-     * 所以按 order 排序后，当前位置上的人之间形成一个置换，再拆成两两交换：
-     * 「现在站这个位置的人 ↔ 原本站这个位置的人」。</p>
-     */
-    diffChanges() {
-      // 按 order 排好后的顺序 = 打开时的原顺序；逐个位置比对，不一致的两两交换
-      const current = this.sortList.slice().sort((a, b) => Number(a.order) - Number(b.order)).map(item => Number(item.id))
-      const changes = []
-      this.originalList.forEach((item, index) => {
-        if (current[index] === Number(item.id)) {
-          return
-        }
-        const occupant = current[index]
-        const backIndex = current.indexOf(Number(item.id))
-        changes.push({current: occupant, original: Number(item.id)})
-        current[backIndex] = occupant
-        current[index] = Number(item.id)
-      })
-      return changes
-    },
-    /** 整队重排：按当前列表重写今天的队序和结果编号，不改门店基准 */
-    async handleReorder() {
-      // 当天队列的完整视觉顺序：调入本店的人固定在最前，本店人员随后
-      const massagistIdList = this.inboundList.concat(this.sortList).map(item => item.id)
-      if (!massagistIdList.length) {
-        this.notify('提示', '当前没有可调整的本店疗愈师', 'warning')
-        return
-      }
-      try {
-        await this.notifyConfirm('整队重排会按当前列表重写今天的队序和结果编号（不改门店基准），确定继续吗？', '整队重排')
-      } catch (e) {
-        return
-      }
-      this.reorderLoading = true
-      this.showFullLoading()
-      try {
-        await roundScheduleApi.reorderQueue(this.shopId, this.day, massagistIdList)
-        this.notifySuccess('整队重排成功')
-        this.$emit('submit-success')
-        await this.fetchData()
-      } finally {
-        this.hideFullLoading()
-        this.reorderLoading = false
-      }
-    },
-    /** 设为基准：当前顺序写入门店基准，默认次日生效，不影响今天已起队的顺序 */
-    async handleSaveBaseline() {
-      const massagistIdList = this.sortList.map(item => item.id)
-      if (!massagistIdList.length) {
-        this.notify('提示', '当前没有可设为基准的本店疗愈师', 'warning')
-        return
-      }
-      try {
-        await this.notifyConfirm('将当前顺序设为门店基准，默认次日生效；不影响今天已经排好的队序，确定继续吗？', '设为基准')
-      } catch (e) {
-        return
-      }
-      this.baselineLoading = true
-      this.showFullLoading()
-      try {
-        await roundScheduleApi.saveQueueBaseline(this.shopId, massagistIdList)
-        this.notifySuccess('已设为基准，次日生效')
-        this.$emit('submit-success')
-        await this.fetchData()
-      } finally {
-        this.hideFullLoading()
-        this.baselineLoading = false
-      }
-    },
-    /** 恢复基准：只重排当天空闲人员，已上钟/在服务的人位置不动 */
-    async handleRestoreBaseline() {
-      try {
-        await this.notifyConfirm('恢复基准会按门店基准重排今天的空闲人员，已上钟或正在服务的人位置不动，确定继续吗？', '恢复基准')
-      } catch (e) {
-        return
-      }
-      this.restoreLoading = true
-      this.showFullLoading()
-      try {
-        const res = await roundScheduleApi.restoreQueueBaseline(this.shopId, this.day) || {}
-        const changed = Number(res.data) || 0
-        this.notifySuccess(changed > 0 ? `已恢复基准顺序，调整 ${changed} 人` : '当前空闲人员已符合基准顺序')
-        this.$emit('submit-success')
-        await this.fetchData()
-      } finally {
-        this.hideFullLoading()
-        this.restoreLoading = false
       }
     },
     async handleClose() {
