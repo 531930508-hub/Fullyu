@@ -412,12 +412,8 @@ public class DyPayController {
                         merOrdId, transStat, payload.getString("resp_code"));
                 return;
             }
-            Integer payType = 1;
-            String payChannel = PayChannel.WX_MINI;
-            if (!"T_MINIAPP".equals(payload.getString("trade_type"))) {
-                payType = 0;
-                payChannel = PayChannel.WX_WAP_SCAN;
-            }
+            Integer payType = payTypeForTradeType(payload.getString("trade_type"));
+            String payChannel = payChannelForTradeType(payload.getString("trade_type"));
             payGroupService.handlePaySuccess(cleanOrderSn(merOrdId), merOrdId,
                     payload.getBigDecimal("trans_amt"), hfSeqId,
                     payload.getString("party_order_id"), payload.getString("out_trans_id"), payChannel);
@@ -431,12 +427,8 @@ public class DyPayController {
                         merOrdId, transStat, payload.getString("resp_code"));
                 return;
             }
-            Integer payType = 1;
-            String payChannel = PayChannel.WX_MINI;
-            if (!"T_MINIAPP".equals(payload.getString("trade_type"))) {
-                payType = 0;
-                payChannel = PayChannel.WX_WAP_SCAN;
-            }
+            Integer payType = payTypeForTradeType(payload.getString("trade_type"));
+            String payChannel = payChannelForTradeType(payload.getString("trade_type"));
             brandCardPaymentService.handlePayCallback(merOrdId,
                     payload.getBigDecimal("trans_amt"), hfSeqId,
                     payload.getString("party_order_id"), payload.getString("out_trans_id"),
@@ -451,12 +443,8 @@ public class DyPayController {
                         merOrdId, transStat, payload.getString("resp_code"));
                 return;
             }
-            Integer payType = 1;
-            String payChannel = PayChannel.WX_MINI;
-            if (!"T_MINIAPP".equals(payload.getString("trade_type"))) {
-                payType = 0;
-                payChannel = PayChannel.WX_WAP_SCAN;
-            }
+            Integer payType = payTypeForTradeType(payload.getString("trade_type"));
+            String payChannel = payChannelForTradeType(payload.getString("trade_type"));
             jointBenefitService.handlePayCallback(merOrdId,
                     payload.getBigDecimal("trans_amt"), hfSeqId,
                     payload.getString("party_order_id"), payload.getString("out_trans_id"),
@@ -483,12 +471,8 @@ public class DyPayController {
                 response.sendError(400);
                 return;
             }
-            Integer payType = 1;
-            String payChannel = PayChannel.WX_MINI;
-            if (!"T_MINIAPP".equals(payload.getString("trade_type"))) {
-                payType = 0;
-                payChannel = PayChannel.WX_WAP_SCAN;
-            }
+            Integer payType = payTypeForTradeType(payload.getString("trade_type"));
+            String payChannel = payChannelForTradeType(payload.getString("trade_type"));
             Map<String, Object> paramMap = new HashMap<>();
             paramMap.put("mchOrderNo", merOrdId);
             paramMap.put("amount", transAmt.multiply(BigDecimal.valueOf(100))
@@ -620,6 +604,9 @@ public class DyPayController {
 
         // 临时替换支付方式， 直接生成公众号支付参数
         order.setPayChannel(PayChannel.WX_WAP_PAY);
+        if (!giftCardPaymentService.isPaymentSn(orderSn) && orderService.settlePreviousPayAttempt(order)) {
+            throw new ApiException("上一笔支付已确认成功，订单已入账，请刷新查看");
+        }
         Map<String, String> map = payService.generatePay(order, openId, order.getProductTitle());
         return CommonResult.success(map);
     }
@@ -645,6 +632,9 @@ public class DyPayController {
 
             // 临时替换支付方式， 直接生成支付参数
             order.setPayChannel(payChannel);
+            if (!giftCardPaymentService.isPaymentSn(orderSn) && orderService.settlePreviousPayAttempt(order)) {
+                throw new ApiException("上一笔支付已确认成功，订单已入账，请刷新查看");
+            }
             String codeUrl = null;
             Object code = redisService.get(payChannel + ":" + orderSn + "+" + order.getPayAmount());
             if (code != null) {
@@ -654,7 +644,7 @@ public class DyPayController {
                 Map<String, String> params = payService.generatePay(order, null, order.getProductTitle());
 
                 codeUrl = params.get("qrcode");
-                redisService.set(PayChannel.A_NATIVE + ":" + orderSn + "+" + order.getPayAmount(), codeUrl, 3600);
+                redisService.set(payChannel + ":" + orderSn + "+" + order.getPayAmount(), codeUrl, 3600);
             }
 
             //        String codeUrl = "https://qr.alipay.com/bax00990tv4j7w7ysrcj00d6";
@@ -839,6 +829,24 @@ public class DyPayController {
         }
         boolean settled = orderService.settleRefundByQuery(order, body.getString("hf_seq_id"));
         log.info("dougong 退款事件查单核实 orgRef={} settled={}", body.getString("org_req_seq_id"), settled);
+    }
+
+    /**
+     * 汇付通知里的 trade_type 才是真实渠道：支付宝正扫是 A_NATIVE，
+     * 不能因为「不是 T_MINIAPP」就统一记成公众号扫码。
+     */
+    static String payChannelForTradeType(String tradeType) {
+        if ("T_MINIAPP".equals(tradeType)) {
+            return PayChannel.WX_MINI;
+        }
+        if ("A_NATIVE".equals(tradeType)) {
+            return PayChannel.A_NATIVE;
+        }
+        return PayChannel.WX_WAP_SCAN;
+    }
+
+    static Integer payTypeForTradeType(String tradeType) {
+        return "T_MINIAPP".equals(tradeType) ? 1 : 0;
     }
 
     private String cleanOrderSn(String orderSn) {

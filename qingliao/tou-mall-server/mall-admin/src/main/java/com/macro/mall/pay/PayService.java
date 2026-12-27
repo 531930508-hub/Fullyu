@@ -126,7 +126,7 @@ public class PayService {
                 if (Objects.equals(retMap.get("retCode"), "FAIL")) {
                     throw new ApiException("支付失败");
                 }
-                registerPayAttempt(order, orderSn);
+                registerPayAttemptForChannel(order, orderSn, payChannel);
                 retMap.put("orderId", String.valueOf(order.getId()));
                 retMap.put("orderSn", orderSn);
                 retMap.put("payChannel", payChannel);
@@ -138,6 +138,18 @@ public class PayService {
                 throw new ApiException("支付失败: 支付平台异常");
             }
         }
+    }
+
+    /**
+     * 仅对真正在汇付下过单的渠道登记尝试单号。
+     * wx_wap_scan 只生成指向本地 wx.html 的码，汇付侧没有交易；
+     * 若也登记，会覆盖上一笔真实汇付尝试的单号，对账任务就再也查不到那笔。
+     */
+    void registerPayAttemptForChannel(Order order, String merOrdId, String payChannel) {
+        if (PayChannel.WX_WAP_SCAN.equals(payChannel)) {
+            return;
+        }
+        registerPayAttempt(order, merOrdId);
     }
 
     /**

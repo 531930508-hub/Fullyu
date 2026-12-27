@@ -2232,15 +2232,7 @@ public class OrderService extends BaseService<OrderMapper, Order> {
                 throw new ApiException("订单状态异常");
             }
 
-            // 换新尝试单号前先把上一笔收口：若上一次已扣款而通知和轮询都丢了，
-            // 单号一旦被覆盖，对账就只剩新单号可查，旧扣款将永远对不上。
-            // 退款轮回（payTime 非空/有已退金额）的单不在此列——旧交易的钱已经退回去了。
-            String prevMerOrdId = order.getMerOrdId();
-            BigDecimal prevRefunded = order.getHasRefundAmount();
-            if (!StringUtils.isEmpty(prevMerOrdId) && prevMerOrdId.contains("A")
-                    && order.getPayTime() == null
-                    && (prevRefunded == null || prevRefunded.signum() == 0)
-                    && settleByQuery(order, prevMerOrdId)) {
+            if (settlePreviousPayAttempt(order)) {
                 throw new ApiException("上一笔支付已确认成功，订单已入账，请刷新查看");
             }
 
@@ -2262,6 +2254,27 @@ public class OrderService extends BaseService<OrderMapper, Order> {
             Map<String, String> map = payService.generatePay(order, openId, product.getTitle());
             return map;
         }
+    }
+
+    /**
+     * 换新支付尝试单号前先把上一笔收口：若上一次已扣款而通知和轮询都丢了，
+     * 单号一旦被覆盖，对账就只剩新单号可查，旧扣款将永远对不上。
+     * 退款轮回（payTime 非空/有已退金额）的单不在此列——旧交易的钱已经退回去了。
+     *
+     * @return 上一笔已确认收款并入账返回 true
+     */
+    public boolean settlePreviousPayAttempt(Order order) {
+        if (order == null) {
+            return false;
+        }
+        String prevMerOrdId = order.getMerOrdId();
+        BigDecimal prevRefunded = order.getHasRefundAmount();
+        if (StringUtils.isEmpty(prevMerOrdId) || !prevMerOrdId.contains("A")
+                || order.getPayTime() != null
+                || (prevRefunded != null && prevRefunded.signum() != 0)) {
+            return false;
+        }
+        return settleByQuery(order, prevMerOrdId);
     }
 
     /**
