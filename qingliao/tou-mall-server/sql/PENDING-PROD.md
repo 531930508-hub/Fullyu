@@ -635,11 +635,13 @@ STATISTICS` 判存量，可重复执行；`sql/prod/` 已由 `scripts/make-prod-
 - **已发布（2026-12-24，`3ba76ad6`）**：后端 jar 311,900,605 B、sha256 `bd09173b…4641`（`Implementation-Build: 3ba76ad6…`，JDK17 release=8 / class major 52），备份 `/server/java/fully/backup/20261224-114833/`，新 PID 1902970，`HEALTH_OK`；管理端 dist 标记 27/27、sha256 `852d5a86…7dcb`，备份 `dist.bak-20261224-115113`，公网 `build-info` 回读 `commit=3ba76ad6 / env=prod / markers=27`；新接口未登录返回业务 401，新分块 `40.d41dbfeb…` 公网 200。完整记录见 `docs/ops/生产上线手册.md` §36。
 - **回滚**：jar `./scripts/rollback-prod-code.sh --jar-dir 20261224-114833`；dist 切回 `/server/www/fully/dist.bak-20261224-115113`；旧 jar 不读新表/新列，SQL 无需回滚，新表与 `base_seq` 可保留（回滚后新表停更）。
 
-## 二十三、2026-12-27：轮牌改为「固定槽位顺序环 + 每日顺序快照」—— 待发布（未执行）
+## 二十三、2026-12-27：轮牌改为「固定槽位顺序环 + 每日顺序快照」—— **已发布生产（`c37aa617`）**
 
 - **SQL**：`sql/2026-12-27-queue-daily-chain.sql`（生产版 `sql/prod/2026-12-27-queue-daily-chain.sql` 已生成并 `--check` 通过）。
   新建 `s_shop_queue_day_order`（`shop_id + day + massagist_id` 唯一，`position` 当天服务队基准顺序快照）。纯加表，可先于换 jar 执行；守卫按 `tou_mall_test`，可重复执行。
 - **代码**：`QueueBaselineService` 改为固定槽位顺序环 + 每日快照：当天头排次日到尾排；休假/调出保留槽位，回岗/调回回原位；首次调入新店置前，新人进环尾；当天手动整队保存会改写当天快照与环内在场人槽位；未来日期只读预览不推其他日期顺序。旧 `s_shop_queue_cursor` 停用但表保留，旧基准表最新一版作为顺序环。
 - **前端**：`MassagistSortDrawer.vue` 收口为单「保存」，按完整列表调用 `POST /roundSchedule/queue/reorder`；移除恢复基准/整队重排/设为基准按钮和旧说明。
 - **上线顺序**：生产先跑 `sql/prod/2026-12-27-queue-daily-chain.sql`，再换后端 jar 与管理端 dist。
-- **回滚**：旧 jar 不读 `s_shop_queue_day_order`，换回旧 jar/dist 即可；新表可保留。
+- **已发布（2026-12-27）**：测试库先备份 `tou_mall_test-20261227T032027Z.sql.gz`，补齐 12-24 缺失迁移后执行本次 SQL（178 表），`deploy-test.sh --with-web` 成功（jar sha256 `f029eae9…`；前端 build-info `commit=c37aa617 / env=test / markers=27 / entry=app.b8ae3da8…`；`/`、入口、`/api/product/list` 均 200，未登录 reorder 返回业务 401）。生产先快照 `tou_mall_current-20261227T032436Z.sql.gz`（181 表），执行本次 SQL 两次均成功（182 表，`s_shop_queue_day_order` 7 列）；`deploy-prod.sh` preflight GO（182 表），二次快照 `tou_mall_current-20261227T032556Z.sql.gz`，备份 `/server/java/fully/backup/20261227-112751/`；新 jar 311,903,064 B、sha256 `e08c95c6…4372`、PID 2330037、`HEALTH_OK`、三类日志指纹 0；生产管理端 dist tgz 7,019,815 B、sha256 `e0e1cf76…7682`，备份 `dist.bak-20261227-113009`，公网 build-info `commit=c37aa617 / env=prod / markers=27`，新分块 `40.e6a6f3ff…` 200 且含新提示标记，旧分块保留。tag：`prod-qingliao-mall-api-20261227-1128`、`prod-qingliao-mall-web-20261227-1130`。完整记录见 `docs/ops/生产上线手册.md` §38。
+- **回滚**：jar `cd qingliao/tou-mall-server && ./scripts/rollback-prod-code.sh --jar-dir 20261227-112751`（回 `ca1e3b9a` / `81922b23`）；dist `ssh root@120.55.36.3 "cd /server/www/fully && rm -rf dist && mv dist.bak-20261227-113009 dist"`；旧 jar 不读 `s_shop_queue_day_order`，新表可保留（回滚后新表停更）。
+- **过渡注意**：今日（12-27）已在运行的门店队列不会因换 jar 自动生成今日 `s_shop_queue_day_order` 快照；若希望次日严格按今天当前头排顺延，需在后台排班顺序抽屉对今天点一次保存，或经确认后按当前服务队顺序回填今日快照（未执行生产业务数据写入）。
