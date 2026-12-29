@@ -84,6 +84,7 @@
           </div>
           <schedules-line v-for="(item,index) in dataList" :queue-position="getQueuePosition(item.id)"
                           :key="index" :avatar-url="item.avatarUrl" :name="item.name"
+                          :project-arr="item.projectArr"
                           :is-self="isMassagist && massagistId && item.id == massagistId"
                           :order-detail-list="item.orderDetailList"
                           :schedules-list="item.schedulesList"
