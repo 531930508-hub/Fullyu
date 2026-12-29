@@ -83,10 +83,10 @@ ssh -i ~/.ssh/id_ed25519_fullyu root@8.133.6.18 \
   'mysqldump ... tou_mall_current > /root/backup-tou_mall_current-$(date +%F).sql'   # 生产机无 mysql 客户端时，
                                                                                     # 改从测试机用 .rds.cnf 导出
 
-# 1) 逐脚本执行（脚本在 sql/prod/，均幂等）
-for f in $(ls sql/prod/2026-*.sql | sort); do
-  echo "== $f"; mysql tou_mall_current < "$f" || break
-done
+# 1) 只执行台账里还没有的脚本（2026-12-29 起不要全量重放 sql/prod/*.sql，
+#    历史菜单脚本会清空 ums_role_menu_relation 写死默认授权）
+bash scripts/apply-pending-sql.sh --sql-dir sql/prod --db tou_mall_current \
+  --mysql-cnf /opt/fullyu-mall-test/.rds.cnf
 
 # 2) 校验结构：必须输出 ✅
 ./scripts/sql-audit.py --host test-cityretreat --db tou_mall_current \
@@ -128,7 +128,7 @@ ALTER TABLE `n_admin_approval_notice_attempt` DROP COLUMN `result`;
 顺序不可颠倒：**结构 → 校验 → 换 jar → 数据迁移 → 冒烟**。
 
 - [ ] 1. RDS 控制台打一次快照（或测试机 `mysqldump tou_mall_current` 全量导出）
-- [ ] 2. 按文件名顺序执行 `sql/prod/*.sql`（26 个，均幂等，可重跑）
+- [ ] 2. 用 `bash scripts/apply-pending-sql.sh --sql-dir sql/prod --db tou_mall_current --mysql-cnf /opt/fullyu-mall-test/.rds.cnf` 只执行台账里没有的脚本（**不做** `sql/prod/*.sql` 全量重放）
 - [ ] 3. `./scripts/sql-audit.py --host test-cityretreat --db tou_mall_current "--mysql-opts=--defaults-extra-file=/opt/fullyu-mall-test/.rds.cnf"` → 必须 **✅**
 - [ ] 4. 换 jar（后端）+ 发布管理端前端（`/server/www/fully/dist/`，与菜单脚本同一批）
 - [ ] 5. **换 jar 之后**执行客户昵称迁移（见 §九；必须放在新 jar 之后，否则中间新建的客户又变回「用户+手机号」）

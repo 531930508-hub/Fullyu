@@ -2,11 +2,22 @@
 -- 改动仅一处：把「仅测试库执行 / 非测试库就报错」的守卫改为无条件执行。
 -- 执行前请备份；执行后跑 ./scripts/sql-audit.py 校验结构。
 -- 2026-11-11 后台菜单二次归并：一个菜单项 = 一组 tab，侧边栏不再出现三级菜单
--- 目标库：tou_mall_demo；生产库执行前请确认已备份。脚本可重复执行（先清空再写入固定 ID）
+-- 目标库：tou_mall_demo；生产库执行前请确认已备份。已生效后重复执行会整段跳过（2026-12-29 加幂等哨兵），不再清空菜单与角色授权
 -- 一级菜单：首页、待办中心（常驻，不落库）/ 预约与订单 / 客户与营销 / 数据与劳务服务费 / 门店与系统
 -- 每组 3-4 项，合并页的 URL 见 web 端 router/index.js 的 ?tab= 约定
 
 -- 1) 备份（首次执行留存，重复执行不覆盖）
+
+-- 【2026-12-29 幂等哨兵】本脚本会 DELETE ums_menu / ums_role_menu_relation 并写死默认授权，
+-- 只能执行一次。新菜单 IA 已生效时整段跳过，避免重放把后台手工配好的角色权限覆盖回默认
+-- （2026-11-28 生产全量重放 sql/prod/*.sql 出现过一次）。
+DELIMITER $$
+DROP PROCEDURE IF EXISTS _mig_20261111_admin_menu_tabs$$
+CREATE PROCEDURE _mig_20261111_admin_menu_tabs()
+BEGIN
+  IF (SELECT COUNT(*) FROM ums_menu WHERE id = 111 AND name = 'board') > 0 THEN
+    SELECT 'skipped: 2026-11-11 菜单 IA 已生效，不清空菜单与角色授权' AS result;
+  ELSE
 CREATE TABLE IF NOT EXISTS ums_menu_bak_20261111 LIKE ums_menu;
 -- 菜单备份同样只取一次（否则第二轮会把改动后的菜单也追加进备份表）
 SET @menubak_empty_20261111 := (SELECT COUNT(*) = 0 FROM ums_menu_bak_20261111);
@@ -77,3 +88,8 @@ DELETE FROM ums_role_menu_relation WHERE role_id NOT IN (SELECT id FROM ums_role
 
 -- 6) 自增位对齐
 ALTER TABLE ums_menu AUTO_INCREMENT = 200;
+  END IF;
+END$$
+DELIMITER ;
+CALL _mig_20261111_admin_menu_tabs();
+DROP PROCEDURE IF EXISTS _mig_20261111_admin_menu_tabs;

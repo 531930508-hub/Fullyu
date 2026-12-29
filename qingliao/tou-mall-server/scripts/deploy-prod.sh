@@ -3,7 +3,7 @@
 #
 # 用法:
 #   deploy-prod.sh <new.jar> [--with-sql] [--skip-preflight] [--dry-run]
-#   deploy-prod.sh <new.jar> --with-sql      # 同时按序执行 sql/prod/*.sql（发版日第一次用这个）
+#   deploy-prod.sh <new.jar> --with-sql      # 只执行迁移台账（schema_migration_history）里还没有的 sql/prod 脚本；已执行过的绝不重放
 #
 # 不做的事（必须人做）：
 #   - 填写 RDS 自动备份策略（见 生产方案 §4.2 P11）
@@ -124,36 +124,24 @@ else
   [ "$RMT" = "$NEW_SHA" ] && echo "    远端校验一致" || die "远端 jar sha256 不一致（$RMT）"
 fi
 
-# ---------- 4 可选 DDL ----------
+# ---------- 4 可选 DDL（只跑台账里没有的脚本） ----------
+# 2026-12-29 修订：以前 --with-sql 按文件名重放全部 sql/prod/*.sql。2026-11-28 那次重放执行了
+# 历史菜单脚本 2026-11-10-admin-menu-ia.sql / 2026-11-11-admin-menu-tabs.sql（DELETE ums_menu、
+# ums_role_menu_relation 后写死默认授权），把后台手工配好的角色权限覆盖回默认。现在改走
+# scripts/apply-pending-sql.sh：台账 schema_migration_history 记录已执行脚本与 sha256，执行过的跳过，
+# 内容被改过的历史脚本直接中止；台账为空时把 <= 基线日的脚本只登记不执行（SQL_LEDGER_BASELINE，
+# 默认 2026-12-27，前提是库结构已由 preflight/sql-audit 对平），只跑基线之后新增的脚本。
 if [ "$WITH_SQL" = 1 ]; then
-  say "4/6 执行 DDL（sql/prod，按文件名顺序）"
+  say "4/6 执行 DDL（sql/prod，只跑台账 schema_migration_history 里没有的脚本）"
   if DRY_RUN; then
-    echo "    [dry-run] 上传 $REPO/sql/prod → $TEST:/tmp/sql-prod，然后逐个 mysql < file"
+    echo "    [dry-run] 上传 $REPO/sql/prod 与 scripts/apply-pending-sql.sh → $TEST:/tmp/，只执行未登记的脚本（已执行过的一律不重放）"
   else
-    tar -C "$REPO/sql" -czf /tmp/deploy-sqlprod.tar.gz prod 2>/dev/null
-    scp -o ConnectTimeout=15 -q /tmp/deploy-sqlprod.tar.gz "$TEST:/tmp/" || die "DDL 包上传失败"
-    OUT=$("${SSH_TEST[@]}" 'bash -s' <<'REMOTE'
-set -uo pipefail
-rm -rf /tmp/sql-prod && mkdir -p /tmp/sql-prod && tar -C /tmp/sql-prod -xzf /tmp/deploy-sqlprod.tar.gz 2>/dev/null
-# RDS 凭据文件在测试机上换过名：/root/.rds.txt 于 11-17 搬迁后不存在，只剩 /opt/fullyu-mall-test/.rds.cnf
-CNF=""
-for f in /root/.rds.txt /opt/fullyu-mall-test/.rds.cnf /root/.rds.cnf; do
-  [ -f "$f" ] && { CNF=$f; break; }
-done
-[ -n "$CNF" ] || { echo "FAIL 测试机上找不到 RDS 凭据（/root/.rds.txt、/opt/fullyu-mall-test/.rds.cnf 都没有）"; exit 9; }
-echo "    RDS 凭据: $CNF"
-fails=0; n=0
-for f in $(ls /tmp/sql-prod/prod/2026-*.sql | sort); do
-  n=$((n+1))
-  if ! out=$(mysql --defaults-extra-file="$CNF" tou_mall_current < "$f" 2>&1); then
-    echo "FAIL $(basename "$f") :: $(echo "$out" | head -1)"; fails=$((fails+1)); break
-  fi
-done
-echo "DDL_SUMMARY n=$n fails=$fails"
-REMOTE
-)
+    tar -C "$REPO/sql" -czf /tmp/deploy-sqlprod.tar.gz prod 2>/dev/null || die "DDL 打包失败"
+    scp -o ConnectTimeout=15 -q /tmp/deploy-sqlprod.tar.gz "$REPO/scripts/apply-pending-sql.sh" "$TEST:/tmp/" || die "DDL 包上传失败"
+    SQL_LEDGER_BASELINE=${SQL_LEDGER_BASELINE:-2026-12-27}
+    OUT=$("${SSH_TEST[@]}" "rm -rf /tmp/sql-prod && mkdir -p /tmp/sql-prod && tar -C /tmp/sql-prod -xzf /tmp/deploy-sqlprod.tar.gz && bash /tmp/apply-pending-sql.sh --sql-dir /tmp/sql-prod/prod --db tou_mall_current --baseline $SQL_LEDGER_BASELINE" 2>&1)
     echo "$OUT" | sed 's/^/    /'
-    echo "$OUT" | grep -q 'fails=0' || die "DDL 执行失败，已停在换 jar 之前（库已加过的列留着无害）"
+    echo "$OUT" | grep -q 'fails=0' || die "DDL 执行失败或台账校验不通过，已停在换 jar 之前（库已加过的列留着无害）"
   fi
 else
   say "4/6 跳过 DDL（--with-sql 未给）"
