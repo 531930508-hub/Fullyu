@@ -7,6 +7,7 @@ import { ExpenseService, type ExpenseInput } from './expense.service'
 import { DashboardService } from './dashboard.service'
 import { PresenceLedgerService } from './presence-ledger.service'
 import { PresenceReportService } from './presence-report.service'
+import { PresenceExportService } from './presence-export.service'
 import { AdminAuth } from '../../common/decorators/admin-auth.decorator'
 
 @ApiTags('财务')
@@ -18,6 +19,7 @@ export class FinanceController {
     private readonly dashboardService: DashboardService,
     private readonly presenceLedger: PresenceLedgerService,
     private readonly presenceReport: PresenceReportService,
+    private readonly presenceExport: PresenceExportService,
   ) {}
 
   // ===== 收入 =====
@@ -132,13 +134,15 @@ export class FinanceController {
 
   @Get('presence/dashboard')
   @AdminAuth('finance:presence:view')
-  @ApiOperation({ summary: '在场业务月度总览（只读财务台账）' })
+  @ApiOperation({ summary: '在场业务总览（只读财务台账，支持按月/按日/按区间）' })
   async presenceDashboard(
     @Request() req: any,
     @Query('month') month?: string,
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
     @Query('orgId') orgId?: string,
   ) {
-    return this.presenceReport.dashboard(req.user, month, orgId)
+    return this.presenceReport.dashboard(req.user, { month, startDate, endDate, orgId })
   }
 
   @Get('presence/courses')
@@ -147,6 +151,8 @@ export class FinanceController {
   async presenceCourses(
     @Request() req: any,
     @Query('month') month?: string,
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
     @Query('orgId') orgId?: string,
     @Query('keyword') keyword?: string,
     @Query('page') page?: string,
@@ -154,6 +160,8 @@ export class FinanceController {
   ) {
     return this.presenceReport.courseRevenue(req.user, {
       month,
+      startDate,
+      endDate,
       orgId,
       keyword,
       page: Number(page) || 1,
@@ -167,12 +175,16 @@ export class FinanceController {
   async presenceCommunity(
     @Request() req: any,
     @Query('month') month?: string,
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
     @Query('keyword') keyword?: string,
     @Query('page') page?: string,
     @Query('pageSize') pageSize?: string,
   ) {
     return this.presenceReport.communityRevenue(req.user, {
       month,
+      startDate,
+      endDate,
       keyword,
       page: Number(page) || 1,
       pageSize: Number(pageSize) || 20,
@@ -185,6 +197,8 @@ export class FinanceController {
   async presenceTrainers(
     @Request() req: any,
     @Query('month') month?: string,
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
     @Query('orgId') orgId?: string,
     @Query('keyword') keyword?: string,
     @Query('page') page?: string,
@@ -192,10 +206,33 @@ export class FinanceController {
   ) {
     return this.presenceReport.trainerSettlements(req.user, {
       month,
+      startDate,
+      endDate,
       orgId,
       keyword,
       page: Number(page) || 1,
       pageSize: Number(pageSize) || 20,
+    })
+  }
+
+  @Get('presence/export')
+  @AdminAuth('finance:presence:view')
+  @ApiOperation({ summary: '导出在场看板筛选结果（Excel）' })
+  async presenceExportTable(
+    @Request() req: any,
+    @Query('type') type: string | undefined,
+    @Query('month') month?: string,
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
+    @Query('orgId') orgId?: string,
+    @Query('keyword') keyword?: string,
+  ) {
+    return this.presenceExport.exportTable(req.user, type, {
+      month,
+      startDate,
+      endDate,
+      orgId,
+      keyword,
     })
   }
 

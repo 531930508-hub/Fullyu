@@ -5,6 +5,7 @@ import { ExpenseService } from './expense.service'
 import { DashboardService } from './dashboard.service'
 import { PresenceLedgerService } from './presence-ledger.service'
 import { PresenceReportService } from './presence-report.service'
+import { PresenceExportService } from './presence-export.service'
 import { PresenceFinanceTasks } from './presence-finance.tasks'
 import { ApprovalModule } from '../approval/approval.module'
 import { SettlementModule } from '../settlement/settlement.module'
@@ -24,6 +25,7 @@ import { SettlementModule } from '../settlement/settlement.module'
     DashboardService,
     PresenceLedgerService,
     PresenceReportService,
+    PresenceExportService,
     PresenceFinanceTasks,
   ],
   exports: [
@@ -32,6 +34,7 @@ import { SettlementModule } from '../settlement/settlement.module'
     DashboardService,
     PresenceLedgerService,
     PresenceReportService,
+    PresenceExportService,
   ],
 })
 export class FinanceModule {}

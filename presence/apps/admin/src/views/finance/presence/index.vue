@@ -3,14 +3,38 @@
     <div class="page-header page-header-flex">
       <div class="title-wrap">
         <h2 class="page-title">在场业务看板</h2>
-        <a-tag v-if="dashboard" :color="dashboard.period.status === 'CLOSED' ? 'default' : 'green'">
+        <a-tag
+          v-if="mode === 'month' && dashboard"
+          :color="dashboard.period.status === 'CLOSED' ? 'default' : 'green'"
+        >
           {{ dashboard.period.status === 'CLOSED' ? '已关账' : '记账中' }}
         </a-tag>
       </div>
       <a-space wrap>
-        <a-select v-model:value="month" style="width: 130px" @change="reloadAll">
+        <a-radio-group v-model:value="mode" button-style="solid" @change="reloadAll">
+          <a-radio-button value="month">按月</a-radio-button>
+          <a-radio-button value="day">按日</a-radio-button>
+          <a-radio-button value="range">按区间</a-radio-button>
+        </a-radio-group>
+        <a-select v-if="mode === 'month'" v-model:value="month" style="width: 130px" @change="reloadAll">
           <a-select-option v-for="m in monthOptions" :key="m" :value="m">{{ m }}</a-select-option>
         </a-select>
+        <a-date-picker
+          v-else-if="mode === 'day'"
+          v-model:value="dayDate"
+          :allow-clear="false"
+          :disabled-date="disabledFuture"
+          style="width: 150px"
+          @change="reloadAll"
+        />
+        <a-range-picker
+          v-else
+          v-model:value="dateRange"
+          :allow-clear="false"
+          :disabled-date="disabledFuture"
+          style="width: 260px"
+          @change="reloadAll"
+        />
         <a-select
           v-model:value="orgId"
           style="width: 180px"
@@ -24,7 +48,7 @@
         </a-select>
         <a-button :loading="loading" @click="reloadAll">刷新</a-button>
         <a-button
-          v-if="canClose && dashboard?.period.status === 'OPEN'"
+          v-if="mode === 'month' && canClose && dashboard?.period.status === 'OPEN'"
           danger
           :loading="closing"
           @click="handleClose"
@@ -35,7 +59,7 @@
     </div>
 
     <a-alert
-      v-if="dashboard?.period.status === 'CLOSED'"
+      v-if="mode === 'month' && dashboard?.period.status === 'CLOSED'"
       type="info"
       show-icon
       style="margin-bottom: 16px"
@@ -55,7 +79,7 @@
     <a-row :gutter="16" style="margin-bottom: 16px">
       <a-col :xs="24" :sm="12" :xl="6">
         <a-card :loading="loading" class="kpi-card">
-          <a-statistic title="本月实收" :value="toYuan(dashboard?.cash.totalFen)" :precision="2" prefix="¥" />
+          <a-statistic :title="`${rangeWord}实收`" :value="toYuan(dashboard?.cash.totalFen)" :precision="2" prefix="¥" />
           <div class="stat-sub">
             报课 ¥{{ money(toYuan(dashboard?.cash.courseFen)) }} · 畅练卡（历史） ¥{{ money(toYuan(dashboard?.cash.memberCardFen)) }}
           </div>
@@ -67,7 +91,7 @@
       <a-col :xs="24" :sm="12" :xl="6">
         <a-card :loading="loading" class="kpi-card">
           <a-statistic
-            title="本月确认收入"
+            :title="`${rangeWord}确认收入`"
             :value="toYuan(dashboard?.revenue.totalFen)"
             :precision="2"
             prefix="¥"
@@ -87,7 +111,7 @@
       <a-col :xs="24" :sm="12" :xl="6">
         <a-card :loading="loading" class="kpi-card">
           <a-statistic
-            title="期末预收"
+            :title="mode === 'month' ? '期末预收' : '期末预收（截至结束日）'"
             :value="toYuan(dashboard?.deferred.totalFen)"
             :precision="2"
             prefix="¥"
@@ -102,7 +126,7 @@
       <a-col :xs="24" :sm="12" :xl="6">
         <a-card :loading="loading" class="kpi-card">
           <a-statistic
-            title="本月导师结算"
+            :title="`${rangeWord}导师结算`"
             :value="toYuan(dashboard?.trainer.costFen)"
             :precision="2"
             prefix="¥"
@@ -125,7 +149,7 @@
         <a-card title="社群代收与手续费" :loading="loading" style="height: 100%">
           <a-row :gutter="12">
             <a-col :span="12">
-              <a-statistic title="本月代收" :value="toYuan(dashboard?.community.cashFen)" :precision="2" prefix="¥" />
+              <a-statistic :title="`${rangeWord}代收`" :value="toYuan(dashboard?.community.cashFen)" :precision="2" prefix="¥" />
               <div class="stat-sub">年费全额进入代收</div>
             </a-col>
             <a-col :span="12">
@@ -150,7 +174,7 @@
             </a-col>
             <a-col :span="12" style="margin-top: 14px">
               <a-statistic
-                title="本月退费冲减"
+                :title="`${rangeWord}退费冲减`"
                 :value="toYuan(dashboard?.community.feeReversalFen)"
                 :precision="2"
                 prefix="¥"
@@ -166,7 +190,7 @@
       </a-col>
 
       <a-col :xs="24" :lg="14">
-        <a-card title="近半年在场业务趋势" :loading="loading" style="height: 100%">
+        <a-card :title="trendTitle" :loading="loading" style="height: 100%">
           <a-table
             :data-source="dashboard?.trend ?? []"
             :columns="trendColumns"
@@ -177,7 +201,7 @@
             <template #bodyCell="{ column, record }">
               <template v-if="column.key === 'month'">
                 {{ record.month }}
-                <a-tag v-if="record.month === month" color="blue" style="margin-left: 4px">本月</a-tag>
+                <a-tag v-if="mode === 'month' && record.month === month" color="blue" style="margin-left: 4px">本月</a-tag>
               </template>
               <template v-else-if="column.key === 'cashFen'">¥{{ money(toYuan(record.cashFen)) }}</template>
               <template v-else-if="column.key === 'revenueFen'">
@@ -209,7 +233,10 @@
               style="width: 260px"
               @search="loadCourses(1)"
             />
-            <span class="tab-tip">按订单聚合，确认收入按服务有效期逐日分摊；退款在退款当月冲减</span>
+            <div class="tab-actions">
+              <span class="tab-tip">按订单聚合，确认收入按服务有效期逐日分摊；退款在退款当月冲减</span>
+              <a-button :loading="exportingType === 'courses'" @click="exportCourses">导出 Excel</a-button>
+            </div>
           </div>
           <a-table
             :data-source="courseRows"
@@ -235,13 +262,13 @@
               <template v-else-if="column.key === 'service'">
                 {{ day(record.serviceStart) }} ~ {{ day(record.serviceEnd) }}
               </template>
-              <template v-else-if="column.key === 'monthCashFen'">
-                ¥{{ money(toYuan(record.monthCashFen)) }}
+              <template v-else-if="column.key === 'periodCashFen'">
+                ¥{{ money(toYuan(record.periodCashFen)) }}
               </template>
-              <template v-else-if="column.key === 'monthRevenueFen'">
-                <b>¥{{ money(toYuan(record.monthRevenueFen)) }}</b>
-                <div v-if="record.monthReversalFen" class="negative small">
-                  含冲减 ¥{{ money(toYuan(record.monthReversalFen)) }}
+              <template v-else-if="column.key === 'periodRevenueFen'">
+                <b>¥{{ money(toYuan(record.periodRevenueFen)) }}</b>
+                <div v-if="record.periodReversalFen" class="negative small">
+                  含冲减 ¥{{ money(toYuan(record.periodReversalFen)) }}
                 </div>
               </template>
               <template v-else-if="column.key === 'cumulativeRevenueFen'">
@@ -253,9 +280,9 @@
             </template>
           </a-table>
           <div class="table-summary">
-            筛选范围合计：本月实收 ¥{{ money(toYuan(courseSummary.monthCashFen)) }} · 本月确认
-            ¥{{ money(toYuan(courseSummary.monthRevenueFen)) }} · 退款冲减
-            ¥{{ money(toYuan(courseSummary.monthReversalFen)) }} · 剩余预收
+            筛选范围合计：{{ rangeWord }}实收 ¥{{ money(toYuan(courseSummary.periodCashFen)) }} ·
+            {{ rangeWord }}确认 ¥{{ money(toYuan(courseSummary.periodRevenueFen)) }} · 退款冲减
+            ¥{{ money(toYuan(courseSummary.periodReversalFen)) }} · 剩余预收
             ¥{{ money(toYuan(courseSummary.deferredFen)) }}
           </div>
         </a-tab-pane>
@@ -270,7 +297,10 @@
               style="width: 240px"
               @search="loadCommunity(1)"
             />
-            <span class="tab-tip">90% 代收需结算给主理人；退款时 10% 手续费同步冲减</span>
+            <div class="tab-actions">
+              <span class="tab-tip">90% 代收需结算给主理人；退款时 10% 手续费同步冲减</span>
+              <a-button :loading="exportingType === 'community'" @click="exportCommunity">导出 Excel</a-button>
+            </div>
           </div>
           <a-table
             :data-source="communityRows"
@@ -285,13 +315,13 @@
             <template #bodyCell="{ column, record }">
               <template v-if="column.key === 'communityName'">{{ record.communityName }}</template>
               <template v-else-if="column.key === 'hostName'">{{ record.hostName }}</template>
-              <template v-else-if="column.key === 'monthCashFen'">
-                ¥{{ money(toYuan(record.monthCashFen)) }}
+              <template v-else-if="column.key === 'periodCashFen'">
+                ¥{{ money(toYuan(record.periodCashFen)) }}
               </template>
-              <template v-else-if="column.key === 'monthFeeFen'">
-                <b>¥{{ money(toYuan(record.monthFeeFen)) }}</b>
-                <div v-if="record.monthReversalFen" class="negative small">
-                  含冲减 ¥{{ money(toYuan(record.monthReversalFen)) }}
+              <template v-else-if="column.key === 'periodFeeFen'">
+                <b>¥{{ money(toYuan(record.periodFeeFen)) }}</b>
+                <div v-if="record.periodReversalFen" class="negative small">
+                  含冲减 ¥{{ money(toYuan(record.periodReversalFen)) }}
                 </div>
               </template>
               <template v-else-if="column.key === 'cumulativeFeeFen'">
@@ -303,9 +333,9 @@
             </template>
           </a-table>
           <div class="table-summary">
-            筛选范围合计：本月代收 ¥{{ money(toYuan(communitySummary.monthCashFen)) }} · 手续费
-            ¥{{ money(toYuan(communitySummary.monthFeeFen)) }} · 退费冲减
-            ¥{{ money(toYuan(communitySummary.monthReversalFen)) }} · 累计应结
+            筛选范围合计：{{ rangeWord }}代收 ¥{{ money(toYuan(communitySummary.periodCashFen)) }} · 手续费
+            ¥{{ money(toYuan(communitySummary.periodFeeFen)) }} · 退费冲减
+            ¥{{ money(toYuan(communitySummary.periodReversalFen)) }} · 累计应结
             ¥{{ money(toYuan(communitySummary.payableFen)) }}
           </div>
         </a-tab-pane>
@@ -320,7 +350,10 @@
               style="width: 240px"
               @search="loadTrainers(1)"
             />
-            <span class="tab-tip">结算月已关账后再调整的金额，会以补差流水落在未关账月份</span>
+            <div class="tab-actions">
+              <span class="tab-tip">结算月已关账后再调整的金额，会以补差流水落在未关账月份</span>
+              <a-button :loading="exportingType === 'trainers'" @click="exportTrainers">导出 Excel</a-button>
+            </div>
           </div>
           <a-table
             :data-source="trainerRows"
@@ -371,11 +404,13 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { message, Modal } from 'ant-design-vue'
+import dayjs, { type Dayjs } from 'dayjs'
 import { currentMonth, recentMonths } from '@fullyu/shared'
 import { listOrgOptions } from '@/api/org'
 import type { OrgOption } from '@/api/org'
 import {
   closePresencePeriod,
+  exportPresenceTable,
   getPresenceDashboard,
   listPresenceCommunity,
   listPresenceCourses,
@@ -386,15 +421,21 @@ import type {
   PresenceCommunityRow,
   PresenceCourseRow,
   PresenceDashboard,
+  PresenceExportType,
+  PresenceFilterParams,
   PresencePeriod,
   PresenceTrainerRow,
 } from '@/api/finance'
 import { day, money } from '@/utils/format'
+import { downloadBase64 } from '@/views/finance/reports/components/report-download'
 import { useAuthStore } from '@/stores/auth'
 
 const auth = useAuthStore()
 const monthOptions = recentMonths(12)
+const mode = ref<'month' | 'day' | 'range'>('month')
 const month = ref(currentMonth())
+const dayDate = ref<Dayjs>(dayjs())
+const dateRange = ref<[Dayjs, Dayjs]>([dayjs().startOf('month'), dayjs()])
 const orgId = ref<string | undefined>()
 const orgs = ref<OrgOption[]>([])
 const dashboard = ref<PresenceDashboard | null>(null)
@@ -403,8 +444,27 @@ const closing = ref(false)
 const activeTab = ref('courses')
 const canClose = computed(() => auth.hasPerm('finance:presence:close'))
 
+const rangeWord = computed(() => (mode.value === 'month' ? '本月' : mode.value === 'day' ? '当日' : '区间'))
+
 function toYuan(fen?: number | null): number {
   return Math.round(Number(fen ?? 0)) / 100
+}
+
+function disabledFuture(current: Dayjs): boolean {
+  return !!current && current.isAfter(dayjs(), 'day')
+}
+
+function filterParams(): PresenceFilterParams {
+  if (mode.value === 'month') return { month: month.value }
+  if (mode.value === 'day') {
+    const value = (dayDate.value ?? dayjs()).format('YYYY-MM-DD')
+    return { startDate: value, endDate: value }
+  }
+  const [start, end] =
+    Array.isArray(dateRange.value) && dateRange.value[0] && dateRange.value[1]
+      ? dateRange.value
+      : [dayjs().startOf('month'), dayjs()]
+  return { startDate: start.format('YYYY-MM-DD'), endDate: end.format('YYYY-MM-DD') }
 }
 
 /* ===== 总览 ===== */
@@ -413,7 +473,7 @@ async function loadDashboard() {
   loading.value = true
   try {
     dashboard.value = await getPresenceDashboard({
-      month: month.value,
+      ...filterParams(),
       orgId: orgId.value || undefined,
     })
   } catch (e: any) {
@@ -423,13 +483,52 @@ async function loadDashboard() {
   }
 }
 
-const trendColumns = [
-  { title: '月份', key: 'month', width: 120 },
+const trendTitle = computed(() => {
+  if (mode.value === 'month') return '近半年在场业务趋势'
+  return dashboard.value?.trendUnit === 'day' ? '所选区间每日趋势' : '所选区间按月趋势'
+})
+
+const trendColumns = computed(() => [
+  { title: dashboard.value?.trendUnit === 'day' ? '日期' : '月份', key: 'month', width: 120 },
   { title: '实收', key: 'cashFen', width: 130 },
   { title: '确认收入', key: 'revenueFen', width: 130 },
   { title: '导师结算', key: 'trainerFen', width: 130 },
   { title: '在场毛利', key: 'profitFen', width: 130 },
-]
+])
+
+/* ===== 导出 ===== */
+
+const exportingType = ref<PresenceExportType | null>(null)
+
+async function exportTable(type: PresenceExportType, keyword: string, withOrg: boolean) {
+  exportingType.value = type
+  try {
+    const res = await exportPresenceTable({
+      type,
+      ...filterParams(),
+      orgId: withOrg ? orgId.value || undefined : undefined,
+      keyword: keyword || undefined,
+    })
+    downloadBase64(res.base64, res.fileName)
+    message.success(`已导出 ${res.count} 行`)
+  } catch (e: any) {
+    message.error(e?.message || '导出失败')
+  } finally {
+    exportingType.value = null
+  }
+}
+
+function exportCourses() {
+  return exportTable('courses', courseAppliedKeyword.value, true)
+}
+
+function exportCommunity() {
+  return exportTable('community', communityAppliedKeyword.value, false)
+}
+
+function exportTrainers() {
+  return exportTable('trainers', trainerAppliedKeyword.value, true)
+}
 
 /* ===== 报课与畅练卡（历史） ===== */
 
@@ -438,19 +537,20 @@ const courseTotal = ref(0)
 const coursePage = ref(1)
 const coursePageSize = 20
 const courseKeyword = ref('')
+const courseAppliedKeyword = ref('')
 const courseLoading = ref(false)
 const courseSummary = ref<Record<string, number>>({})
 
-const courseColumns = [
+const courseColumns = computed(() => [
   { title: '订单号', key: 'orderNo', width: 150 },
   { title: '课程 / 畅练卡', key: 'name', width: 220 },
   { title: '归属组织', key: 'orgName', width: 120 },
   { title: '服务期', key: 'service', width: 200 },
-  { title: '本月实收', key: 'monthCashFen', width: 120 },
-  { title: '本月确认', key: 'monthRevenueFen', width: 130 },
+  { title: `${rangeWord.value}实收`, key: 'periodCashFen', width: 120 },
+  { title: `${rangeWord.value}确认`, key: 'periodRevenueFen', width: 130 },
   { title: '累计确认', key: 'cumulativeRevenueFen', width: 120 },
   { title: '剩余预收', key: 'deferredFen', width: 120 },
-]
+])
 
 const coursePagination = computed(() => ({
   current: coursePage.value,
@@ -462,9 +562,10 @@ const coursePagination = computed(() => ({
 
 async function loadCourses(page = coursePage.value) {
   courseLoading.value = true
+  courseAppliedKeyword.value = courseKeyword.value
   try {
     const res = await listPresenceCourses({
-      month: month.value,
+      ...filterParams(),
       orgId: orgId.value || undefined,
       keyword: courseKeyword.value || undefined,
       page,
@@ -492,17 +593,18 @@ const communityTotal = ref(0)
 const communityPage = ref(1)
 const communityPageSize = 20
 const communityKeyword = ref('')
+const communityAppliedKeyword = ref('')
 const communityLoading = ref(false)
 const communitySummary = ref<Record<string, number>>({})
 
-const communityColumns = [
+const communityColumns = computed(() => [
   { title: '社群', key: 'communityName', width: 220 },
   { title: '主理人', key: 'hostName', width: 130 },
-  { title: '本月代收', key: 'monthCashFen', width: 130 },
-  { title: '本月手续费', key: 'monthFeeFen', width: 140 },
+  { title: `${rangeWord.value}代收`, key: 'periodCashFen', width: 130 },
+  { title: `${rangeWord.value}手续费`, key: 'periodFeeFen', width: 140 },
   { title: '累计手续费', key: 'cumulativeFeeFen', width: 130 },
   { title: '累计应结主理人', key: 'payableFen', width: 150 },
-]
+])
 
 const communityPagination = computed(() => ({
   current: communityPage.value,
@@ -514,9 +616,10 @@ const communityPagination = computed(() => ({
 
 async function loadCommunity(page = communityPage.value) {
   communityLoading.value = true
+  communityAppliedKeyword.value = communityKeyword.value
   try {
     const res = await listPresenceCommunity({
-      month: month.value,
+      ...filterParams(),
       keyword: communityKeyword.value || undefined,
       page,
       pageSize: communityPageSize,
@@ -543,18 +646,19 @@ const trainerTotal = ref(0)
 const trainerPage = ref(1)
 const trainerPageSize = 20
 const trainerKeyword = ref('')
+const trainerAppliedKeyword = ref('')
 const trainerLoading = ref(false)
 const trainerSummary = ref<Record<string, number>>({})
 
-const trainerColumns = [
+const trainerColumns = computed(() => [
   { title: '导师', key: 'trainerName', width: 120 },
   { title: '课程', key: 'courseName', width: 220 },
   { title: '归属组织', key: 'orgName', width: 120 },
   { title: '课时', key: 'hours', width: 80 },
   { title: '时薪', key: 'rate', width: 100 },
-  { title: '本月结算', key: 'amountFen', width: 140 },
+  { title: `${rangeWord.value}结算`, key: 'amountFen', width: 140 },
   { title: '结算日', key: 'entryDate', width: 120 },
-]
+])
 
 const trainerPagination = computed(() => ({
   current: trainerPage.value,
@@ -566,9 +670,10 @@ const trainerPagination = computed(() => ({
 
 async function loadTrainers(page = trainerPage.value) {
   trainerLoading.value = true
+  trainerAppliedKeyword.value = trainerKeyword.value
   try {
     const res = await listPresenceTrainers({
-      month: month.value,
+      ...filterParams(),
       orgId: orgId.value || undefined,
       keyword: trainerKeyword.value || undefined,
       page,
@@ -695,6 +800,12 @@ onMounted(async () => {
   gap: 12px;
   flex-wrap: wrap;
   margin-bottom: 12px;
+}
+.tab-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
 }
 .tab-tip {
   font-size: 12px;

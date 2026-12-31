@@ -192,9 +192,32 @@ export interface PresencePeriod {
   closedBy: string | null
 }
 
+export type PresenceRangeMode = 'month' | 'day' | 'range'
+
+export interface PresenceRangeInfo {
+  mode: PresenceRangeMode
+  /** 实际查询区间起止日（按月查询时为首末日） */
+  startDate: string
+  endDate: string
+  /** 区间结束日所在月份 */
+  month: string
+  days: number
+}
+
+/** 在场看板筛选：按月传 month；按日/按区间同时传 startDate、endDate */
+export interface PresenceFilterParams {
+  month?: string
+  startDate?: string
+  endDate?: string
+  orgId?: string
+}
+
 export interface PresenceDashboard {
   month: string
   orgId: string | null
+  range: PresenceRangeInfo
+  /** 趋势表粒度：按月查询为近半年月份；按日/区间查询为每日（≤31 天）或每月 */
+  trendUnit: 'day' | 'month'
   period: PresencePeriod
   cash: {
     totalFen: number
@@ -240,9 +263,9 @@ export interface PresenceCourseRow {
   orgName: string | null
   serviceStart: string | null
   serviceEnd: string | null
-  monthCashFen: number
-  monthRevenueFen: number
-  monthReversalFen: number
+  periodCashFen: number
+  periodRevenueFen: number
+  periodReversalFen: number
   cumulativeCashFen: number
   cumulativeRevenueFen: number
   deferredFen: number
@@ -253,9 +276,9 @@ export interface PresenceCommunityRow {
   communityName: string
   hostUserId: string | null
   hostName: string
-  monthCashFen: number
-  monthFeeFen: number
-  monthReversalFen: number
+  periodCashFen: number
+  periodFeeFen: number
+  periodReversalFen: number
   cumulativeCashFen: number
   cumulativeFeeFen: number
   payableFen: number
@@ -278,39 +301,38 @@ export interface PresencePageResult<T> {
   list: T[]
   total: number
   summary: Record<string, number>
+  range: PresenceRangeInfo
 }
 
-export function getPresenceDashboard(params?: { month?: string; orgId?: string }) {
+export type PresenceExportType = 'courses' | 'community' | 'trainers'
+
+export function getPresenceDashboard(params?: PresenceFilterParams) {
   return get<PresenceDashboard>('/finance/presence/dashboard', params)
 }
 
-export function listPresenceCourses(params?: {
-  month?: string
-  orgId?: string
-  keyword?: string
-  page?: number
-  pageSize?: number
-}) {
+export function listPresenceCourses(
+  params?: PresenceFilterParams & { keyword?: string; page?: number; pageSize?: number },
+) {
   return get<PresencePageResult<PresenceCourseRow>>('/finance/presence/courses', params)
 }
 
-export function listPresenceCommunity(params?: {
-  month?: string
-  keyword?: string
-  page?: number
-  pageSize?: number
-}) {
+export function listPresenceCommunity(
+  params?: PresenceFilterParams & { keyword?: string; page?: number; pageSize?: number },
+) {
   return get<PresencePageResult<PresenceCommunityRow>>('/finance/presence/community', params)
 }
 
-export function listPresenceTrainers(params?: {
-  month?: string
-  orgId?: string
-  keyword?: string
-  page?: number
-  pageSize?: number
-}) {
+export function listPresenceTrainers(
+  params?: PresenceFilterParams & { keyword?: string; page?: number; pageSize?: number },
+) {
   return get<PresencePageResult<PresenceTrainerRow>>('/finance/presence/trainers', params)
+}
+
+/** 导出当前筛选条件下的全部行（不受分页限制） */
+export function exportPresenceTable(
+  params: PresenceFilterParams & { type: PresenceExportType; keyword?: string },
+) {
+  return get<{ fileName: string; base64: string; count: number }>('/finance/presence/export', params)
 }
 
 export function listPresencePeriods() {
