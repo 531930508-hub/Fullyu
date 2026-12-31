@@ -912,3 +912,17 @@ env（新生成两对生产 HMAC 密钥，值只落在 600 权限 env 文件，�
 发布：测试 8.133 与生产 121.40 均手工执行 MySQL 版 `20261225120000_bogo_promotion`（只增：2 表、5 列、8 索引、4 外键；生产 44→46 表），同步 schema 后 `prisma generate`（teahour 身份），备份后覆盖 server/admin dist（不加 `--delete`），重启 active；探针 health 200、`/api/admin/promotions` 404→401、bootstrap `bogoPromotion` 就位、admin bundle `index-DM5WZSha.js`。备份：生产 `/root/backups/shixu-{server-dist,admin-dist}-20261225-012313.tar.gz`、`shixu-schema-20261225-012313.prisma`、`teahour-db-20261225-012313.sql.gz`；测试 `/root/backups/test-shixu-{server-dist,admin-dist}-20261225-012321.tar.gz`、`test-shixu-schema-20261225-012321.prisma`、`test-teahour-20261225-012351.tar.gz`。tag `test-shixu-20261225-0127` / `prod-shixu-20261225-0127`。小程序开发版 `2026.12.25.1`（AppID `wxd9e4e4568d1bc8bb`，`__FULL__` 1,208,051 B）；体验版/提审/发布需公众平台手动，本次未提审。详见 `shixu/docs/release-2026-12-25-买一送一.md`。
 
 未验收/待人工：生产后台创建活动并选品/日期/天数后启用；小程序体验版真机走通角标、下单、支付发券、我的券、退款作废；未做真实支付订单冒烟。回滚：按发布记录解备份 tar 覆盖 dist 并重启（新增表/列只增，代码回滚可不回库；DROP 需另行授权）；小程序在公众平台指回上一版本。
+
+---
+
+**2026-12-31 在场业务看板支持按日/按区间查看与明细导出，并随 main 发布登录过期自动跳登录（commit `e2b9c462`，测试与生产已同版部署）。**
+
+需求：在场业务看板增加按天或按时间段查看，并为筛选结果提供表格导出；确认范围为整页（KPI、社群卡片、趋势表、三个明细页签）跟随时间维度，关账仍仅按月；三个明细页签各自「导出 Excel」导出当前筛选条件下全部结果。
+
+实现：后端 `resolvePresenceRange` 解析 `month` 或 `startDate/endDate`（按日=单日，按区间跨日；校验缺失/非法/倒置/未来/超 366 天），账簿查询按月模式保持原 `{ month }` / `{ month: { lte } }` 过滤，按日/区间模式按 `entryDate` 区间过滤、累计截至结束日；趋势按月（近半年）、按日（≤31 天逐日补零）或按月（>31 天）分桶。新增 `PresenceExportService` + `GET /finance/presence/export?type=courses|community|trainers`，沿用 `finance:presence:view` 与组织数据范围，Excel 含标题、筛选条件行、表头、明细与合计行，文件名按 `month`/`startDate`/`startDate至endDate`。后台看板顶部新增「按月/按日/按区间」切换、日期控件（不可选未来）与分页签导出按钮。同一发布批次含 `fix/presence-auth-expired-20261231`：401 时同步清 Pinia 登录态并跳登录页。
+
+验证：`scripts/release-check.sh --project presence --full` 9 项通过、2 项警告（未推送/未跟踪文件）；`test/presence-report-range.spec.ts` 9/9 通过（范围校验、Excel 结构回读、区间聚合与分页、按月口径不变）。测试环境用 QA 管理员实际登录：`dashboard?startDate=2026-12-01&endDate=2026-12-10` 返回 `range.mode=range`、`trendUnit=day`、10 条日桶；`export?type=courses` 与 `trainers` 返回有效 xlsx（PK 头、文件名正确、count=0 因测试库无区间数据）；按月模式回归返回 `mode=month`、`trendUnit=month`。
+
+发布：测试 8.133 手工部署（`deploy/scripts/deploy-test-env.sh presence`，备份 `/root/backups/test-presence-20261231-112809.tar.gz`，admin 备份仅保留旧文件不 --delete），`presence-test` active，探针 health 200、新接口 404→401、admin index md5 `25e0dc5f…`→`318fb927…` 与公网一致；生产 CI run `52894634294` build-check 与 deploy 均 success，探针 health 200、新接口 404→401、`/admin/` 200、admin index md5 `9e765afc…`→`ee16665d…` 与 ECS 一致，`pm2 fullyu-api` online；两端 dist 均检出「所选区间每日趋势」与 `presence/export` 文案。备份：生产 `/tmp/{server-dist,fullyu-dist-admin,fullyu-dist-h5}.bak-20261231-1135*.tar.gz`。tag `test-presence-20261231-1128` / `prod-presence-20261231-1137`。
+
+未验收：未在浏览器中实际点击看板与下载按钮（仅接口端真实调用与产物字符串核对）；测试环境导出行数为 0，未用有数据的区间核对 Excel 明细行；真实 MySQL 集成单测 `teacher-fees-integration.spec.ts` 未运行。回滚：测试解 `/root/backups/test-presence-20261231-112809.tar.gz` 覆盖 server dist 并按上一版重新构建/还原 admin dist 后重启 `presence-test`；生产还原 CI 三个 `/tmp/*.bak-20261231-1135*.tar.gz` 并 `pm2 restart fullyu-api`，或回退 commit `e2b9c462` 重发（需另行授权）。
