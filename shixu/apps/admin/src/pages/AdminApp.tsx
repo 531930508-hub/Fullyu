@@ -212,19 +212,21 @@ function attendanceMinutes(payload: Record<string, unknown>): number {
   return Math.round((to - from) / 60000);
 }
 
-type RangeKind = 'today' | 'yesterday' | '7' | '30' | 'custom';
+type RangeKind = 'today' | 'yesterday' | 'day' | '7' | '30' | 'custom';
 type RangeState = { kind: RangeKind; from: string; to: string };
 
 function makeRange(kind: RangeKind): RangeState {
   const now = Date.now();
   const to = todayText();
   if (kind === 'yesterday') return { kind, from: dateText(now - 86400000), to: dateText(now - 86400000) };
+  if (kind === 'day') return { kind, from: to, to };
   const from =
     kind === '7' ? dateText(now - 6 * 86400000) : kind === '30' ? dateText(now - 29 * 86400000) : to;
   return { kind, from, to };
 }
 
 function rangeQuery(state: RangeState): RangeQuery {
+  if (state.kind === 'day') return { range: 'custom', from: state.from, to: state.from };
   if (state.kind === 'custom') return { range: 'custom', from: state.from, to: state.to };
   return { range: state.kind };
 }
@@ -234,6 +236,11 @@ function parseRange(raw: unknown): RangeState | null {
   if (!raw || typeof raw !== 'object') return null;
   const row = raw as Partial<RangeState>;
   if (row.kind === 'today' || row.kind === 'yesterday' || row.kind === '7' || row.kind === '30') return makeRange(row.kind);
+  if (row.kind === 'day') {
+    const day = typeof row.from === 'string' ? row.from : '';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
+    return { kind: 'day', from: day, to: day };
+  }
   if (row.kind !== 'custom') return null;
   const from = typeof row.from === 'string' ? row.from : '';
   const to = typeof row.to === 'string' ? row.to : '';
@@ -250,12 +257,14 @@ function RangeBar({
   onChange,
   busy,
   showYesterday,
+  showDay,
   children
 }: {
   value: RangeState;
   onChange: (next: RangeState) => void;
   busy?: boolean;
   showYesterday?: boolean;
+  showDay?: boolean;
   children?: React.ReactNode;
 }) {
   return (
@@ -266,12 +275,24 @@ function RangeBar({
         options={[
           { value: 'today' as RangeKind, label: '今天' },
           ...(showYesterday ? [{ value: 'yesterday' as RangeKind, label: '昨天' }] : []),
+          ...(showDay ? [{ value: 'day' as RangeKind, label: '指定某天' }] : []),
           { value: '7' as RangeKind, label: '近 7 天' },
           { value: '30' as RangeKind, label: '近 30 天' },
           { value: 'custom' as RangeKind, label: '自定义' }
         ]}
         onChange={(kind) => onChange(kind === 'custom' ? { ...value, kind } : makeRange(kind))}
       />
+      {value.kind === 'day' ? (
+        <input
+          type="date"
+          value={value.from}
+          aria-label="选择日期"
+          onChange={(event) => {
+            const day = event.target.value;
+            if (day) onChange({ kind: 'day', from: day, to: day });
+          }}
+        />
+      ) : null}
       {value.kind === 'custom' ? (
         <>
           <input
@@ -678,7 +699,7 @@ function FinancePage() {
         description="只读台账：每一笔销售与退款按实际支付时间记账，退款以负数冲减。"
         meta={<span>统计区间：{rangeLabel(data.range)} · {entries.length} 笔</span>}
         actions={
-          <RangeBar value={range} onChange={setRange} busy={query.loading} showYesterday>
+          <RangeBar value={range} onChange={setRange} busy={query.loading} showYesterday showDay>
             {can('finance:export') ? (
               <button type="button" className="btn btn-outline btn-sm" onClick={exportRows} disabled={!entries.length || stale}>
                 <Icon name="download" size={14} /> 导出 CSV
