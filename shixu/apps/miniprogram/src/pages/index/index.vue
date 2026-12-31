@@ -1597,8 +1597,8 @@ const detailBogoNote = computed(() => {
   if (!detailBogo.value) return '';
   const qty = Math.max(1, detailQty.value);
   return tt(
-    `买一送一：支付成功后每杯送 1 张等额无门槛券${qty > 1 ? `（本单此款 ${qty} 杯，送 ${qty} 张）` : ''}。券面额按当杯实付金额，发放后 ${bogoDays.value} 天内有效，全场通用，下次消费可用；本单不直接减免，每单限用一张。`,
-    `Buy 1 Get 1: after payment, each cup earns one no-minimum coupon${qty > 1 ? ` (${qty} cups = ${qty} coupons)` : ''} equal to the amount paid for that cup, valid for ${bogoDays.value} days and usable on any item at any store for your next order. No immediate discount; one coupon per order.`
+    `买一送一：支付成功后每杯送 1 张等额无门槛券${qty > 1 ? `（本单此款 ${qty} 杯，送 ${qty} 张）` : ''}。券面额按当杯实付金额，发放后 ${bogoDays.value} 天内有效，全场通用，下次消费可用；本单不直接减免，每单限用一张，使用赠券的订单不再返券。`,
+    `Buy 1 Get 1: after payment, each cup earns one no-minimum coupon${qty > 1 ? ` (${qty} cups = ${qty} coupons)` : ''} equal to the amount paid for that cup, valid for ${bogoDays.value} days and usable on any item at any store for your next order. No immediate discount; one coupon per order, and orders paid with a gift coupon earn no new coupon.`
   );
 });
 
@@ -1997,8 +1997,8 @@ const checkoutBogoNote = computed(() => {
   const cups = checkoutBogoCups.value;
   if (!cups) return '';
   return tt(
-    `本单含买一送一商品 ${cups} 杯，支付成功后自动发放 ${cups} 张等额无门槛券：每杯 1 张，面额按当杯实付金额，发放后 ${bogoDays.value} 天内有效，全场通用，下次消费可用；本单不直接减免，每单限用一张。`,
-    `This order includes ${cups} Buy 1 Get 1 cup${cups > 1 ? 's' : ''}. After payment you will receive ${cups} no-minimum coupon${cups > 1 ? 's' : ''}: one per cup, each equal to the amount paid for that cup, valid for ${bogoDays.value} days and usable on any item at any store for your next order. No immediate discount; one coupon per order.`
+    `本单含买一送一商品 ${cups} 杯，支付成功后自动发放 ${cups} 张等额无门槛券：每杯 1 张，面额按当杯实付金额，发放后 ${bogoDays.value} 天内有效，全场通用，下次消费可用；本单不直接减免，每单限用一张，使用赠券的订单不再返券。`,
+    `This order includes ${cups} Buy 1 Get 1 cup${cups > 1 ? 's' : ''}. After payment you will receive ${cups} no-minimum coupon${cups > 1 ? 's' : ''}: one per cup, each equal to the amount paid for that cup, valid for ${bogoDays.value} days and usable on any item at any store for your next order. No immediate discount; one coupon per order, and orders paid with a gift coupon earn no new coupon.`
   );
 });
 
@@ -2097,8 +2097,8 @@ const receiptGiftNote = computed(() => {
   const available = gifts.filter((gift) => gift.status === 'available');
   const validTo = available.reduce((min, gift) => (!min || gift.validTo < min ? gift.validTo : min), 0);
   return tt(
-    `已发放 ${gifts.length} 张等额无门槛券，合计 ${money(totalCents)}${validTo ? `，有效期至 ${dayText(validTo)}` : ''}。全场通用，下次消费可用，每单限用一张。`,
-    `${gifts.length} no-minimum coupon${gifts.length > 1 ? 's' : ''} issued, worth ${money(totalCents)} in total${validTo ? `, valid until ${dayText(validTo)}` : ''}. Usable on any item at any store, one coupon per order.`
+    `已发放 ${gifts.length} 张等额无门槛券，合计 ${money(totalCents)}${validTo ? `，有效期至 ${dayText(validTo)}` : ''}。全场通用，下次消费可用，每单限用一张，使用赠券的订单不再返券。`,
+    `${gifts.length} no-minimum coupon${gifts.length > 1 ? 's' : ''} issued, worth ${money(totalCents)} in total${validTo ? `, valid until ${dayText(validTo)}` : ''}. Usable on any item at any store, one coupon per order, and orders paid with a gift coupon earn no new coupon.`
   );
 });
 const receiptShip = computed(() =>

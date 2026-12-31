@@ -33,7 +33,7 @@ export type ActivePromotion = {
 
 /** 顾客端券说明：写清面额口径、有效期与使用范围，避免「买一送一」被误读成即时折扣。 */
 export function bogoCouponNote(validDays: number): string {
-  return `买一杯送一张等额无门槛券：券面额为当杯实付金额，发放后 ${validDays} 天内有效，全场通用，下次消费可用；每单限用一张。`;
+  return `买一杯送一张等额无门槛券：券面额为当杯实付金额，发放后 ${validDays} 天内有效，全场通用，下次消费可用；每单限用一张，使用赠券的订单不再返券。`;
 }
 
 function parsePromotionRange(startsOn: string, endsOn: string): { startsAt: Date; endsAt: Date } {
@@ -302,6 +302,7 @@ export class PromotionsService {
   /**
    * 支付成功后按杯发放等额无门槛券（在 markPaid 事务内调用）。
    * 面额 = 该杯实付：行小计（已扣会员立减/自带杯）减去该行分摊的券抵扣后，按杯均分、余数给前几杯。
+   * 用买一送一赠券的订单不再返券，避免赠券循环生成。
    * 幂等：同一订单行已有赠券则跳过；唯一键 (grant_order_item_id, grant_seq) 兜底。
    */
   async issueForPaidOrder(
@@ -314,6 +315,13 @@ export class PromotionsService {
     if (order.business !== 'fresh') return { count: 0, validDays: 0, totalCents: 0 };
     if (order.channel !== 'mini' && order.channel !== 'assisted') return { count: 0, validDays: 0, totalCents: 0 };
     if (!order.customerId) return { count: 0, validDays: 0, totalCents: 0 };
+    if (order.couponId) {
+      const used = await tx.customerCoupon.findUnique({
+        where: { id: order.couponId },
+        select: { coupon: { select: { promotion: { select: { id: true } } } } }
+      });
+      if (used?.coupon.promotion) return { count: 0, validDays: 0, totalCents: 0 };
+    }
 
     const promotions = await tx.promotion.findMany({
       where: { enabled: true, startsAt: { lte: now }, endsAt: { gte: now } },

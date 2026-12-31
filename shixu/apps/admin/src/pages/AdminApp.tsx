@@ -4868,7 +4868,7 @@ function CouponsPage() {
       <BogoPromotionsPanel products={products} managed={managed} />
       <CouponRulesPanel coupons={data.coupons} />
       <p className="page-foot-note">
-        券的面额、门槛、范围与有效期由服务端在下单时再次核验；领取后 N 天的券在发放那一刻固化到期时间，后续改动模板不会延长已发出去的券。停用后未使用的券立即失效，已使用的记录保留。买一送一活动券由订单支付成功后按杯发放，面额为当杯实付金额，停用活动只影响新发放，已发出的券仍可使用。
+        券的面额、门槛、范围与有效期由服务端在下单时再次核验；领取后 N 天的券在发放那一刻固化到期时间，后续改动模板不会延长已发出去的券。停用后未使用的券立即失效，已使用的记录保留。买一送一活动券由订单支付成功后按杯发放，面额为当杯实付金额，使用赠券的订单不再返券；停用活动只影响新发放，已发出的券仍可使用。
       </p>
       <CouponCreateModal
         open={creating}
@@ -4946,7 +4946,7 @@ function BogoPromotionsPanel({
       <Panel
         eyebrow="会员活动"
         title="买一送一活动"
-        description="顾客购买参与活动的茶饮，支付成功后每杯赠送一张等额无门槛券：券面额等于该杯实付金额，全场通用、下次消费可用，每单限用一张；有效期默认 7 天，可在活动里配置。停用只影响新发放，已发出的券不会失效。"
+        description="顾客购买参与活动的茶饮，支付成功后每杯赠送一张等额无门槛券：券面额等于该杯实付金额，全场通用、下次消费可用，每单限用一张；使用赠券的订单不再返券；有效期默认 7 天，可在活动里配置。停用只影响新发放，已发出的券不会失效。"
         flush
         actions={
           managed ? (
@@ -5122,7 +5122,7 @@ function BogoPromotionModal({
     <Modal
       open={!!editing}
       title={current ? '编辑买一送一活动' : '新建买一送一活动'}
-      description="活动只对现制茶饮生效；支付成功后按杯发放等额无门槛券，券面额为当杯实付金额。"
+      description="活动只对现制茶饮生效；支付成功后按杯发放等额无门槛券，券面额为当杯实付金额；使用赠券的订单不再返券。"
       onClose={busy ? () => undefined : onClose}
       footer={
         <>

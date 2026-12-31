@@ -1588,7 +1588,7 @@ function AssistedOrder({
                 <strong>买一送一 · 本单 {bogoCups} 杯参与</strong>
                 <p className="tiny muted">
                   {member
-                    ? `支付成功后向会员发放 ${bogoCups} 张等额无门槛券：按当杯实付金额，发放后 ${bogoDays} 天内有效，全场通用；本单不直接减免，每单限用一张。`
+                    ? `支付成功后向会员发放 ${bogoCups} 张等额无门槛券：按当杯实付金额，发放后 ${bogoDays} 天内有效，全场通用；本单不直接减免，每单限用一张，使用赠券的订单不再返券。`
                     : `需先扫会员码才能发放 ${bogoCups} 张等额无门槛券；未识别会员按标准价收款不发券。`}
                 </p>
               </div>

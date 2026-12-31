@@ -940,3 +940,15 @@ env（新生成两对生产 HMAC 密钥，值只落在 600 权限 env 文件，�
 发布：CI run `52920474410` build-check 与 deploy 均 success；探针 health 200、新接口 `/api/v1/finance/presence/org-options` 404→401、`/admin/` 200；ECS 与公网 `index.html` md5 均为 `b2fd247da36594b17babbfaf22f58db4`，产物 `finance-BqUxVE5C.js` / `finance-legacy-BlGfR_Ds.js` 含 `presence/org-options`；PM2 `fullyu-api` online。备份：`/tmp/server-dist.bak-20261231-150718.tar.gz`、`/tmp/fullyu-dist-admin.bak-20261231-150715.tar.gz`、`/tmp/fullyu-dist-h5.bak-20261231-150715.tar.gz`。tag `prod-presence-20261231-1512`。
 
 未验收：未用真实 `HQ_OPERATION` 账号在浏览器点击看板做端到端验证（仅接口鉴权与产物核对）。回滚：还原上述 CI 备份并 `pm2 restart fullyu-api`，或回退 commit `7f8a8cd0` 重发（需另行授权）。
+
+---
+
+**2026-12-31 时叙「买一送一」改为一次返券：使用活动赠券的订单不再返新券，已发出的券不回收（分支 `fix/shixu-bogo-single-grant-20261231`，仅本地未提交、未发布）。**
+
+口径（用户确认）：原价买参与活动的现制茶饮仍按杯发等额无门槛券；订单只要用了买一送一赠券（哪怕只抵一部分），支付成功后不再发放新券，循环到此中断；普通优惠券抵扣的订单仍按本杯实付返券。此前的无限循环（23 元买→23 元券→28 元用券实付 5 元→又发 5 元券→28 元用 5 元券实付 23 元→又发 23 元券）不再成立。已发出的券（含此前循环发出的）继续有效、不回收；退款回收、单券限制、按杯发券规则不变。
+
+实现：`PromotionsService.issueForPaidOrder` 在现有前置校验后检查本单所用券（`order.couponId` → `customer_coupons.coupon.promotion` 非空即活动赠券），命中直接返回不发券；服务端券说明与小程序/后台文案补「使用赠券的订单不再返券」。无数据库结构变更。
+
+验证：`bogo.spec.ts` 6 例（MySQL 测试库）通过——用赠券订单实付 1800 不再返券、其后原价复购仍返 1800；普通 5 元券订单实付 1500 仍返 1500。相关回归 5 套件 62 例（coupons、orders、refund-chain、money-flow、byo-cup）通过；server / admin `tsc --noEmit` 通过。未运行全量测试与 `release-check.sh`。
+
+未做/下一步：未提交到 main、未推送、未构建部署测试或生产环境，未跑小程序构建。已有活动券模板的 `note` 文案需在下次「编辑保存活动」时才会刷新为新文案（不影响发券拦截逻辑）。

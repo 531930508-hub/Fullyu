@@ -136,7 +136,7 @@ describe('买一送一（支付后按杯发等额无门槛券）', () => {
     expect(issueTemplate.body.message).toMatch(/自动发放/);
   });
 
-  it('支付后按杯发等额券：面额按本杯实付（会员价后），7 天有效，多杯多张；券可下一单全场抵扣', async () => {
+  it('支付后按杯发等额券：面额按本杯实付（会员价后），7 天有效，多杯多张；券可下一单全场抵扣、用券订单不返券', async () => {
     const annual = await h.customer('买一送一年卡');
     await h.prisma.customer.update({ where: { id: annual.id }, data: { memberTier: 'annual' } });
 
@@ -173,7 +173,7 @@ describe('买一送一（支付后按杯发等额无门槛券）', () => {
     const detail = await h.api('get', `/customer/orders/${first.body.order.id}`, annual.token);
     expect(detail.body.order.gifts).toHaveLength(1);
 
-    // 下一单买 2 杯并用掉这张券：2 杯 3600 − 券 1800 = 实付 1800，每杯分摊 900，赠 2 张 900 券。
+    // 下一单买 2 杯并用掉这张券：2 杯 3600 − 券 1800 = 实付 1800；用买一送一赠券的订单不再返券，赠券不循环。
     const second = await h.api('post', '/customer/orders', annual.token, {
       ...freshOrderBody(),
       items: [{ productId: 'xing-0', qty: 2, temp: '热', ice: null }],
@@ -183,8 +183,18 @@ describe('买一送一（支付后按杯发等额无门槛券）', () => {
     expect(second.status).toBe(201);
     expect(second.body.order.totalCents).toBe(1800);
     expect(second.body.order.couponDiscountCents).toBe(1800);
-    expect(second.body.order.gifts).toHaveLength(2);
-    expect(second.body.order.gifts.map((gift: { amountCents: number }) => gift.amountCents)).toEqual([900, 900]);
+    expect(second.body.order.gifts).toEqual([]);
+    expect(await h.prisma.customerCoupon.count({ where: { grantOrderId: second.body.order.id } })).toBe(0);
+
+    // 券用掉后，再按原价买参与商品仍正常返券。
+    const third = await h.api('post', '/customer/orders', annual.token, {
+      ...freshOrderBody(),
+      idempotencyKey: 'bogo-third-0001'
+    });
+    expect(third.status).toBe(201);
+    expect(third.body.order.totalCents).toBe(1800);
+    expect(third.body.order.gifts).toHaveLength(1);
+    expect(third.body.order.gifts[0].amountCents).toBe(1800);
 
     // 非参与商品不赠券。
     const other = await h.api('post', '/customer/orders', annual.token, {
@@ -194,6 +204,37 @@ describe('买一送一（支付后按杯发等额无门槛券）', () => {
     });
     expect(other.status).toBe(201);
     expect(other.body.order.gifts).toEqual([]);
+  });
+
+  it('普通优惠券抵扣的订单仍按本杯实付返券（只有买一送一赠券不返）', async () => {
+    const customer = await h.customer('普通券顾客');
+    const created = await h.api('post', '/admin/coupons', admin, {
+      title: '新客立减 5 元',
+      scope: 'all',
+      amountCents: 500,
+      minSpendCents: 0,
+      validFrom: day(0),
+      validTo: day(7)
+    });
+    expect(created.status).toBe(201);
+    const issued = await h.api('post', `/admin/coupons/${created.body.coupon.id}/issue`, admin, {
+      phones: [customer.phone]
+    });
+    expect(issued.status).toBe(201);
+    const mine = await h.api('get', '/customer/coupons', customer.token);
+    const ordinary = mine.body.coupons.find((row: { source: string }) => row.source !== 'gift');
+    expect(ordinary).toBeTruthy();
+
+    const placed = await h.api('post', '/customer/orders', customer.token, {
+      ...freshOrderBody(),
+      couponId: ordinary.id,
+      idempotencyKey: 'bogo-ordinary-coupon-0001'
+    });
+    expect(placed.status).toBe(201);
+    // 单杯 2000 − 普通券 500 = 实付 1500，仍按实付发一张 1500 元券。
+    expect(placed.body.order.totalCents).toBe(1500);
+    expect(placed.body.order.gifts).toHaveLength(1);
+    expect(placed.body.order.gifts[0].amountCents).toBe(1500);
   });
 
   it('营业台代点：扫会员码才发券；未识别会员按标准价收款不发券', async () => {
