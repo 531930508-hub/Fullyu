@@ -926,3 +926,17 @@ env（新生成两对生产 HMAC 密钥，值只落在 600 权限 env 文件，�
 发布：测试 8.133 手工部署（`deploy/scripts/deploy-test-env.sh presence`，备份 `/root/backups/test-presence-20261231-112809.tar.gz`，admin 备份仅保留旧文件不 --delete），`presence-test` active，探针 health 200、新接口 404→401、admin index md5 `25e0dc5f…`→`318fb927…` 与公网一致；生产 CI run `52894634294` build-check 与 deploy 均 success，探针 health 200、新接口 404→401、`/admin/` 200、admin index md5 `9e765afc…`→`ee16665d…` 与 ECS 一致，`pm2 fullyu-api` online；两端 dist 均检出「所选区间每日趋势」与 `presence/export` 文案。备份：生产 `/tmp/{server-dist,fullyu-dist-admin,fullyu-dist-h5}.bak-20261231-1135*.tar.gz`。tag `test-presence-20261231-1128` / `prod-presence-20261231-1137`。
 
 未验收：未在浏览器中实际点击看板与下载按钮（仅接口端真实调用与产物字符串核对）；测试环境导出行数为 0，未用有数据的区间核对 Excel 明细行；真实 MySQL 集成单测 `teacher-fees-integration.spec.ts` 未运行。回滚：测试解 `/root/backups/test-presence-20261231-112809.tar.gz` 覆盖 server dist 并按上一版重新构建/还原 admin dist 后重启 `presence-test`；生产还原 CI 三个 `/tmp/*.bak-20261231-1135*.tar.gz` 并 `pm2 restart fullyu-api`，或回退 commit `e2b9c462` 重发（需另行授权）。
+
+---
+
+**2026-12-31 修复在场业务看板授权后仍报无权限（commit `7f8a8cd0`，生产已发布）。**
+
+根因：总部运营（`HQ_OPERATION`）分配 `finance:presence:view` 后，看板页仍调用受 `org:view` 保护的 `/organizations/options` 导致 403；同时后台 JWT 内权限是登录时快照，角色授权后不重新登录不生效。
+
+实现：新增 `GET /finance/presence/org-options`（权限 `finance:presence:view`，按 `buildOrgScope` 数据范围过滤组织），后台看板改调该接口，不再依赖 `org:view`；`AdminJwtStrategy.validate` 每次请求按数据库当前角色解析权限、`dataScope`、`orgId`，管理员停用或不存在时 401，缺 `dataScope` 的历史 token 仍判失效。同步更新 `admin-account.spec.ts`、`presence-report-range.spec.ts` 与 `teacher-fees-integration.spec.ts` 的鉴权夹具。
+
+验证：`npx jest test/presence-report-range.spec.ts test/admin-account.spec.ts test/permission.spec.ts --silent` 3 套件 70 例通过；server `tsc --noEmit`、admin `vue-tsc --noEmit` 通过；`scripts/release-check.sh --project presence` 9 项通过。真实 MySQL 集成单测 `teacher-fees-integration.spec.ts` 未运行（本机无测试 MySQL）。
+
+发布：CI run `52920474410` build-check 与 deploy 均 success；探针 health 200、新接口 `/api/v1/finance/presence/org-options` 404→401、`/admin/` 200；ECS 与公网 `index.html` md5 均为 `b2fd247da36594b17babbfaf22f58db4`，产物 `finance-BqUxVE5C.js` / `finance-legacy-BlGfR_Ds.js` 含 `presence/org-options`；PM2 `fullyu-api` online。备份：`/tmp/server-dist.bak-20261231-150718.tar.gz`、`/tmp/fullyu-dist-admin.bak-20261231-150715.tar.gz`、`/tmp/fullyu-dist-h5.bak-20261231-150715.tar.gz`。tag `prod-presence-20261231-1512`。
+
+未验收：未用真实 `HQ_OPERATION` 账号在浏览器点击看板做端到端验证（仅接口鉴权与产物核对）。回滚：还原上述 CI 备份并 `pm2 restart fullyu-api`，或回退 commit `7f8a8cd0` 重发（需另行授权）。
