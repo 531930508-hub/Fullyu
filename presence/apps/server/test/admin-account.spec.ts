@@ -225,8 +225,31 @@ describe('listAdminOptions 人员下拉', () => {
   })
 })
 
-describe('旧 token 判失效（修「列表静默变空」）', () => {
-  const strategy = Object.create(AdminJwtStrategy.prototype) as AdminJwtStrategy
+describe('后台令牌鉴权（旧 token 判失效 + 权限按数据库当前配置解析）', () => {
+  function makeStrategy(admin: any) {
+    const prisma: any = {
+      adminUser: { findUnique: jest.fn().mockResolvedValue(admin) },
+    }
+    const config: any = { get: () => 'test-secret' }
+    return { strategy: new AdminJwtStrategy(config, prisma), prisma }
+  }
+
+  const activeAdmin = (overrides: any = {}) => ({
+    id: 'u1',
+    username: '13900001011',
+    isActive: true,
+    orgId: null,
+    roles: [
+      {
+        role: {
+          name: 'HQ_OPERATION',
+          dataScope: 'ALL',
+          permissions: [{ permission: { code: 'scm:po:view' } }],
+        },
+      },
+    ],
+    ...overrides,
+  })
 
   const payload = (extra: Partial<AdminJwtPayload> = {}) =>
     ({
@@ -238,18 +261,50 @@ describe('旧 token 判失效（修「列表静默变空」）', () => {
     }) as AdminJwtPayload
 
   it('缺 dataScope 的历史 token 直接 401，而不是兜成 SELF 查出空列表', async () => {
+    const { strategy } = makeStrategy(activeAdmin())
     await expect(strategy.validate(payload())).rejects.toThrow(UnauthorizedException)
     await expect(strategy.validate(payload())).rejects.toThrow(/重新登录/)
   })
 
   it('带 dataScope 的新 token 正常放行，orgId 缺失按 null 处理', async () => {
+    const { strategy } = makeStrategy(activeAdmin())
     const ctx = await strategy.validate(payload({ dataScope: 'ALL' }))
     expect(ctx.dataScope).toBe('ALL')
     expect(ctx.orgId).toBeNull()
     expect(ctx.username).toBe('13900001011')
   })
 
+  it('权限、数据范围与归属组织以数据库当前角色为准，不看 token 里的旧权限', async () => {
+    const { strategy } = makeStrategy(
+      activeAdmin({
+        orgId: 'org-1',
+        roles: [
+          {
+            role: {
+              name: 'HQ_OPERATION',
+              dataScope: 'ALL',
+              permissions: [{ permission: { code: 'finance:presence:view' } }],
+            },
+          },
+        ],
+      }),
+    )
+    const ctx = await strategy.validate(payload({ dataScope: 'SELF', orgId: null }))
+    expect(ctx.permissions).toEqual(['finance:presence:view'])
+    expect(ctx.dataScope).toBe('ALL')
+    expect(ctx.orgId).toBe('org-1')
+    expect(ctx.roles).toEqual(['HQ_OPERATION'])
+  })
+
+  it('已停用或不存在的管理员直接 401', async () => {
+    const { strategy: disabled } = makeStrategy(activeAdmin({ isActive: false }))
+    await expect(disabled.validate(payload({ dataScope: 'ALL' }))).rejects.toThrow(/重新登录/)
+    const { strategy: missing } = makeStrategy(null)
+    await expect(missing.validate(payload({ dataScope: 'ALL' }))).rejects.toThrow(/重新登录/)
+  })
+
   it('非 admin 类型的令牌照旧拒绝', async () => {
+    const { strategy } = makeStrategy(activeAdmin())
     await expect(
       strategy.validate(payload({ type: 'user' as any, dataScope: 'ALL' })),
     ).rejects.toThrow(/无效的管理员令牌/)

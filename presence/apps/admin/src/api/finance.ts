@@ -335,6 +335,19 @@ export function exportPresenceTable(
   return get<{ fileName: string; base64: string; count: number }>('/finance/presence/export', params)
 }
 
+export interface PresenceOrgOption {
+  id: string
+  name: string
+  shortName: string
+  code: string
+  type: string
+  parentId: string | null
+}
+
+export function listPresenceOrgOptions() {
+  return get<PresenceOrgOption[]>('/finance/presence/org-options')
+}
+
 export function listPresencePeriods() {
   return get<{
     startMonth: string

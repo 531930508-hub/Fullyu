@@ -406,14 +406,13 @@ import { computed, onMounted, ref } from 'vue'
 import { message, Modal } from 'ant-design-vue'
 import dayjs, { type Dayjs } from 'dayjs'
 import { currentMonth, recentMonths } from '@fullyu/shared'
-import { listOrgOptions } from '@/api/org'
-import type { OrgOption } from '@/api/org'
 import {
   closePresencePeriod,
   exportPresenceTable,
   getPresenceDashboard,
   listPresenceCommunity,
   listPresenceCourses,
+  listPresenceOrgOptions,
   listPresencePeriods,
   listPresenceTrainers,
 } from '@/api/finance'
@@ -423,6 +422,7 @@ import type {
   PresenceDashboard,
   PresenceExportType,
   PresenceFilterParams,
+  PresenceOrgOption,
   PresencePeriod,
   PresenceTrainerRow,
 } from '@/api/finance'
@@ -437,7 +437,7 @@ const month = ref(currentMonth())
 const dayDate = ref<Dayjs>(dayjs())
 const dateRange = ref<[Dayjs, Dayjs]>([dayjs().startOf('month'), dayjs()])
 const orgId = ref<string | undefined>()
-const orgs = ref<OrgOption[]>([])
+const orgs = ref<PresenceOrgOption[]>([])
 const dashboard = ref<PresenceDashboard | null>(null)
 const loading = ref(false)
 const closing = ref(false)
@@ -749,7 +749,7 @@ function reloadAll() {
 
 onMounted(async () => {
   try {
-    orgs.value = await listOrgOptions({ accounting: 1 })
+    orgs.value = await listPresenceOrgOptions()
   } catch (e) {
     orgs.value = []
   }

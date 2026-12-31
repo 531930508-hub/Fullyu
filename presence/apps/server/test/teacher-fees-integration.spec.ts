@@ -20,6 +20,8 @@ describe('课程结算真实MySQL：按小时/分成、锁定、出账与财务�
   const service = new TeacherFeesService(db)
   const prefix = `fee-test-${Date.now()}`
   const ids: string[] = []
+  const adminIds: string[] = []
+  const roleIds: string[] = []
   let trainer: any, course: any, otherCourse: any, student: any
   let correctionMonth = '2027-01'
   const operator = { id: 'synthetic', name: '合成测试' }
@@ -70,6 +72,10 @@ describe('课程结算真实MySQL：按小时/分成、锁定、出账与财务�
     })
   })
   afterAll(async () => {
+    await db.adminUserRole.deleteMany({ where: { userId: { in: adminIds } } })
+    await db.adminUser.deleteMany({ where: { id: { in: adminIds } } })
+    await db.rolePermission.deleteMany({ where: { roleId: { in: roleIds } } })
+    await db.role.deleteMany({ where: { id: { in: roleIds } } })
     if (!trainer || !course) { await db.$disconnect(); return }
     const courseIds = [course.id, otherCourse?.id].filter(Boolean)
     const referrals = await db.teacherReferral.findMany({ where: { trainerId: trainer.id } })
@@ -221,13 +227,54 @@ describe('课程结算真实MySQL：按小时/分成、锁定、出账与财务�
     const app = module.createNestApplication()
     await app.init()
     const jwt = new JwtService({ secret })
-    const admin = (permissions: string[], dataScope = 'ALL') => jwt.sign({ sub: 'synthetic', type: 'admin', permissions, dataScope }, { expiresIn: '1m' })
+    // 后台鉴权每次按数据库当前角色解析，签发的 token 需对应真实账号与角色
+    const viewPerm = await db.permission.upsert({
+      where: { code: 'settlement:view' },
+      update: {},
+      create: { code: 'settlement:view', name: '结算查看', module: 'sales', groupName: '结算' },
+    })
+    const [roleNone, roleViewOwn, roleViewAll] = await Promise.all([
+      db.role.create({ data: { name: `${prefix}-none`, dataScope: 'ALL' } }),
+      db.role.create({
+        data: {
+          name: `${prefix}-view-own`,
+          dataScope: 'OWN',
+          permissions: { create: [{ permissionId: viewPerm.id }] },
+        },
+      }),
+      db.role.create({
+        data: {
+          name: `${prefix}-view-all`,
+          dataScope: 'ALL',
+          permissions: { create: [{ permissionId: viewPerm.id }] },
+        },
+      }),
+    ])
+    roleIds.push(roleNone.id, roleViewOwn.id, roleViewAll.id)
+    const makeAdmin = (suffix: string, roleId: string) =>
+      db.adminUser.create({
+        data: {
+          id: `${prefix}-${suffix}`,
+          username: `${prefix}-${suffix}`,
+          password: 'synthetic-only',
+          name: suffix,
+          roles: { create: [{ roleId }] },
+        },
+      })
+    const [noneAdmin, ownAdmin, viewAdmin] = await Promise.all([
+      makeAdmin('none', roleNone.id),
+      makeAdmin('view-own', roleViewOwn.id),
+      makeAdmin('view-all', roleViewAll.id),
+    ])
+    adminIds.push(noneAdmin.id, ownAdmin.id, viewAdmin.id)
+    const admin = (account: { id: string }) =>
+      jwt.sign({ sub: account.id, type: 'admin', permissions: [], dataScope: 'ALL' }, { expiresIn: '1m' })
     try {
       await request(app.getHttpServer()).get('/teacher-fees').expect(401)
-      await request(app.getHttpServer()).get('/teacher-fees').set('Authorization', `Bearer ${admin([])}`).expect(403)
-      await request(app.getHttpServer()).get('/teacher-fees').set('Authorization', `Bearer ${admin(['settlement:view'], 'OWN')}`).expect(403)
-      await request(app.getHttpServer()).post('/teacher-fees/batches').set('Authorization', `Bearer ${admin(['settlement:view'])}`).send({ month: '2026-12' }).expect(403)
-      await request(app.getHttpServer()).get(`/teacher-fees?month=2026-12&trainerId=${trainer.id}`).set('Authorization', `Bearer ${admin(['settlement:view'])}`).expect(200)
+      await request(app.getHttpServer()).get('/teacher-fees').set('Authorization', `Bearer ${admin(noneAdmin)}`).expect(403)
+      await request(app.getHttpServer()).get('/teacher-fees').set('Authorization', `Bearer ${admin(ownAdmin)}`).expect(403)
+      await request(app.getHttpServer()).post('/teacher-fees/batches').set('Authorization', `Bearer ${admin(viewAdmin)}`).send({ month: '2026-12' }).expect(403)
+      await request(app.getHttpServer()).get(`/teacher-fees?month=2026-12&trainerId=${trainer.id}`).set('Authorization', `Bearer ${admin(viewAdmin)}`).expect(200)
       const trainerToken = jwt.sign({ sub: trainer.userId, type: 'trainer', trainerId: 'forged-other-id' }, { expiresIn: '1m' })
       const result = await request(app.getHttpServer()).get('/trainer-portal/fees?month=2026-12&trainerId=other').set('Authorization', `Bearer ${trainerToken}`).expect(200)
       expect(result.body.amountFen).toBe(68000)

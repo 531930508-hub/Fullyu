@@ -773,6 +773,18 @@ export class PresenceReportService {
     return this.ledger.listPeriods()
   }
 
+  /** 看板组织筛选选项：只需看板权限，不再依赖 org:view */
+  async orgOptions(admin: any) {
+    const scope = await buildOrgScope(this.prisma, admin)
+    const where: Prisma.OrganizationWhereInput = { status: 'ACTIVE', accounting: true }
+    if (!scope.unrestricted) where.id = { in: scope.orgIds ?? [] }
+    return this.prisma.organization.findMany({
+      where,
+      orderBy: [{ sortOrder: 'asc' }],
+      select: { id: true, name: true, shortName: true, code: true, type: true, parentId: true },
+    })
+  }
+
   // ==================== 工具 ====================
 
   private rangeInfo(range: ResolvedRange): PresenceRange {

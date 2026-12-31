@@ -243,6 +243,13 @@ export class FinanceController {
     return this.presenceReport.periods()
   }
 
+  @Get('presence/org-options')
+  @AdminAuth('finance:presence:view')
+  @ApiOperation({ summary: '在场看板可选组织（按数据范围过滤）' })
+  async presenceOrgOptions(@Request() req: any) {
+    return this.presenceReport.orgOptions(req.user)
+  }
+
   @Post('presence/periods/:month/close')
   @AdminAuth('finance:presence:close')
   @ApiOperation({ summary: '手工关账（当前月可提前锁定）' })

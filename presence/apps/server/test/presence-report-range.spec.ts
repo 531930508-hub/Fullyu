@@ -369,4 +369,21 @@ describe('在场看板按月模式保持原有口径（mock prisma）', () => {
     const cumCall = calls.find((c) => c.by.includes('teacherFeeKind') && c.where.month?.lte)
     expect(cumCall.where).toEqual({ month: { lte: '2026-11' } })
   })
+
+  it('看板组织下拉按数据范围过滤', async () => {
+    const calls: any[] = []
+    const prisma = {
+      organization: {
+        findMany: async (args: any) => {
+          calls.push(args)
+          return []
+        },
+      },
+    }
+    const service = new PresenceReportService(prisma as any, { ensureThrough: async () => {} } as any)
+    await service.orgOptions({ dataScope: 'OWN', orgId: 'ORG-A', adminId: 'a1' })
+    expect(calls[0].where).toEqual({ status: 'ACTIVE', accounting: true, id: { in: ['ORG-A'] } })
+    await service.orgOptions({ dataScope: 'ALL', orgId: null, adminId: 'a2' })
+    expect(calls[1].where).toEqual({ status: 'ACTIVE', accounting: true })
+  })
 })

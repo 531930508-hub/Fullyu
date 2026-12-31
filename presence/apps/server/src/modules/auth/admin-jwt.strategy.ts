@@ -2,7 +2,8 @@ import { Injectable, UnauthorizedException } from '@nestjs/common'
 import { PassportStrategy } from '@nestjs/passport'
 import { ExtractJwt, Strategy } from 'passport-jwt'
 import { ConfigService } from '@nestjs/config'
-import type { DataScope } from '@fullyu/shared'
+import { widestDataScope, type DataScope } from '@fullyu/shared'
+import { PrismaService } from '../../common/prisma.service'
 
 /** 后台管理员 JWT 载荷 */
 export interface AdminJwtPayload {
@@ -34,7 +35,10 @@ export interface AdminContext {
  */
 @Injectable()
 export class AdminJwtStrategy extends PassportStrategy(Strategy, 'admin-jwt') {
-  constructor(configService: ConfigService) {
+  constructor(
+    configService: ConfigService,
+    private readonly prisma: PrismaService,
+  ) {
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,
@@ -52,13 +56,30 @@ export class AdminJwtStrategy extends PassportStrategy(Strategy, 'admin-jwt') {
     if (payload.dataScope === undefined) {
       throw new UnauthorizedException('登录信息已过期，请重新登录')
     }
+    // 权限与数据范围以数据库当前角色配置为准：管理端改完角色权限后，
+    // 已登录用户刷新页面即可生效，不必等 token 过期重新登录。
+    const admin = await this.prisma.adminUser.findUnique({
+      where: { id: payload.sub },
+      include: {
+        roles: {
+          include: {
+            role: { include: { permissions: { include: { permission: true } } } },
+          },
+        },
+      },
+    })
+    if (!admin || !admin.isActive) {
+      throw new UnauthorizedException('登录已失效，请重新登录')
+    }
     return {
-      adminId: payload.sub,
-      username: payload.username,
-      permissions: payload.permissions ?? [],
-      orgId: payload.orgId ?? null,
-      dataScope: payload.dataScope,
-      roles: payload.roles ?? [],
+      adminId: admin.id,
+      username: admin.username,
+      permissions: Array.from(
+        new Set(admin.roles.flatMap((ur) => ur.role.permissions.map((rp) => rp.permission.code))),
+      ),
+      orgId: admin.orgId ?? null,
+      dataScope: widestDataScope(admin.roles.map((ur) => ur.role.dataScope as DataScope)),
+      roles: admin.roles.map((ur) => ur.role.name),
     }
   }
 }
