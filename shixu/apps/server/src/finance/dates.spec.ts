@@ -24,6 +24,15 @@ describe('业务日期按 Asia/Shanghai 计算', () => {
     })
   })
 
+  it('resolveRange yesterday 覆盖上海前一天', () => {
+    expect(resolveRange({ range: 'yesterday', now: afterShanghaiMidnight })).toEqual({
+      from: Date.parse('2026-12-08T00:00:00+08:00'),
+      to: Date.parse('2026-12-09T00:00:00+08:00'),
+      fromDate: '2026-12-08',
+      toDate: '2026-12-08',
+    })
+  })
+
   it('custom 日期按上海零点解析', () => {
     const range = resolveRange({
       range: 'custom',

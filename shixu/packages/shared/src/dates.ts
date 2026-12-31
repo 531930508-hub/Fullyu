@@ -44,13 +44,17 @@ export function startOfToday(now = Date.now()): number {
   return shanghaiMidnight(toDateString(now));
 }
 
-/** range 取值 'today' | '7' | '30' | 'custom'（不是 '7d'）；custom 区间翻转时取 min/max。 */
+/** range 取值 'today' | 'yesterday' | '7' | '30' | 'custom'（不是 '7d'）；custom 区间翻转时取 min/max。 */
 export function resolveRange(input: { range?: string; from?: string; to?: string; now?: number } = {}): DateRange {
   const now = input.now ?? Date.now();
   const today = startOfToday(now);
   const kind = input.range || 'today';
   let from = today;
   let to = today + DAY_MS;
+  if (kind === 'yesterday') {
+    from = today - DAY_MS;
+    to = today;
+  }
   if (kind === '7') from = today - 6 * DAY_MS;
   if (kind === '30') from = today - 29 * DAY_MS;
   if (kind === 'custom') {

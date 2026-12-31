@@ -212,12 +212,13 @@ function attendanceMinutes(payload: Record<string, unknown>): number {
   return Math.round((to - from) / 60000);
 }
 
-type RangeKind = 'today' | '7' | '30' | 'custom';
+type RangeKind = 'today' | 'yesterday' | '7' | '30' | 'custom';
 type RangeState = { kind: RangeKind; from: string; to: string };
 
 function makeRange(kind: RangeKind): RangeState {
   const now = Date.now();
   const to = todayText();
+  if (kind === 'yesterday') return { kind, from: dateText(now - 86400000), to: dateText(now - 86400000) };
   const from =
     kind === '7' ? dateText(now - 6 * 86400000) : kind === '30' ? dateText(now - 29 * 86400000) : to;
   return { kind, from, to };
@@ -228,11 +229,11 @@ function rangeQuery(state: RangeState): RangeQuery {
   return { range: state.kind };
 }
 
-/** 只接受合法结构；相对区间（今天/7 天/30 天）每次读取都按当天重新计算，避免隔夜过期。 */
+/** 只接受合法结构；相对区间（今天/昨天/7 天/30 天）每次读取都按当天重新计算，避免隔夜过期。 */
 function parseRange(raw: unknown): RangeState | null {
   if (!raw || typeof raw !== 'object') return null;
   const row = raw as Partial<RangeState>;
-  if (row.kind === 'today' || row.kind === '7' || row.kind === '30') return makeRange(row.kind);
+  if (row.kind === 'today' || row.kind === 'yesterday' || row.kind === '7' || row.kind === '30') return makeRange(row.kind);
   if (row.kind !== 'custom') return null;
   const from = typeof row.from === 'string' ? row.from : '';
   const to = typeof row.to === 'string' ? row.to : '';
@@ -248,11 +249,13 @@ function RangeBar({
   value,
   onChange,
   busy,
+  showYesterday,
   children
 }: {
   value: RangeState;
   onChange: (next: RangeState) => void;
   busy?: boolean;
+  showYesterday?: boolean;
   children?: React.ReactNode;
 }) {
   return (
@@ -262,6 +265,7 @@ function RangeBar({
         ariaLabel="统计周期"
         options={[
           { value: 'today' as RangeKind, label: '今天' },
+          ...(showYesterday ? [{ value: 'yesterday' as RangeKind, label: '昨天' }] : []),
           { value: '7' as RangeKind, label: '近 7 天' },
           { value: '30' as RangeKind, label: '近 30 天' },
           { value: 'custom' as RangeKind, label: '自定义' }
@@ -674,7 +678,7 @@ function FinancePage() {
         description="只读台账：每一笔销售与退款按实际支付时间记账，退款以负数冲减。"
         meta={<span>统计区间：{rangeLabel(data.range)} · {entries.length} 笔</span>}
         actions={
-          <RangeBar value={range} onChange={setRange} busy={query.loading}>
+          <RangeBar value={range} onChange={setRange} busy={query.loading} showYesterday>
             {can('finance:export') ? (
               <button type="button" className="btn btn-outline btn-sm" onClick={exportRows} disabled={!entries.length || stale}>
                 <Icon name="download" size={14} /> 导出 CSV
