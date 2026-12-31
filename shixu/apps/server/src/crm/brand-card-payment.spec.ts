@@ -160,6 +160,18 @@ describe('会员卡购卡：报价、落账与开卡幂等', () => {
     expect(issueCalls).toHaveLength(1);
     expect(issueCalls[0].idempotencyKey).toBe(`MB-ISSUE-${orderId}`);
 
+    // 会员卡流水没有 orderId（不是 orders 行），也要能带出购卡会员。
+    const buyer = await h.prisma.customer.findUniqueOrThrow({ where: { id: me.id } });
+    const superToken = await h.login(ACCOUNTS.super);
+    const ledger = await h.api('get', '/admin/finance?range=today', superToken);
+    const entry = ledger.body.entries.find((x: { orderId: string | null; memo: string }) => !x.orderId && x.memo.includes(orderId));
+    expect(entry.customer).toEqual({
+      id: buyer.id,
+      name: buyer.name,
+      memberCode: buyer.memberCode,
+      phone: `${buyer.phone!.slice(0, 3)}****${buyer.phone!.slice(-4)}`
+    });
+
     const row = await h.prisma.brandCardOrder.findUnique({ where: { id: orderId } });
     expect(row).toMatchObject({ payStatus: 'paid', issueStatus: 'issued', crmCardId: 'C-1' });
 

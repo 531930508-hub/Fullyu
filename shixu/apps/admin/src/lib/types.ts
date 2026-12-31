@@ -177,12 +177,21 @@ export type Order = {
   cupScanned: number;
 };
 
+export type FinanceEntryCustomer = {
+  id: string;
+  name: string;
+  memberCode: string;
+  /** 业务端脱敏手机号（前 3 后 4）。 */
+  phone: string;
+};
+
 export type FinanceEntry = {
   id: string;
   orderId: string | null;
   orderNumber: string | null;
   storeId: string;
   storeName: string;
+  customer: FinanceEntryCustomer | null;
   type: 'SALE' | 'REFUND';
   amountCents: number;
   method: string;

@@ -649,10 +649,13 @@ function FinancePage() {
   const exportRows = () =>
     exportCsv(
       `时叙财务流水_${data.range.from}_${data.range.to}.csv`,
-      ['时间', '订单号', '门店', '类型', '收款方式', '结算', '金额(元)', '成本(元)', '备注'],
+      ['时间', '订单号', '会员', '会员码', '手机号', '门店', '类型', '收款方式', '结算', '金额(元)', '成本(元)', '备注'],
       entries.map((entry) => [
         fullDateTimeText(entry.at),
         entry.orderNumber || '',
+        entry.customer?.name || '散客',
+        entry.customer?.memberCode || '',
+        entry.customer?.phone || '',
         entry.storeName,
         entry.type === 'SALE' ? '销售' : '退款',
         entry.method,
@@ -731,7 +734,7 @@ function FinancePage() {
               <Icon name="search" size={15} />
               <input
                 value={draft}
-                placeholder="搜索订单号 / 门店"
+                placeholder="搜索订单号 / 会员 / 门店"
                 aria-label="搜索流水"
                 onChange={(event) => setDraft(event.target.value)}
               />
@@ -746,6 +749,7 @@ function FinancePage() {
               <tr>
                 <th>时间</th>
                 <th>订单号</th>
+                <th>会员</th>
                 <th>门店</th>
                 <th>类型</th>
                 <th>方式</th>
@@ -759,6 +763,19 @@ function FinancePage() {
                 <tr key={entry.id}>
                   <td className="nowrap">{dateTimeText(entry.at)}</td>
                   <td className="mono">{entry.orderNumber || '—'}</td>
+                  <td>
+                    {entry.customer ? (
+                      <>
+                        <span>{entry.customer.name || '会员'}</span>
+                        <span className="sub-cell mono">
+                          {entry.customer.memberCode}
+                          {entry.customer.phone ? ` · ${entry.customer.phone}` : ''}
+                        </span>
+                      </>
+                    ) : (
+                      <span className="faint">散客</span>
+                    )}
+                  </td>
                   <td>{entry.storeName}</td>
                   <td>
                     <Badge tone={entry.type === 'SALE' ? 'ok' : 'danger'}>{entry.type === 'SALE' ? '销售' : '退款'}</Badge>

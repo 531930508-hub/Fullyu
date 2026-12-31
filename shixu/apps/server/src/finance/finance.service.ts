@@ -5,15 +5,26 @@ import { PrismaService } from '../common/prisma.service';
 import { newId } from '../common/ids';
 import { badRequest } from '../common/errors';
 import { logAction } from '../common/logs';
+import { maskPhone } from '../common/pii';
 import type { StaffContext } from '../common/auth.types';
+
+export type FinanceEntryCustomer = {
+  id: string;
+  name: string;
+  memberCode: string;
+  /** 业务端脱敏展示：保留前 3 位与后 4 位，完整号码只在 CRM 权威库可见。 */
+  phone: string;
+};
 
 export type FinanceEntryView = {
   id: string;
   at: number;
   type: string;
   storeId: string;
+  storeName: string;
   orderId: string | null;
   orderNumber: string | null;
+  customer: FinanceEntryCustomer | null;
   amountCents: number;
   method: string;
   settlement: string;
@@ -104,26 +115,96 @@ export class FinanceService {
         storeId: { in: options.storeIds },
         ...(options.type && options.type !== 'all' ? { type: options.type } : {})
       },
-      include: { order: true },
+      include: { order: { select: { number: true, customerId: true } } },
       orderBy: [{ at: 'desc' }, { id: 'desc' }]
     });
     const stores = await this.prisma.store.findMany();
     const names = new Map(stores.map((s) => [s.id, s.name]));
+    const members = await this.membersByEntry(rows);
     const q = (options.q || '').trim().toLowerCase();
     return rows
-      .map((row) => this.toView(row, row.order?.number ?? null, names.get(row.storeId) ?? null))
+      .map((row) =>
+        this.toView(
+          row,
+          row.order?.number ?? null,
+          names.get(row.storeId) ?? null,
+          members.get(row.id) ?? null
+        )
+      )
       .filter((row) =>
-        !q ? true : `${row.orderNumber || ''}${row.memo}${row.storeName ?? ''}`.toLowerCase().includes(q)
+        !q
+          ? true
+          : `${row.orderNumber || ''}${row.memo}${row.storeName ?? ''}${row.customer?.name || ''}${row.customer?.memberCode || ''}${row.customer?.phone || ''}`
+              .toLowerCase()
+              .includes(q)
       );
   }
 
-  private toView(row: FinanceEntry, orderNumber: string | null, storeName: string | null) {
+  /** 按流水关联的订单或会员卡单回查消费会员；散客流水没有会员，返回空映射。 */
+  private async membersByEntry(
+    rows: Array<
+      FinanceEntry & { order: { number: string; customerId: string | null } | null }
+    >
+  ): Promise<Map<string, FinanceEntryCustomer>> {
+    // 会员卡单不是 orders 行，流水的 orderId 为空，靠 dedupeKey 的 brand-card:<id> 关联购卡会员。
+    const cardPrefix = 'brand-card:';
+    const cardOrderIds = rows
+      .filter((row) => !row.order && row.dedupeKey.startsWith(cardPrefix))
+      .map((row) => row.dedupeKey.slice(cardPrefix.length));
+    const cardCustomerIds = new Map<string, string>();
+    if (cardOrderIds.length) {
+      const cards = await this.prisma.brandCardOrder.findMany({
+        where: { id: { in: cardOrderIds } },
+        select: { id: true, customerId: true }
+      });
+      for (const card of cards) cardCustomerIds.set(card.id, card.customerId);
+    }
+    const customerIdOf = (row: (typeof rows)[number]) =>
+      row.order?.customerId ??
+      (row.dedupeKey.startsWith(cardPrefix)
+        ? cardCustomerIds.get(row.dedupeKey.slice(cardPrefix.length)) ?? null
+        : null);
+    const customerIds = Array.from(
+      new Set(rows.map(customerIdOf).filter((id): id is string => Boolean(id)))
+    );
+    if (!customerIds.length) return new Map();
+    const customers = await this.prisma.customer.findMany({
+      where: { id: { in: customerIds } },
+      select: { id: true, name: true, memberCode: true, phone: true }
+    });
+    const membersById = new Map<string, FinanceEntryCustomer>(
+      customers.map((customer) => [
+        customer.id,
+        {
+          id: customer.id,
+          name: customer.name,
+          memberCode: customer.memberCode,
+          phone: maskPhone(customer.phone || '')
+        }
+      ])
+    );
+    const result = new Map<string, FinanceEntryCustomer>();
+    for (const row of rows) {
+      const customerId = customerIdOf(row);
+      const member = customerId ? membersById.get(customerId) : undefined;
+      if (member) result.set(row.id, member);
+    }
+    return result;
+  }
+
+  private toView(
+    row: FinanceEntry,
+    orderNumber: string | null,
+    storeName: string | null,
+    customer: FinanceEntryCustomer | null
+  ) {
     return {
       id: row.id,
       orderId: row.orderId,
       orderNumber,
       storeId: row.storeId,
       storeName: row.storeId === 'brand' ? '品牌零售' : storeName || row.storeId,
+      customer,
       type: row.type,
       amountCents: row.amountCents,
       method: row.method,

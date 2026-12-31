@@ -253,4 +253,37 @@ describe('财务流水、运营费用与利润', () => {
     });
     expect(denied.status).toBe(403);
   });
+
+  it('流水带出消费会员信息，散客订单为空，并支持按会员搜索', async () => {
+    const member = await h.customer('流水会员');
+    const order = await h.api('post', '/customer/orders', member.token, freshOrderBody());
+    expect(order.status).toBe(201);
+
+    const guest = await h.api('post', '/store/orders', managerToken, {
+      storeId: 'sh',
+      type: 'takeaway',
+      paymentMethod: 'cash',
+      items: [{ productId: 'xing-0', qty: 1, temp: '热' }]
+    });
+    expect(guest.status).toBe(201);
+
+    const list = await h.api('get', '/admin/finance?range=today', financeToken);
+    expect(list.status).toBe(200);
+    const memberEntry = list.body.entries.find((x: { orderId: string }) => x.orderId === order.body.order.id);
+    expect(memberEntry.customer).toEqual({
+      id: member.id,
+      name: '流水会员',
+      memberCode: member.memberCode,
+      phone: `${member.phone.slice(0, 3)}****${member.phone.slice(-4)}`
+    });
+    const guestEntry = list.body.entries.find((x: { orderId: string }) => x.orderId === guest.body.order.id);
+    expect(guestEntry.customer).toBeNull();
+
+    const byCode = await h.api(
+      'get',
+      `/admin/finance?range=today&q=${encodeURIComponent(member.memberCode)}`,
+      financeToken
+    );
+    expect(byCode.body.entries.some((x: { id: string }) => x.id === memberEntry.id)).toBe(true);
+  });
 });
