@@ -26,19 +26,29 @@ service.interceptors.request.use(
   (error) => Promise.reject(error),
 )
 
-/** 跳转登录（去重，避免重复提示） */
+/**
+ * 登录态失效回调：stores/auth 模块加载时注册 useAuthStore().logout。
+ * 请求层不静态 import store（stores/auth → api/auth → 本文件会成环）。
+ */
+let authExpiredHandler: (() => void) | null = null
+export function setAuthExpiredHandler(handler: () => void) {
+  authExpiredHandler = handler
+}
+
+/** 跳转登录（去重，避免并发 401 重复提示与跳转） */
 let redirecting = false
 function goLogin() {
+  // 内存 store 与 localStorage 必须一起清：路由守卫读 store，残留 token 会把 #/login 弹回首页
+  authExpiredHandler?.()
   localStorage.removeItem('admin_token')
   localStorage.removeItem('admin_name')
   localStorage.removeItem('admin_permissions')
   localStorage.removeItem('admin_profile')
   if (redirecting) return
+  if (window.location.hash.startsWith('#/login')) return
   redirecting = true
-  const hash = window.location.hash
-  if (!hash.startsWith('#/login')) {
-    window.location.hash = '#/login'
-  }
+  message.error('登录已过期，请重新登录')
+  window.location.hash = '#/login'
   setTimeout(() => {
     redirecting = false
   }, 1000)
@@ -62,7 +72,6 @@ service.interceptors.response.use(
   (error) => {
     const status = error?.response?.status
     if (status === 401) {
-      message.error('登录已过期，请重新登录')
       goLogin()
     } else if (status === 403) {
       message.error('没有权限执行该操作')

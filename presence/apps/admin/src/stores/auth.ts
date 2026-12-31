@@ -12,6 +12,7 @@ import {
   type DataScope,
 } from '@fullyu/shared'
 import { adminLogin, adminProfile, type AdminOrgInfo } from '@/api/auth'
+import { setAuthExpiredHandler } from '@/api/request'
 
 const TOKEN_KEY = 'admin_token'
 const NAME_KEY = 'admin_name'
@@ -168,3 +169,6 @@ export const useAuthStore = defineStore('auth', {
     },
   },
 })
+
+// 401 拦截器清内存登录态：否则路由守卫仍视作已登录，把 #/login 弹回首页，只能手工退出登录
+setAuthExpiredHandler(() => useAuthStore().logout())
