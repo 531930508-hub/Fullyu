@@ -264,7 +264,7 @@ const summaryMeta = computed(() => {
 })
 
 onLoad(async (query) => {
-  if (!ensureTrainerAuth()) return
+  if (!(await ensureTrainerAuth())) return
   // 强制刷新一次：运营在后台值集里调整课程分类后，导师下次进来就能看到
   void loadDict(CATEGORY_DICT, true).catch(() => undefined)
   const id = String(query?.id || '')

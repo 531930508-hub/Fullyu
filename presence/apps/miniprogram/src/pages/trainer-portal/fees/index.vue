@@ -66,7 +66,7 @@ const date = (raw: string) => new Date(+new Date(raw) + 8 * 3600000).toISOString
 const kindLabel = (kind: string) => ({ FIXED: tr('固定课费', 'Fixed fee'), SHARE: tr('招生分成', 'Revenue share'), CHANNEL: tr('渠道费', 'Referral fee'), ADJUSTMENT: tr('差额调整', 'Adjustment') }[kind] || kind)
 const holdLabel = (hold: string | null) => ({ COST_UNCONFIRMED: tr('直接成本待确认', 'Costs unconfirmed'), REFUND_PENDING: tr('退款待核对', 'Refund pending'), SESSION_UNCONFIRMED: tr('课次待确认', 'Class unconfirmed') }[hold || ''] || hold)
 async function load() {
-  if (loading.value || !ensureTrainerAuth()) return
+  if (loading.value || !(await ensureTrainerAuth())) return
   loading.value = true; error.value = false
   try { const result = await Promise.all([getTeacherFees(month.value), getTeacherInvite()]); data.value = result[0]; inviteCode.value = result[1].code } catch { error.value = true } finally { loading.value = false }
 }

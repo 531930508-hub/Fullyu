@@ -86,8 +86,8 @@ const courses = ref<PortalCourse[]>([])
 const loading = ref(true)
 const loadError = ref(false)
 
-onShow(() => {
-  if (!ensureTrainerAuth()) return
+onShow(async () => {
+  if (!(await ensureTrainerAuth())) return
   load()
 })
 

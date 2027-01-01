@@ -150,14 +150,17 @@ const scheduleRows = computed(() => {
   return rows
 })
 
-onLoad((query) => {
-  proposalId.value = String(query?.id || '')
-  if (!ensureTrainerAuth()) return
-  if (!proposalId.value) {
+onLoad(async (query) => {
+  const id = String(query?.id || '')
+  if (!(await ensureTrainerAuth())) return
+  proposalId.value = id
+  if (!id) {
     loadError.value = true
     loading.value = false
     return
   }
+  // onShow 在 onLoad 的 await 返回前已先跑过一次（proposalId 还是空），首次加载由这里触发
+  load()
 })
 
 // 从编辑页返回时刷新，避免看到旧状态

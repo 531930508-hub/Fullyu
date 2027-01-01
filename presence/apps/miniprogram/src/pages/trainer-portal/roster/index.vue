@@ -86,9 +86,9 @@ const lockedMessage = ref('')
 
 const checkedCount = computed(() => roster.value?.students.filter((s) => s.checkInStatus === 'CHECKED').length || 0)
 
-onLoad((query) => {
+onLoad(async (query) => {
   courseId.value = String(query?.courseId || '')
-  if (!ensureTrainerAuth()) return
+  if (!(await ensureTrainerAuth())) return
   if (!courseId.value) {
     loadError.value = true
     loading.value = false

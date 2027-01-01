@@ -47,7 +47,7 @@ const error = ref('')
 const entries = ref<TrainerAvailabilityEntry[]>([])
 
 onShow(async () => {
-  if (!ensureTrainerAuth()) return
+  if (!(await ensureTrainerAuth())) return
   loading.value = true
   error.value = ''
   try {

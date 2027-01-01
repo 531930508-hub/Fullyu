@@ -6,7 +6,7 @@
       :sub="me?.phone ? masked(me.phone) : ''"
       fallback="/pages/index/index"
     >
-      <button class="ghost-btn" @tap="logout">{{ tr('退出', 'Sign out') }}</button>
+      <button class="ghost-btn" @tap="logout">{{ tr('退出登录', 'Sign out') }}</button>
     </PortalNav>
 
     <PageState v-if="loading && !me" state="loading" :title="tr('正在载入', 'Loading')" />
@@ -151,7 +151,7 @@ const upcoming = computed(() => upcomingCourses.value.slice(0, 2))
 const masked = (phone: string) => (phone ? `${phone.slice(0, 3)}****${phone.slice(-4)}` : '')
 
 onShow(async () => {
-  if (!ensureTrainerAuth()) return
+  if (!(await ensureTrainerAuth())) return
   await load()
 })
 
@@ -179,7 +179,7 @@ function openRoster(course: PortalCourse) {
 function logout() {
   uni.showModal({
     title: tr('退出导师门户', 'Sign out'),
-    content: tr('学员端的微信登录不受影响。', 'Your student login is not affected.'),
+    content: tr('退出后可用手机号和密码登录其他导师账号；学员端的微信登录不受影响。', 'After signing out you can sign in with another trainer phone and password. Your student login is not affected.'),
     success: (res) => {
       if (res.confirm) store.logout()
     },

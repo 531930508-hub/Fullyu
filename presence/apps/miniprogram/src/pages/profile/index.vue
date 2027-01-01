@@ -50,7 +50,7 @@
       <view v-if="isLoggedIn && isTrainer" class="menu-group">
         <button class="menu-item" @tap="toggleView"><PresenceIcon name="user" :size="38" /><text class="menu-text">{{ tr('当前视角', 'Current view') }}</text><text class="menu-extra">{{ activeView === 'trainer' ? tr('导师视角', 'Trainer view') : tr('课程视角', 'Student view') }}</text><PresenceIcon name="arrow" :size="26" /></button>
         <button class="menu-item" @tap="goTrainerWorkspace"><PresenceIcon name="chart" :size="38" /><text class="menu-text">{{ t('profile.trainerWorkspace') }}</text><text class="role-label">{{ tr('导师', 'Trainer') }}</text><PresenceIcon name="arrow" :size="26" /></button>
-        <!-- 导师门户是独立账号体系（教务发的手机号 + 密码），入口单独放，避免和学员登录混淆 -->
+        <!-- 已微信登录的导师直接进门户（不再输一次手机号密码）；退出登录后才回手机号 + 密码页换人登录 -->
         <button class="menu-item" @tap="goTrainerPortal"><PresenceIcon name="calendar" :size="38" /><text class="menu-text">{{ tr('导师门户', 'Trainer portal') }}</text><text class="menu-extra">{{ portalSignedIn ? tr('已登录', 'Signed in') : tr('排课与名单', 'Schedule & roster') }}</text><PresenceIcon name="arrow" :size="26" /></button>
       </view>
       <!-- 还没成为导师的人也要找得到入口：申请入驻是公开表单，不需要先登录 -->

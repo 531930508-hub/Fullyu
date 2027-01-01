@@ -84,8 +84,8 @@ const reviews = computed(() => result.value.reviews)
 /** 统计用后端返回值：列表只取最近 200 条，条数与均分不能按前端列表重算 */
 const summary = computed(() => ({ count: result.value.count, avgRating: result.value.avgRating }))
 
-onShow(() => {
-  if (!ensureTrainerAuth()) return
+onShow(async () => {
+  if (!(await ensureTrainerAuth())) return
   load()
 })
 

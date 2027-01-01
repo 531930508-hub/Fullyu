@@ -221,6 +221,50 @@ export class TrainerPortalService {
       throw new BusinessException('账号已停用，请联系教务', 4003)
     }
 
+    return this.issueSession({
+      id: user.id,
+      phone: user.phone,
+      mustChangePassword: user.mustChangePassword,
+      trainerProfile: user.trainerProfile,
+    })
+  }
+
+  /**
+   * 微信登录态直接进入导师门户：拿小程序会员会话的 userId 换导师令牌，不再二次输入手机号密码。
+   * 只认库里同一条用户记录的 isTrainer + ACTIVE 导师档案，与手机号密码登录同一套准入；
+   * 未开通导师门户的微信账号拿不到令牌，只能走手机号密码或先申请入驻。
+   */
+  async ssoLogin(userId: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: String(userId || '') },
+      select: {
+        id: true,
+        phone: true,
+        mustChangePassword: true,
+        isTrainer: true,
+        trainerProfile: { select: { id: true, displayName: true, status: true } },
+      },
+    })
+    if (!user || !user.isTrainer || !user.trainerProfile) {
+      throw new BusinessException('当前微信账号还不是合作导师，请用手机号密码登录', 4001)
+    }
+    if (user.trainerProfile.status !== 'ACTIVE') {
+      throw new BusinessException('账号已停用，请联系教务', 4003)
+    }
+    return this.issueSession({
+      id: user.id,
+      phone: user.phone,
+      mustChangePassword: user.mustChangePassword,
+      trainerProfile: user.trainerProfile,
+    })
+  }
+
+  private issueSession(user: {
+    id: string
+    phone: string
+    mustChangePassword: boolean
+    trainerProfile: { id: string; displayName: string }
+  }) {
     const token = this.jwt.sign(
       {
         sub: user.id,

@@ -94,7 +94,7 @@
       </view>
 
       <view class="foot">
-        <text class="foot-link" @tap="logout">{{ tr('退出导师门户', 'Sign out of the portal') }}</text>
+        <text class="foot-link" @tap="logout">{{ tr('退出登录', 'Sign out') }}</text>
       </view>
       <view class="safe-area-bottom"></view>
     </view>
@@ -137,7 +137,7 @@ const masked = computed(() => {
 })
 
 onShow(async () => {
-  if (!ensureTrainerAuth()) return
+  if (!(await ensureTrainerAuth())) return
   loading.value = true
   try {
     const data = await store.loadMe(true)
@@ -249,7 +249,7 @@ async function savePassword() {
 function logout() {
   uni.showModal({
     title: tr('退出导师门户', 'Sign out'),
-    content: tr('学员端的微信登录不受影响。', 'Your student login is not affected.'),
+    content: tr('退出后可用手机号和密码登录其他导师账号；学员端的微信登录不受影响。', 'After signing out you can sign in with another trainer phone and password. Your student login is not affected.'),
     success: (res) => {
       if (res.confirm) store.logout()
     },

@@ -77,6 +77,18 @@ export class TrainerPortalController {
     return this.service.login(body.phone, body.password)
   }
 
+  /**
+   * 已用微信登录小程序时直接进入导师门户：用会员令牌（jwt）证明身份，
+   * 服务端再按 userId 回查是否 ACTIVE 导师，不再是「第二套用户名密码」。
+   */
+  @Post('login/sso')
+  @UseGuards(AuthGuard('jwt'))
+  @ApiBearerAuth()
+  @ApiOperation({ summary: '小程序已登录状态下直接进入导师门户（免再次输入手机号密码）' })
+  async ssoLogin(@Request() req: { user: { userId: string } }) {
+    return this.service.ssoLogin(req.user.userId)
+  }
+
   // ---------- 需导师登录 ----------
 
   @Get('me')

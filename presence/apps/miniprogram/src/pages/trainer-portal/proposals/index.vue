@@ -94,8 +94,8 @@ function countOf(key: Bucket) {
 const hintOf = (status: string) =>
   COURSE_PROPOSAL_STATUS_META[status as CourseProposalStatus]?.hint || ''
 
-onShow(() => {
-  if (!ensureTrainerAuth()) return
+onShow(async () => {
+  if (!(await ensureTrainerAuth())) return
   load()
 })
 

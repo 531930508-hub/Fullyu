@@ -6,13 +6,32 @@
  * - 401 不清学员 token，只清导师令牌并回到门户登录页；
  * - 错误提示同样跟随语言设置。
  *
- * 导师门户是「另一套账号」：教务给导师发的手机号 + 密码，不是微信登录。
+ * 小程序里已用微信登录的导师，进门户时用当前会员会话静默换导师令牌（/trainer-portal/login/sso），
+ * 不再重复输入手机号密码；只有在门户内点「退出登录」后才会回到手机号 + 密码登录页，
+ * 用来换另一位导师的手机号密码登录。学员端微信登录与导师门户令牌互不清理。
  */
-import { BASE_URL } from './request'
+import { BASE_URL, post } from './request'
 
 export const TRAINER_TOKEN_KEY = 'trainer_token'
 /** 门户登录页路径：401 时统一回到这里 */
 export const PORTAL_LOGIN_PATH = '/pages/trainer-portal/login/index'
+
+export interface TrainerSsoSession {
+  token: string
+  mustChangePassword: boolean
+  trainer: { id: string; displayName: string }
+}
+
+/** 用当前微信登录的小程序会话换导师门户令牌；未登录/非导师/停用一律返回 null */
+export async function trainerSsoLogin(): Promise<TrainerSsoSession | null> {
+  if (!uni.getStorageSync('token')) return null
+  try {
+    const res = await post<TrainerSsoSession>('/trainer-portal/login/sso', {}, { silent: true, auth: false })
+    return res?.token ? res : null
+  } catch {
+    return null
+  }
+}
 
 export function getTrainerToken(): string {
   return uni.getStorageSync(TRAINER_TOKEN_KEY) || ''
@@ -48,10 +67,20 @@ interface ApiEnvelope<T = any> {
 
 /** 过期回登录页：防止多个并发请求同时跳转 */
 let redirecting = false
-function backToLogin() {
+async function backToLogin() {
+  // 微信登录的那位导师令牌过期可以静默续签；手机号密码登录的其他导师不能被悄悄切回微信这位
+  const cached = uni.getStorageSync('trainer_me')
+  const expectedTrainerId = cached && cached.id ? String(cached.id) : ''
   clearTrainerToken()
   if (redirecting) return
   redirecting = true
+  const sso = expectedTrainerId ? await trainerSsoLogin() : null
+  if (sso && sso.trainer?.id === expectedTrainerId) {
+    setTrainerToken(sso.token)
+    redirecting = false
+    uni.reLaunch({ url: '/pages/trainer-portal/home/index' })
+    return
+  }
   uni.showToast({ title: uiText('登录已过期，请重新登录', 'Session expired. Please log in again.'), icon: 'none' })
   setTimeout(() => {
     redirecting = false
@@ -177,9 +206,18 @@ export async function pickAndUploadImage(dir: 'avatar' | 'cover' | 'portfolio') 
   }
 }
 
-/** 无导师令牌时回登录页；页面 onShow/onLoad 统一调用 */
-export function ensureTrainerAuth(): boolean {
+/**
+ * 门户页统一鉴权：已有导师令牌直接用；没有则先用当前微信登录的小程序账号静默换令牌
+ * （导师无需再输一次手机号密码），换不到才回手机号 + 密码登录页。
+ * 页面 onShow/onLoad 统一调用。
+ */
+export async function ensureTrainerAuth(): Promise<boolean> {
   if (getTrainerToken()) return true
+  const sso = await trainerSsoLogin()
+  if (sso) {
+    setTrainerToken(sso.token)
+    return true
+  }
   uni.reLaunch({ url: PORTAL_LOGIN_PATH })
   return false
 }
