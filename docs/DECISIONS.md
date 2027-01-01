@@ -989,3 +989,22 @@ env（新生成两对生产 HMAC 密钥，值只落在 600 权限 env 文件，�
 - 发布 tag：`prod-qingliao-mall-api-20270101-2259`、`prod-qingliao-mall-web-20270101-2259`（均指向 `2a6bfac7`，已推 origin）。同批核对其他项目：在场 `prod-presence-20261231-1512`、时叙 `prod-shixu-20261231-1758`、CRM `prod-crm-20261231-2019` 已覆盖各自 main 最新代码，无额外待发生产改动；未动任何旧分支/未提交工作区。
 
 未验收/风险：未在生产浏览器登录实际走「审批设置」编辑保存并提交一单请假/退款，仅验证了管理端产物与接口可达；测试环境本次未同步（本次只授权/执行生产）；真实员工请假与退款数据未触碰。回滚：仅回退管理端可 `cd /server/www/fully && mv dist dist.new-bad && mv dist.bak-20270101-225713 dist`；回退后端 jar 用 `./scripts/rollback-prod-code.sh --jar-dir 20270101-225513`，若需回到旧 jar 必须先删除本次 seed 的 4 条请假节点（否则旧版会无条件把店长与总部CEO串行）或从上述部署前快照恢复；`condition_json` 为只增列可保留；完整回库用快照恢复需另行授权。
+
+**2027-01-01 在场导师门户微信登录态免二次登录，退出后回手机号密码页（commit `015875f9`，测试与生产已部署，小程序开发版 `1.0.20270101.1` 已上传）。**
+
+需求：导师门户入口不要求已用微信登录小程序的导师再输一遍手机号密码；只有点「退出登录」后才回手机号+密码页，便于换其他导师账号登录；学员端微信登录态不受影响。
+
+实现：
+- 后端新增 `POST /api/v1/trainer-portal/login/sso`（`AuthGuard('jwt')` 会员会话），`TrainerPortalService.ssoLogin(userId)` 每次回库校验同一用户 `isTrainer=true` 且 `trainerProfile.status=ACTIVE`，条件与手机号密码登录一致（非导师 4001、已停用 4003），复用 `issueSession()` 签发同一载荷的导师令牌（12h，`{ sub, type:'trainer', trainerId, phone }`）；`login()` 同步改用 `issueSession()`。
+- 小程序 `utils/trainer-request.ts`：`ensureTrainerAuth()` 改为异步，无导师令牌时先调 SSO（`silent:true, auth:false`，不弹错误、不误清学员 401）；`backToLogin` 仅在缓存 `trainer_me.id` 与 SSO 返回导师一致时静默续签回门户，否则保留「登录已过期」提示并回手机号密码页；退出登录清导师令牌并回登录页，不触发自动 SSO。10 个导师门户页面 `await ensureTrainerAuth()`；`home` / `profile` 补「退出登录」按钮及说明文案。
+- 测试：服务端 `test/trainer-portal-sso.spec.ts` 3/3；小程序 `trainer-portal-sso.test.cjs` 6/6，全量 `node --test` 114/114；server `tsc --noEmit`、小程序 `vue-tsc --noEmit` 通过；`scripts/release-check.sh --project presence` 8 项通过（2 警告：他人未提交的轻疗改动与未跟踪文件，未纳入提交）。
+
+发布：
+- 代码源 `main` `015875f9`（`feat/presence-trainer-sso-20270101` 基于 `5d4ba85a` 提交后快进推 `main`）；CI/CD run `53159315435` build-check 与 deploy 全部 success（小程序环境门禁 run `53159315351` success）。
+- 生效探针（发布前 → 发布后）：生产 `GET /api/v1/health` 200→200、`GET /admin/` 200→200、`POST /api/v1/trainer-portal/login/sso` 404→401；测试 `health` 200→200、`admin` 200→200、`sso` 404→401。生产 `/root/fullyu/apps/server/dist/modules/trainer-portal/trainer-portal.service.js` 含 `ssoLogin`，`main.js` mtime `2027-01-01 23:35:59`，PM2 `fullyu-api` online。
+- 测试环境（8.133 `test-presence`，`fullyu_test`）：`deploy/scripts/deploy-test-env.sh presence` 部署后 `presence-test` active，备份 `/root/backups/test-presence-20270101-233256.tar.gz`（脚本只备份 server dist；admin 静态无差异）；脚本内本机 3000 探针连接被拒（ss 显示 `*:3000` 监听、公网探针 200，属脚本探针口径），公网探针已复核。
+- 生产回滚备份（CI 自动）：`/tmp/server-dist.bak-20270101-233514.tar.gz`、`/tmp/fullyu-dist-admin.bak-20270101-233511.tar.gz`、`/tmp/fullyu-dist-h5.bak-20270101-233511.tar.gz`。
+- 小程序：`build:mp-weixin` + `mp-release-gate` OK；开发版 `1.0.20270101.1` 已上传（appid `wxa7572dea26f5f4e4`，`__FULL__` 1,040,062 B，zip 669,741 B）；快照 `~/Desktop/_releases/presence/20270101-233515-v1.0.20270101.1`。
+- 发布 tag：`test-presence-20270101-2332`、`prod-presence-20270101-2336`（均指向 `015875f9`，已推 origin）。
+
+未验收/遗留：未在微信开发者工具/真机逐页走「微信登录导师 → 进门户免密 → 退出登录 → 换手机号密码登录」端到端；小程序体验版设置、提审、线上发布仍须微信公众平台人工操作（开发版上传不等于线上生效）。未动他人未提交的轻疗改动及未跟踪文件。回滚：生产解上述 `/tmp/*.bak-20270101-2335*.tar.gz` 覆盖对应目录后 `pm2 restart fullyu-api`（纯静态直接覆盖回）；测试解 `/root/backups/test-presence-20270101-233256.tar.gz` 覆盖 `/opt/presence-test/app/apps/server/dist` 后 `systemctl restart presence-test`（admin 需用上一版 commit 重建）；小程序在公众平台回退到上一开发版；代码 `git revert 015875f9` 重发。
