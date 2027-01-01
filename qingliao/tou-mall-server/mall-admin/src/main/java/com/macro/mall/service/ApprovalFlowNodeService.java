@@ -6,13 +6,16 @@ import com.alibaba.fastjson2.JSON;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.macro.mall.common.exception.BusinessException;
 import com.macro.mall.dto.ApprovalFlowTarget;
+import com.macro.mall.dto.ApprovalNodeCondition;
 import com.macro.mall.dto.ApprovalResolvedNode;
 import com.macro.mall.entity.ApprovalFlowNode;
 import com.macro.mall.enums.MassagistIdentityCode;
 import com.macro.mall.enums.approval.ApprovalNodeMode;
 import com.macro.mall.enums.approval.ApprovalTargetScope;
+import com.macro.mall.enums.approval.FlowCategoryCode;
 import com.macro.mall.mapper.ApprovalFlowNodeMapper;
 import com.macro.mall.model.UmsAdmin;
+import com.macro.mall.service.approval.ApprovalNodeConditions;
 import com.macro.mall.service.base.BaseService;
 import com.macro.mall.service.impl.UmsAdminServiceImpl;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -21,6 +24,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.CollectionUtils;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -56,7 +60,10 @@ public class ApprovalFlowNodeService extends BaseService<ApprovalFlowNodeMapper,
                 .eq(ApprovalFlowNode::getCategoryId, categoryId)
                 .orderByAsc(ApprovalFlowNode::getSortOrder)
                 .orderByAsc(ApprovalFlowNode::getId));
-        nodes.forEach(this::parseTargets);
+        nodes.forEach(node -> {
+            parseTargets(node);
+            parseCondition(node);
+        });
         return nodes;
     }
 
@@ -68,6 +75,7 @@ public class ApprovalFlowNodeService extends BaseService<ApprovalFlowNodeMapper,
                 .orderByAsc(ApprovalFlowNode::getSortOrder)
                 .orderByAsc(ApprovalFlowNode::getId))) {
             parseTargets(node);
+            parseCondition(node);
             result.computeIfAbsent(node.getCategoryId(), k -> new ArrayList<>()).add(node);
         }
         return result;
@@ -75,9 +83,10 @@ public class ApprovalFlowNodeService extends BaseService<ApprovalFlowNodeMapper,
 
     /**
      * 全量替换某个审批类型的节点。传空列表表示回到旧版“直接选审批人”模式。
+     * 节点生效条件按审批类别校验字段白名单，空条件表示无条件生效。
      */
     @Transactional(rollbackFor = Exception.class)
-    public void replaceNodes(Long categoryId, List<ApprovalFlowNode> nodes) {
+    public void replaceNodes(Long categoryId, String categoryCode, List<ApprovalFlowNode> nodes) {
         if (ObjUtil.isEmpty(categoryId)) throw new BusinessException("审批配置不存在");
         remove(new LambdaQueryWrapper<ApprovalFlowNode>().eq(ApprovalFlowNode::getCategoryId, categoryId));
         if (CollectionUtils.isEmpty(nodes)) return;
@@ -88,16 +97,74 @@ public class ApprovalFlowNodeService extends BaseService<ApprovalFlowNodeMapper,
             if (mode == null) throw new BusinessException("审批方式只能选择或签或会签");
             List<ApprovalFlowTarget> targets = normalizeTargets(input.getTargets());
             validateTargetsExist(targets);
+            ApprovalNodeCondition rawCondition = input.getCondition() != null
+                    ? input.getCondition() : ApprovalNodeConditions.parse(input.getConditionJson());
+            ApprovalNodeCondition condition = ApprovalNodeConditions.normalize(rawCondition, categoryCode);
             ApprovalFlowNode node = new ApprovalFlowNode();
             node.setCategoryId(categoryId);
             node.setNodeName(StrUtil.isBlank(input.getNodeName()) ? "审批节点" + (sort + 1) : input.getNodeName().trim());
             node.setApproveMode(mode.getCode());
             node.setTargetsJson(JSON.toJSONString(targets));
+            node.setConditionJson(condition == null ? null : JSON.toJSONString(condition));
             node.setSortOrder(sort++);
             node.setTargets(targets);
+            node.setCondition(condition);
             if (!save(node)) throw new BusinessException("审批节点保存失败");
         }
         if (sort == 0) throw new BusinessException("请至少配置一个审批节点");
+    }
+
+    /**
+     * 先按审批类别的节点生效条件过滤，再解析审批人：不满足条件的节点跳过；
+     * 全部节点都不满足时报可读错误，避免绕开审批或静默放行。
+     *
+     * @param sameDayLeave 请假：勾选日期含今天（节点条件 leave.sameDay）
+     * @param refundAmount 退款：退款金额元（节点条件 refund.amount）
+     */
+    public List<ApprovalResolvedNode> resolveNodes(List<ApprovalFlowNode> nodes, Long shopId, Long requesterAdminId,
+                                                   String categoryCode, boolean sameDayLeave, BigDecimal refundAmount) {
+        if (CollectionUtils.isEmpty(nodes)) return new ArrayList<>();
+        Map<String, Object> context = new HashMap<>();
+        if (FlowCategoryCode.ASK_FOR_LEAVE.getCode().equals(categoryCode)) {
+            context.put(ApprovalNodeConditions.FIELD_LEAVE_SAME_DAY, sameDayLeave);
+            context.put(ApprovalNodeConditions.FIELD_REQUESTER_SHOP_MANAGER, isShopManager(shopId, requesterAdminId));
+        } else if (FlowCategoryCode.REFUND.getCode().equals(categoryCode)) {
+            context.put(ApprovalNodeConditions.FIELD_REFUND_AMOUNT, refundAmount);
+        }
+        List<ApprovalFlowNode> active = new ArrayList<>();
+        for (ApprovalFlowNode node : nodes) {
+            if (node == null) continue;
+            if (node.getCondition() == null && StrUtil.isNotBlank(node.getConditionJson())) parseCondition(node);
+            if (ApprovalNodeConditions.matches(node.getCondition(), context)) active.add(node);
+        }
+        if (active.isEmpty()) {
+            throw new BusinessException("当前申请不满足任何审批节点的生效条件，请到「审批设置」检查节点条件");
+        }
+        return mergeConsecutiveSameApprovers(resolveNodes(active, shopId, requesterAdminId));
+    }
+
+    /** 申请人本人是否本店店长（与请假内置规则取店长身份的口径一致）。 */
+    private boolean isShopManager(Long shopId, Long requesterAdminId) {
+        if (ObjUtil.isEmpty(shopId) || ObjUtil.isEmpty(requesterAdminId) || requesterAdminId <= 0) return false;
+        List<Long> managers = massagistIdentityService.resolveAdminIds(MassagistIdentityCode.SHOP_MANAGER,
+                ApprovalTargetScope.SHOP, shopId, null);
+        return managers != null && managers.contains(requesterAdminId);
+    }
+
+    /** 相邻节点解析出同一批审批人（如店长兼总部CEO）时省掉后一节点，避免同一人连续审两遍。 */
+    private List<ApprovalResolvedNode> mergeConsecutiveSameApprovers(List<ApprovalResolvedNode> resolved) {
+        if (CollectionUtils.isEmpty(resolved)) return resolved;
+        List<ApprovalResolvedNode> merged = new ArrayList<>();
+        for (ApprovalResolvedNode node : resolved) {
+            ApprovalResolvedNode prev = merged.isEmpty() ? null : merged.get(merged.size() - 1);
+            if (prev != null && prev.getAdminIds() != null && node.getAdminIds() != null
+                    && !node.getAdminIds().isEmpty()
+                    && new LinkedHashSet<>(prev.getAdminIds()).containsAll(node.getAdminIds())) {
+                continue;
+            }
+            merged.add(node);
+        }
+        return merged;
     }
 
     /**
@@ -290,6 +357,11 @@ public class ApprovalFlowNodeService extends BaseService<ApprovalFlowNodeMapper,
             }
         }
         node.setTargets(targets);
+    }
+
+    private void parseCondition(ApprovalFlowNode node) {
+        if (node == null) return;
+        node.setCondition(ApprovalNodeConditions.parse(node.getConditionJson()));
     }
 
     private List<ApprovalFlowTarget> normalizeTargets(List<ApprovalFlowTarget> targets) {

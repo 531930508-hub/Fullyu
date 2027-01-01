@@ -123,7 +123,9 @@ public class RefundApplyService extends BaseService<RefundApplyMapper, RefundApp
             }
             if (refundApply.getId() == null) {
                 //增加退款申请
-                Long flowApprovalId = approvalDetailService.addRelationOrderId(refundApply.getOrderId(), refundApply.getShopId(), FlowCategoryCode.REFUND, refundApply.getCreateUser());
+                Long flowApprovalId = approvalDetailService.addRelationOrderId(refundApply.getOrderId(), refundApply.getShopId(),
+                        FlowCategoryCode.REFUND, refundApply.getCreateUser(),
+                        refundApply.getRefundAmount() != null ? refundApply.getRefundAmount() : order.getPayAmount());
                 refundApply.setApprovalId(flowApprovalId);
                 refundApply.setRefundStatus(FlowState.APPROVING.getValue());
                 save(refundApply);

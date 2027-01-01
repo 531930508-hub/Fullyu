@@ -3,6 +3,7 @@ package com.macro.mall.entity;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.macro.mall.dto.ApprovalFlowTarget;
+import com.macro.mall.dto.ApprovalNodeCondition;
 import io.swagger.annotations.ApiModel;
 import io.swagger.annotations.ApiModelProperty;
 import lombok.Getter;
@@ -38,6 +39,13 @@ public class ApprovalFlowNode extends BaseEntity {
     @ApiModelProperty("节点顺序，从0开始")
     private Integer sortOrder;
 
+    @ApiModelProperty("节点生效条件JSON；NULL 表示无条件生效")
+    private String conditionJson;
+
     @TableField(exist = false)
     private List<ApprovalFlowTarget> targets = new ArrayList<>();
+
+    @ApiModelProperty("节点生效条件（解析自 conditionJson，保存时提交）")
+    @TableField(exist = false)
+    private ApprovalNodeCondition condition;
 }

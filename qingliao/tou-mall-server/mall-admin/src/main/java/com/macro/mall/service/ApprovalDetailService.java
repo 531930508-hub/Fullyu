@@ -30,6 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.CollectionUtils;
 import org.springframework.util.ObjectUtils;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.*;
 import java.util.function.Function;
@@ -88,6 +89,14 @@ public class ApprovalDetailService extends BaseService<ApprovalDetailMapper, App
     @Transactional(rollbackFor = Exception.class)
     public Long addRelationOrderId(Long orderId, Long shopId, FlowCategoryCode categoryCode, Long createUser) {
         return add(orderId, null, shopId, categoryCode, createUser);
+    }
+
+    /**
+     * 带申请金额的审批入口（退款类别用 refund.amount 节点条件）。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public Long addRelationOrderId(Long orderId, Long shopId, FlowCategoryCode categoryCode, Long createUser, BigDecimal amount) {
+        return add(orderId, null, shopId, categoryCode, createUser, false, amount);
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -164,22 +173,26 @@ public class ApprovalDetailService extends BaseService<ApprovalDetailMapper, App
      * 节点里人员已停用/岗位无人时该节点跳过，具体原因由节点解析逐条抛出；允许发起人自己审批自己提交的单。
      */
     private List<ApprovalResolvedNode> resolveNodes(ApprovalCategory category, Long shopId, Long createUser) {
-        return resolveNodes(category, shopId, createUser, false);
+        return resolveNodes(category, shopId, createUser, false, null);
     }
 
     /**
-     * @param sameDayLeave 请假分类且没配节点时，按内置规则组链：提前请假只到店长，当天请假再加二级审批人（总部CEO）
+     * @param sameDayLeave 请假：勾选日期含今天（节点条件 leave.sameDay）
+     * @param refundAmount 退款：退款金额元（节点条件 refund.amount）
      */
-    private List<ApprovalResolvedNode> resolveNodes(ApprovalCategory category, Long shopId, Long createUser, boolean sameDayLeave) {
+    private List<ApprovalResolvedNode> resolveNodes(ApprovalCategory category, Long shopId, Long createUser,
+                                                    boolean sameDayLeave, BigDecimal refundAmount) {
         List<ApprovalFlowNode> nodes = approvalFlowNodeService.listByCategoryId(category.getId());
         if (!nodes.isEmpty()) {
-            List<ApprovalResolvedNode> resolved = approvalFlowNodeService.resolveNodes(nodes, shopId, createUser);
+            List<ApprovalResolvedNode> resolved = approvalFlowNodeService.resolveNodes(nodes, shopId, createUser,
+                    category.getCode(), category.getCode().equals(FlowCategoryCode.ASK_FOR_LEAVE.getCode()) && sameDayLeave,
+                    refundAmount);
             if (resolved.isEmpty()) {
                 throw new BusinessException("「" + category.getTitle() + "」的审批节点里没有配置审批人，请联系管理员在审批设置中补上");
             }
             return resolved;
         }
-        // 没配节点：请假走内置规则（取不到店长/二级审批人时由内置规则直接拦下）
+        // 没配节点：请假走内置规则兜底（存量配置迁移为节点后即走上面的条件节点）
         if (FlowCategoryCode.ASK_FOR_LEAVE.getCode().equals(category.getCode())) {
             return approvalFlowNodeService.resolveLeaveChain(shopId, createUser, sameDayLeave,
                     category.getSecondApproverAdminId());
@@ -246,22 +259,31 @@ public class ApprovalDetailService extends BaseService<ApprovalDetailMapper, App
 
     @Transactional(rollbackFor = Exception.class)
     public Long add(Long orderId, Long customerId, Long shopId, FlowCategoryCode categoryCode, Long createUser) {
-        return add(orderId, customerId, shopId, categoryCode, createUser, false);
+        return add(orderId, customerId, shopId, categoryCode, createUser, false, null);
     }
 
     /**
      * 创建审批。
      *
-     * @param sameDayLeave 当天请假：店长审批后再加二级审批人（总部CEO）；提前请假只到店长
+     * @param sameDayLeave 请假日期含今天（节点条件 leave.sameDay；没配节点时内置规则据此追加二级审批人）
      */
     @Transactional(rollbackFor = Exception.class)
     public Long add(Long orderId, Long customerId, Long shopId, FlowCategoryCode categoryCode, Long createUser, boolean sameDayLeave) {
+        return add(orderId, customerId, shopId, categoryCode, createUser, sameDayLeave, null);
+    }
+
+    /**
+     * 创建审批（带节点条件上下文：请假当天标记、退款金额）。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public Long add(Long orderId, Long customerId, Long shopId, FlowCategoryCode categoryCode, Long createUser,
+                    boolean sameDayLeave, BigDecimal refundAmount) {
         ApprovalCategory flowCategory = approvalCategoryService.findByCode(categoryCode, shopId);
         if (flowCategory == null) {
             throw new BusinessException("审批流程未配置");
         }
         List<ApprovalResolvedNode> nodes = resolveNodes(flowCategory, shopId, createUser,
-                categoryCode == FlowCategoryCode.ASK_FOR_LEAVE && sameDayLeave);
+                categoryCode == FlowCategoryCode.ASK_FOR_LEAVE && sameDayLeave, refundAmount);
         List<Long> ccIds = resolveCcIds(flowCategory);
         LocalDateTime nowTime = LocalDateTime.now();
         Approval approval = new Approval();

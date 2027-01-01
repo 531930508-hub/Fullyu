@@ -42,6 +42,13 @@ function formState(extra = {}) {
     updates,
     adds,
   });
+  for (const key of Object.keys(options.computed || {})) {
+    const def = options.computed[key];
+    Object.defineProperty(state, key, {
+      get: () => (typeof def === 'function' ? def.call(state) : def.get.call(state)),
+      configurable: true,
+    });
+  }
   return state;
 }
 
@@ -51,17 +58,55 @@ test('legacy per-level approvers are converted into ordered nodes', () => {
   assert.equal(nodes.length, 2);
   assert.deepEqual(plain(nodes.map(node => node.approveMode)), ['ANY', 'ANY']);
   assert.deepEqual(plain(nodes.map(node => node.targets[0].adminId)), [11, 12]);
-  state.open({id: 3, code: 'askForLeave', title: '请假审批', approvalIds: '[11]', ccIds: '[9]'});
+  assert.deepEqual(plain(nodes.map(node => node.condition)), [
+    {logic: 'ALL', items: []},
+    {logic: 'ALL', items: []},
+  ]);
+  state.open({id: 3, code: 'refund', title: '退款审批', approvalIds: '[11]', ccIds: '[9]'});
   assert.deepEqual(plain(state.form.ccIdList), [9]);
   assert.equal(state.form.nodes.length, 1);
+  assert.equal(state.form.nodes[0].targets[0].adminId, 11);
 });
 
-test('new configuration starts with an identity node', () => {
+test('stale legacy leave approvers do not replace the leave condition template', () => {
   const state = formState();
-  state.open({code: 'askForLeave', title: '请假审批'});
+  state.open({id: 5, code: 'askForLeave', title: '请假审批', approvalIds: '[20]', secondApproverAdminId: 20});
+  assert.equal(state.form.nodes.length, 2);
+  assert.equal(state.form.nodes[0].nodeName, '店长审批');
+  assert.equal(state.form.nodes[1].nodeName, '总部CEO审批');
+  assert.equal(state.form.nodes[1].targets[0].adminId, 20);
+});
+
+test('new leave configuration starts with the builtin two-node template', () => {
+  const state = formState();
+  state.open({code: 'askForLeave', title: '请假审批', secondApproverAdminId: 20});
+  assert.equal(state.form.nodes.length, 2);
+  assert.equal(state.form.nodes[0].nodeName, '店长审批');
+  assert.equal(state.form.nodes[0].targets[0].type, 'IDENTITY');
+  assert.equal(state.form.nodes[0].targets[0].code, 'SHOP_MANAGER');
+  assert.equal(state.form.nodes[0].targets[0].scope, 'SHOP');
+  assert.deepEqual(plain(state.form.nodes[0].condition), {
+    logic: 'ALL',
+    items: [{field: 'requester.shopManager', op: 'eq', value: false}],
+  });
+  assert.equal(state.form.nodes[1].nodeName, '总部CEO审批');
+  assert.equal(state.form.nodes[1].targets[0].type, 'USER');
+  assert.equal(state.form.nodes[1].targets[0].adminId, 20);
+  assert.deepEqual(plain(state.form.nodes[1].condition), {
+    logic: 'OR',
+    items: [
+      {field: 'leave.sameDay', op: 'eq', value: true},
+      {field: 'requester.shopManager', op: 'eq', value: true},
+    ],
+  });
+});
+
+test('new non-leave configuration still starts with a single identity node', () => {
+  const state = formState();
+  state.open({code: 'refund', title: '退款审批'});
   assert.equal(state.form.nodes.length, 1);
   assert.equal(state.form.nodes[0].targets[0].type, 'IDENTITY');
-  assert.equal(state.form.nodes[0].targets[0].scope, 'SHOP');
+  assert.deepEqual(plain(state.form.nodes[0].condition), {logic: 'ALL', items: []});
 });
 
 test('validation blocks empty nodes and missing approvers', () => {
@@ -95,6 +140,137 @@ test('submit sends nodes instead of per-level approver ids', async () => {
     {type: 'IDENTITY', code: 'TRAINER', scope: 'ALL'},
   ]);
   assert.deepEqual(plain(request.ccIdList), [9]);
+});
+
+test('leave template submits node conditions and no legacy second approver field', async () => {
+  const state = formState();
+  state.open({id: 8, code: 'askForLeave', title: '请假审批', secondApproverAdminId: 20});
+  await state.onSubmit();
+  const request = state.updates[0];
+  assert.equal('secondApproverAdminId' in request, false);
+  assert.equal(request.nodes.length, 2);
+  assert.deepEqual(plain(request.nodes[0].condition), {
+    logic: 'ALL',
+    items: [{field: 'requester.shopManager', op: 'eq', value: false}],
+  });
+  assert.deepEqual(plain(request.nodes[1].condition), {
+    logic: 'OR',
+    items: [
+      {field: 'leave.sameDay', op: 'eq', value: true},
+      {field: 'requester.shopManager', op: 'eq', value: true},
+    ],
+  });
+});
+
+test('refund amount condition is validated and submitted as number threshold', async () => {
+  const state = formState();
+  state.open({id: 9, code: 'refund', title: '退款审批'});
+  state.form.nodes = [
+    {
+      nodeName: '店长审批', approveMode: 'ANY',
+      targets: [{type: 'IDENTITY', code: 'SHOP_MANAGER', scope: 'SHOP'}],
+      condition: {logic: 'ALL', items: [{field: 'refund.amount', op: 'lte', value: 500}]},
+    },
+    {
+      nodeName: '总部审批', approveMode: 'ANY',
+      targets: [{type: 'USER', adminId: 21}],
+      condition: {logic: 'ALL', items: [{field: 'refund.amount', op: 'gt', value: 500}]},
+    },
+  ];
+  await state.onSubmit();
+  const request = state.updates[0];
+  assert.equal(request.nodes[1].condition.items[0].op, 'gt');
+  assert.equal(request.nodes[1].condition.items[0].value, 500);
+});
+
+test('invalid node condition is blocked before submit', () => {
+  const state = formState();
+  state.open({code: 'refund', title: '退款审批'});
+  state.form.nodes[0].condition = {logic: 'ALL', items: [{field: 'leave.sameDay', op: 'eq', value: true}]};
+  assert.match(state.validateNodes(), /生效条件字段无效/);
+
+  state.form.nodes[0].condition = {logic: 'ALL', items: [{field: 'refund.amount', op: 'like', value: 1}]};
+  assert.match(state.validateNodes(), /比较方式无效/);
+
+  state.form.nodes[0].condition = {logic: 'ALL', items: [{field: 'refund.amount', op: 'gt', value: null}]};
+  assert.match(state.validateNodes(), /填写数字金额/);
+
+  state.open({code: 'askForLeave', title: '请假审批'});
+  state.form.nodes[0].condition = {logic: 'ALL', items: [{field: 'leave.sameDay', op: 'gt', value: true}]};
+  assert.match(state.validateNodes(), /只支持等于判断/);
+});
+
+test('list page renders condition summary for configured nodes', () => {
+  assert.match(indexSource, /flow-node-condition/);
+  const ctx = vm.createContext({
+    mapGetters: () => ({}),
+    ApprovalCategoryForm: {},
+    massagistApi: {identityOptions: async () => ({data: []})},
+    approvalCategoryApi: {list: async () => ({data: []})},
+  });
+  const options = loadOptions(indexSource, ctx);
+  const state = Object.assign({}, options.methods);
+  assert.equal(state.conditionText({condition: null}), '');
+  assert.equal(state.conditionText({
+    condition: {logic: 'ALL', items: [{field: 'refund.amount', op: 'gt', value: 500}]},
+  }), '退款金额（元） 大于 500');
+  assert.equal(state.conditionText({
+    conditionJson: JSON.stringify({
+      logic: 'OR',
+      items: [
+        {field: 'leave.sameDay', op: 'eq', value: true},
+        {field: 'requester.shopManager', op: 'eq', value: true},
+      ],
+    }),
+  }), '请假日期含今天 等于 是 或 申请人本人是本店店长 等于 是');
+});
+
+test('node card edits condition rows with type-aware defaults', () => {
+  const ctx = vm.createContext({AdminUserSelector: {}});
+  const options = loadOptions(cardSource, ctx);
+  const state = Object.assign({}, options.methods);
+  for (const key of Object.keys(options.computed || {})) {
+    const def = options.computed[key];
+    if (typeof def === 'function') {
+      Object.defineProperty(state, key, {get: () => def.call(state), configurable: true});
+    } else {
+      Object.defineProperty(state, key, {
+        get: () => def.get.call(state),
+        set: value => def.set.call(state, value),
+        configurable: true,
+      });
+    }
+  }
+  state.conditionFields = [
+    {value: 'leave.sameDay', label: '请假日期含今天', type: 'BOOL'},
+    {value: 'refund.amount', label: '退款金额（元）', type: 'NUMBER'},
+  ];
+  const node = {approveMode: 'ANY', targets: [], condition: {logic: 'ALL', items: []}};
+  state.node = node;
+  state.addCondition();
+  assert.deepEqual(plain(node.condition.items), [{field: 'leave.sameDay', op: 'eq', value: true}]);
+  assert.deepEqual(plain(state.opsForField('leave.sameDay')), [{value: 'eq', label: '等于'}]);
+  assert.equal(state.opsForField('refund.amount').some(opt => opt.value === 'gt'), true);
+
+  const item = node.condition.items[0];
+  item.field = 'refund.amount';
+  state.onConditionFieldChange(item);
+  assert.equal(item.op, 'eq');
+  assert.equal(item.value, null);
+  assert.equal(state.isBoolField('refund.amount'), false);
+
+  state.removeCondition(0);
+  assert.equal(node.condition.items.length, 0);
+
+  node.condition.items.push({field: 'leave.sameDay', op: 'eq', value: true});
+  assert.equal(state.conditionItems.length, 1);
+  state.conditionLogic = 'OR';
+  assert.equal(node.condition.logic, 'OR');
+  assert.equal(state.conditionLogic, 'OR');
+  state.conditionLogic = 'ALL';
+  assert.equal(node.condition.logic, 'ALL');
+  state.addCondition();
+  assert.equal(node.condition.items.length, 2);
 });
 
 test('list page renders nodes and drops the manager rule table', () => {

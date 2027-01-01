@@ -97,7 +97,7 @@ public class ApprovalCategoryService extends BaseService<ApprovalCategoryMapper,
         existing.setCcIds(JSON.toJSONString(normalizeUsers(input.getCcIdList(), false)));
         existing.setProcessingTime(input.getProcessingTime());
         if (!updateById(existing)) throw new BusinessException("审批配置保存失败");
-        if (input.getNodes() != null) approvalFlowNodeService.replaceNodes(existing.getId(), input.getNodes());
+        if (input.getNodes() != null) approvalFlowNodeService.replaceNodes(existing.getId(), existing.getCode(), input.getNodes());
     }
 
     public void add(ApprovalCategory config) {
@@ -114,7 +114,7 @@ public class ApprovalCategoryService extends BaseService<ApprovalCategoryMapper,
         if (getOnlyOne(query) != null) throw new BusinessException("该范围已存在同类审批配置，请编辑原配置");
         config.setId(null);
         if (!save(config)) throw new BusinessException("审批配置保存失败");
-        if (config.getNodes() != null) approvalFlowNodeService.replaceNodes(config.getId(), config.getNodes());
+        if (config.getNodes() != null) approvalFlowNodeService.replaceNodes(config.getId(), config.getCode(), config.getNodes());
     }
 
     /**

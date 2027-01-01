@@ -3,7 +3,7 @@
     <div class="flex justify-between operate-container">
       <div>
         审批流程
-        <span class="page-tip">节点按顺序流转；身份节点会自动匹配本店或全部门店当前在职人员，可组合或签与会签。</span>
+        <span class="page-tip">节点按顺序流转；身份节点会自动匹配本店或全部门店当前在职人员，可组合或签与会签；节点可配置生效条件，不满足条件的节点提交时自动跳过。</span>
       </div>
       <div>
         <el-button @click="add" type="primary" icon="el-icon-plus">添加配置</el-button>
@@ -37,6 +37,7 @@
                       type="info"
                       class="target-tag">{{ targetText(target) }}</el-tag>
             </div>
+            <div class="flow-node-condition" v-if="conditionText(node)">生效条件：{{ conditionText(node) }}</div>
           </div>
           <i v-if="index < item.nodes.length - 1" class="el-icon-right flow-arrow" :key="'arrow' + index"></i>
         </template>
@@ -48,7 +49,7 @@
           <span class="builtin-step">当天请假：店长审批 → {{ secondApproverName(item) }}（二级）</span>
           <span class="builtin-step">店长本人请假：直接由 {{ secondApproverName(item) }} 审批</span>
           <span class="builtin-warn" v-if="!item.secondApproverAdminId">二级审批人（总部CEO）未指定：当天请假、店长本人请假会提交失败，点“配置”选人</span>
-          <span class="muted">店长按本店在职或暂挂的“店长”身份自动派单（离职不算），本店没有可用店长时请假会被拦下提示去配置；二级审批人在“配置”里指定总部 CEO 账号，换人不用改配置文件。点“配置”也可改成自定义节点。</span>
+          <span class="muted">店长按本店在职或暂挂的“店长”身份自动派单（离职不算），本店没有可用店长时请假会被拦下提示去配置；点“配置”会按原请假规则生成两条带条件的节点，之后可直接改节点与生效条件。</span>
         </div>
         <!-- 请假没配节点就是走内置规则，旧版审批人不参与，别展示“未配置”误导管理员 -->
         <template v-if="item.code !== 'askForLeave'">
@@ -83,6 +84,20 @@ const FALLBACK_IDENTITIES = [
   {value: 'SHOP_MANAGER', label: '店长'},
   {value: 'TRAINER', label: '内训师'},
 ]
+
+const CONDITION_FIELD_LABELS = {
+  'leave.sameDay': '请假日期含今天',
+  'requester.shopManager': '申请人本人是本店店长',
+  'refund.amount': '退款金额（元）',
+}
+
+const CONDITION_OP_LABELS = {
+  eq: '等于',
+  gt: '大于',
+  gte: '大于等于',
+  lt: '小于',
+  lte: '小于等于',
+}
 
 export default {
   name: 'index',
@@ -147,6 +162,31 @@ export default {
         return `${this.identityLabel(target.code)}（${target.scope === 'ALL' ? '全部门店' : '本店'}）`
       }
       return this.adminName(target.adminId)
+    },
+    conditionOf(node) {
+      if (!node) return null
+      if (node.condition) return node.condition
+      if (node.conditionJson) {
+        try {
+          return JSON.parse(node.conditionJson)
+        } catch (e) {
+          return null
+        }
+      }
+      return null
+    },
+    conditionItemText(item) {
+      if (!item) return ''
+      const fieldLabel = CONDITION_FIELD_LABELS[item.field] || item.field
+      const opLabel = CONDITION_OP_LABELS[item.op] || item.op
+      const value = typeof item.value === 'boolean' ? (item.value ? '是' : '否') : item.value
+      return `${fieldLabel} ${opLabel} ${value}`
+    },
+    conditionText(node) {
+      const condition = this.conditionOf(node)
+      if (!condition || !Array.isArray(condition.items) || !condition.items.length) return ''
+      const join = condition.logic === 'OR' ? ' 或 ' : ' 且 '
+      return condition.items.map(item => this.conditionItemText(item)).join(join)
     },
     legacyText(item) {
       const ids = this.parseIds(item.approvalIds)
@@ -287,6 +327,13 @@ export default {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+
+.flow-node-condition {
+  margin-top: 8px;
+  font-size: 12px;
+  color: #7a5af8;
+  line-height: 1.6;
 }
 
 .target-tag {

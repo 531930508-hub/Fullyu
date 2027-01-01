@@ -69,8 +69,8 @@ recorded_count=0
 bootstrap=0
 [ "$recorded_count" = "0" ] && bootstrap=1
 
-files=$(ls "$SQL_DIR"/2026-*.sql 2>/dev/null | sort)
-[ -n "$files" ] || { echo "FAIL $SQL_DIR 下没有 2026-*.sql"; exit 2; }
+files=$(ls "$SQL_DIR"/20??-*.sql 2>/dev/null | sort)
+[ -n "$files" ] || { echo "FAIL $SQL_DIR 下没有 20??-*.sql"; exit 2; }
 
 ran=0; skipped=0; baselined=0; fails=0
 for f in $files; do

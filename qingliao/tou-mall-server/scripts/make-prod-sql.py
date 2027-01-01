@@ -46,7 +46,7 @@ def main() -> int:
     out_dir = os.path.join(root, 'prod')
     os.makedirs(out_dir, exist_ok=True)
 
-    files = [f for f in sorted(glob.glob(os.path.join(root, '2026-*.sql')))]
+    files = [f for f in sorted(glob.glob(os.path.join(root, '20??-*.sql')))]
     stale, written, leftover = [], [], []
     for f in files:
         name = os.path.basename(f)

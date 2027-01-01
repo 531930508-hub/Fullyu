@@ -19,45 +19,21 @@
 
         <div class="section-title">
           审批流程
-          <span class="section-tip">按节点顺序依次流转；节点内可混合“指定人员”和“按身份”，身份会解析为本店或全部门店当前在职人员。</span>
+          <span class="section-tip">按节点顺序依次流转；节点内可混合“指定人员”和“按身份”，身份会解析为本店或全部门店当前在职人员。节点可设置生效条件（如请假是否当天、退款金额），提交时先过滤不满足条件的节点。</span>
         </div>
 
-        <template v-if="form.code === 'askForLeave'">
-          <el-form-item label="请假审批方式">
-            <el-radio-group v-model="form.builtinRule" @change="onBuiltinRuleChange">
-              <el-radio :label="true">系统内置规则</el-radio>
-              <el-radio :label="false">自定义流程节点</el-radio>
-            </el-radio-group>
-            <span class="field-tip">内置规则：提前请假只到店长；当天请假、店长本人请假由店长 → 总部CEO 两级审批。</span>
-          </el-form-item>
-          <el-form-item v-if="form.builtinRule" label="二级审批人（总部CEO）" required>
-            <el-select v-model="form.secondApproverAdminId"
-                       filterable
-                       clearable
-                       placeholder="当天请假、店长本人请假时的二审人"
-                       style="width: 100%">
-              <el-option v-for="item in adminUserList"
-                         :key="item.id"
-                         :label="adminLabel(item)"
-                         :value="item.id"></el-option>
-            </el-select>
-            <span class="field-tip">必须是已启用的后台账号；换人只改这里，不用动配置文件。</span>
-          </el-form-item>
-        </template>
+        <flow-node-card v-for="(node, index) in form.nodes"
+                        :key="index"
+                        :node="node"
+                        :index="index"
+                        :total="form.nodes.length"
+                        :identity-options="identityOptions"
+                        :condition-fields="conditionFields"
+                        @move-up="moveNode(index, -1)"
+                        @move-down="moveNode(index, 1)"
+                        @remove="removeNode(index)"></flow-node-card>
 
-        <template v-if="showNodes">
-          <flow-node-card v-for="(node, index) in form.nodes"
-                          :key="index"
-                          :node="node"
-                          :index="index"
-                          :total="form.nodes.length"
-                          :identity-options="identityOptions"
-                          @move-up="moveNode(index, -1)"
-                          @move-down="moveNode(index, 1)"
-                          @remove="removeNode(index)"></flow-node-card>
-
-          <el-button type="primary" plain icon="el-icon-plus" class="add-node" @click="addNode">添加审批节点</el-button>
-        </template>
+        <el-button type="primary" plain icon="el-icon-plus" class="add-node" @click="addNode">添加审批节点</el-button>
 
         <el-form-item label="抄送人（可选）" class="cc-item">
           <el-select v-model="form.ccIdList" multiple filterable placeholder="审批结束后抄送，可多选" style="width: 100%">
@@ -87,6 +63,19 @@ const FALLBACK_IDENTITIES = [
   {value: 'TRAINER', label: '内训师'},
 ]
 
+// 各审批类别可配置的节点生效条件字段（与服务端 ApprovalNodeConditions 白名单一致）
+const CONDITION_FIELDS = {
+  askForLeave: [
+    {value: 'leave.sameDay', label: '请假日期含今天', type: 'BOOL'},
+    {value: 'requester.shopManager', label: '申请人本人是本店店长', type: 'BOOL'},
+  ],
+  refund: [
+    {value: 'refund.amount', label: '退款金额（元）', type: 'NUMBER'},
+  ],
+}
+
+const NUMBER_OPS = ['eq', 'gt', 'gte', 'lt', 'lte']
+
 export default {
   name: 'ApprovalCategoryForm',
   components: {FlowNodeCard},
@@ -95,8 +84,6 @@ export default {
       form: {
         nodes: [],
         ccIdList: [],
-        builtinRule: false,
-        secondApproverAdminId: null,
       },
       identityOptions: FALLBACK_IDENTITIES.slice(),
       dialogVisible: false,
@@ -105,9 +92,8 @@ export default {
   },
   computed: {
     ...mapGetters(['adminUserList']),
-    // 请假选了「内置规则」就不用配节点；后端拿到空 nodes 会按内置规则流转
-    showNodes() {
-      return !(this.form.code === 'askForLeave' && this.form.builtinRule)
+    conditionFields() {
+      return CONDITION_FIELDS[this.form.code] || []
     }
   },
   created() {
@@ -126,10 +112,6 @@ export default {
     open(form = {}) {
       this.form = {shopId: null, ...form}
       this.$set(this.form, 'ccIdList', this.parseIds(form.ccIds))
-      this.$set(this.form, 'secondApproverAdminId', form.secondApproverAdminId || null)
-      // 请假没配过节点 = 一直在走内置规则，默认停在内置规则上，别逼管理员为了改个审批人重配整套节点
-      this.$set(this.form, 'builtinRule', form.code === 'askForLeave'
-        && !(Array.isArray(form.nodes) && form.nodes.length))
       this.$set(this.form, 'nodes', this.buildNodes(form))
       this.dialogVisible = true
     },
@@ -150,6 +132,7 @@ export default {
     },
     /**
      * 已有流程节点直接编辑；旧版按“级”配置的审批人转换成同名节点，保存后即迁移为新流程。
+     * 新建请假配置按原请假规则预置两条带条件的节点：提前仅店长；当天/店长本人 → 店长 → 总部CEO。
      */
     buildNodes(form) {
       if (Array.isArray(form.nodes) && form.nodes.length) {
@@ -157,17 +140,63 @@ export default {
           nodeName: node.nodeName || `审批节点${index + 1}`,
           approveMode: node.approveMode === 'ALL' ? 'ALL' : 'ANY',
           targets: (node.targets || []).map(target => this.normalizeTarget(target)),
+          condition: this.parseCondition(node),
         }))
       }
+      // 请假没配节点时，旧版 approvalIds 本来就不参与（后端按内置规则流转），不能改成无条件节点
+      if (form.code === 'askForLeave') return this.leaveTemplateNodes(form.secondApproverAdminId || null)
       const legacyApprovers = this.parseIds(form.approvalIds)
       if (legacyApprovers.length) {
         return legacyApprovers.map((adminId, index) => ({
           nodeName: `审批节点${index + 1}`,
           approveMode: 'ANY',
           targets: [{type: 'USER', adminId}],
+          condition: {logic: 'ALL', items: []},
         }))
       }
       return [this.emptyNode(0)]
+    },
+    leaveTemplateNodes(ceoId) {
+      return [
+        {
+          nodeName: '店长审批',
+          approveMode: 'ANY',
+          targets: [{type: 'IDENTITY', code: 'SHOP_MANAGER', scope: 'SHOP'}],
+          condition: {logic: 'ALL', items: [{field: 'requester.shopManager', op: 'eq', value: false}]},
+        },
+        {
+          nodeName: '总部CEO审批',
+          approveMode: 'ANY',
+          targets: [{type: 'USER', adminId: ceoId}],
+          condition: {
+            logic: 'OR',
+            items: [
+              {field: 'leave.sameDay', op: 'eq', value: true},
+              {field: 'requester.shopManager', op: 'eq', value: true},
+            ],
+          },
+        },
+      ]
+    },
+    normalizeCondition(condition) {
+      if (!condition || !Array.isArray(condition.items)) return {logic: 'ALL', items: []}
+      return {
+        logic: condition.logic === 'OR' ? 'OR' : 'ALL',
+        items: condition.items
+          .filter(item => item && item.field)
+          .map(item => ({field: item.field, op: item.op || 'eq', value: item.value})),
+      }
+    },
+    parseCondition(node) {
+      if (node && node.condition) return this.normalizeCondition(node.condition)
+      if (node && node.conditionJson) {
+        try {
+          return this.normalizeCondition(JSON.parse(node.conditionJson))
+        } catch (e) {
+          // 配置串损坏时按无条件展示，保存后由服务端校验拦截或修复
+        }
+      }
+      return {logic: 'ALL', items: []}
     },
     normalizeTarget(target) {
       if (target && target.type === 'IDENTITY') {
@@ -181,6 +210,7 @@ export default {
         nodeName: `审批节点${index + 1}`,
         approveMode: 'ANY',
         targets: [{type: 'IDENTITY', code: first ? first.value : 'SHOP_MANAGER', scope: 'SHOP'}],
+        condition: {logic: 'ALL', items: []},
       }
     },
     addNode() {
@@ -199,32 +229,27 @@ export default {
     },
     handleClose() {
       this.dialogVisible = false
-      this.form = {nodes: [], ccIdList: [], builtinRule: false, secondApproverAdminId: null}
+      this.form = {nodes: [], ccIdList: []}
     },
     changeCode(code) {
       let findIndex = this.constant.approvalCategory.findIndex(e => e.value == code)
       if (findIndex < 0) return
+      const previous = this.form.code
       this.$set(this.form, 'code', this.constant.approvalCategory[findIndex].value)
       this.$set(this.form, 'title', this.constant.approvalCategory[findIndex].label)
-      // 新配的请假默认用内置规则（店长 → 总部CEO），要自定义节点的再切过去
-      this.$set(this.form, 'builtinRule', code === 'askForLeave' && !this.form.id)
-    },
-    /**
-     * 切成「内置规则」保存时会把已有节点清空（后端按传参整体覆盖），已有节点时先确认一次，取消就退回自定义。
-     */
-    onBuiltinRuleChange(builtin) {
-      if (!builtin || !this.form.nodes.length) return
-      this.$confirm(`改成系统内置规则后，已配置的 ${this.form.nodes.length} 个审批节点会在保存时清空，确定吗？`,
-        '清空自定义节点', {type: 'warning', confirmButtonText: '确定改成内置规则', cancelButtonText: '保留自定义节点'})
-        .then(() => {})
-        .catch(() => { this.$set(this.form, 'builtinRule', false) })
-    },
-    validatePayload() {
-      // 请假走内置规则时必须选二级审批人，否则当天请假提交会被后端拦下
-      if (this.form.code === 'askForLeave' && this.form.builtinRule) {
-        return this.form.secondApproverAdminId ? null : '请选择二级审批人（总部CEO）：当天请假、店长本人请假需要它审批'
+      // 新建且还没动过节点时，切到请假按原请假规则预置节点
+      if (code === 'askForLeave' && previous !== 'askForLeave' && !this.form.id
+        && this.isUntouchedSingleNode()) {
+        this.$set(this.form, 'nodes', this.leaveTemplateNodes(null))
       }
-      return this.validateNodes()
+    },
+    isUntouchedSingleNode() {
+      const nodes = this.form.nodes || []
+      if (nodes.length !== 1) return false
+      const node = nodes[0]
+      const items = node && node.condition && Array.isArray(node.condition.items) ? node.condition.items : []
+      return items.length === 0 && node.targets && node.targets.length === 1
+        && node.targets[0].type === 'IDENTITY' && node.targets[0].code === 'SHOP_MANAGER'
     },
     validateNodes() {
       if (!this.form.nodes.length) return '请至少配置一个审批节点'
@@ -240,12 +265,42 @@ export default {
             return `${label}：请选择审批人`
           }
         }
+        const conditionError = this.validateCondition(node, label)
+        if (conditionError) return conditionError
       }
       return null
     },
+    validateCondition(node, label) {
+      const items = node && node.condition && Array.isArray(node.condition.items) ? node.condition.items : []
+      if (!items.length) return null
+      const fields = this.conditionFields
+      if (!fields.length) return `${label}：该审批类型不支持配置生效条件`
+      for (const item of items) {
+        const def = fields.find(opt => opt.value === item.field)
+        if (!def) return `${label}：生效条件字段无效，请重新选择`
+        if (def.type === 'BOOL') {
+          if (item.op !== 'eq') return `${label}：是/否类生效条件只支持等于判断`
+          if (typeof item.value !== 'boolean') return `${label}：请选择生效条件为“是”或“否”`
+        } else {
+          if (!NUMBER_OPS.includes(item.op)) return `${label}：生效条件比较方式无效`
+          if (typeof item.value !== 'number' || Number.isNaN(item.value)) {
+            return `${label}：生效条件请填写数字金额`
+          }
+        }
+      }
+      return null
+    },
+    conditionPayload(node) {
+      const items = node && node.condition && Array.isArray(node.condition.items) ? node.condition.items : []
+      if (!items.length) return null
+      return {
+        logic: node.condition.logic === 'OR' ? 'OR' : 'ALL',
+        items: items.map(item => ({field: item.field, op: item.op, value: item.value})),
+      }
+    },
     async onSubmit() {
       if (this.submitting) return
-      const message = this.validatePayload()
+      const message = this.validateNodes()
       if (message) {
         this.$message.warning(message)
         return
@@ -260,17 +315,14 @@ export default {
           shopId: this.form.shopId,
           processingTime: this.form.processingTime,
           ccIdList: this.form.ccIdList || [],
-          // 内置规则的请假不传节点（后端按空节点走内置规则），二级审批人单独存
-          secondApproverAdminId: this.form.code === 'askForLeave'
-            ? (this.form.secondApproverAdminId || null)
-            : null,
-          nodes: this.showNodes ? this.form.nodes.map((node, index) => ({
+          nodes: this.form.nodes.map((node, index) => ({
             nodeName: (node.nodeName || '').trim() || `审批节点${index + 1}`,
             approveMode: node.approveMode === 'ALL' ? 'ALL' : 'ANY',
             targets: node.targets.map(target => target.type === 'IDENTITY'
               ? {type: 'IDENTITY', code: target.code, scope: target.scope}
               : {type: 'USER', adminId: target.adminId}),
-          })) : [],
+            condition: this.conditionPayload(node),
+          })),
         }
         this.showFullLoading()
         loadingShown = true
