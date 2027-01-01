@@ -969,3 +969,23 @@ env（新生成两对生产 HMAC 密钥，值只落在 600 权限 env 文件，�
 回滚：在场测试解 `/root/backups/test-presence-20261231-201543.tar.gz` 覆盖 `/opt/presence-test/app/apps/server/dist` 并重启 `presence-test`；admin 需用上一版 commit 重建覆盖（未单独备份）。CRM 测试/生产分别解对应 `test-crm-*` / `crm-*` 两个 tar 覆盖 server dist 与 admin public，重启 `fullyu-crm-test` / `fullyu-crm`。
 
 未验收/遗留：本次均以健康探针、静态产物 md5/关键字、日志和服务状态核验，未做浏览器/真机端到端；桌面工作区仍在已合并旧分支 `feat/shixu-finance-member-20261231`（含未追踪文件）；`fullyu-platform-finance-reporting-20261205` worktree 有未提交改动（schema、import.service 及 7 个未追踪文件）保持原样未动；`deploy-test-env.sh` 不备份 admin 静态目录是脚本缺口。
+
+---
+
+**2027-01-01 轻疗审批流程节点支持生效条件配置，原请假内置规则改为可配置节点（commit `2a6bfac7`，生产 API jar + 管理端 dist + SQL 已生效）。**
+
+需求与口径：审批配置保持「节点 + 审批人/身份 + 或签/会签」，每个节点增加生效条件（AND/OR 组合）。请假类别支持 `leave.sameDay`、`requester.shopManager`，退款类别支持 `refund.amount`（单位元，`eq/gt/gte/lt/lte`）；未配置条件的节点保持无条件生效（旧配置兼容）。原请假规则不变：提前请假仅店长；当天请假、店长本人请假走店长→总部CEO；店长兼CEO不重复挂级。生产 2 个请假类别原来无节点，按条件模板落成 4 条节点；原请假 `second_approver_admin_id` 作为模板初始 CEO 人选。退款金额条件已开放配置，但本次未给任何现有类别新增金额规则。
+
+实现：后端新增 `f_approval_flow_node.condition_json`（可空）与 `ApprovalNodeCondition`/`ApprovalNodeConditions` 白名单校验和求值；提交时按请假/退款上下文过滤不生效节点，全部节点均不满足则提示到「审批设置」检查条件；连续相同审批人合并沿用原逻辑，无节点请假仍回退内置规则。管理端审批配置表单与节点卡片支持按类别选择条件字段、比较方式、布尔/数字值及 AND/OR；列表展示「生效条件」。生产 SQL 迁移台账执行器与生成脚本的日期 glob 扩展为 `20??-*.sql`，覆盖 2027 年及以后脚本并加契约测试。
+
+验证：后端 `ApprovalNodeConditionContractTest`、`ApprovalFlowNodeResolutionTest`、`ApprovalNodeConditionsTest` 共 40 例通过；管理端 `node --test tests/approvalFlowConfig.test.mjs` 13/13 通过；`scripts/release-check.sh --project qingliao-mall` 通过；`scripts/make-prod-sql.py --check` 通过。
+
+发布（生产 `cityretreat.fullyu.cn` / `120.55.36.3`）：
+- 代码源 clean `git archive main@2a6bfac7`；jar `/tmp/qingliao-mall-api-2a6bfac7.jar`（311,913,762 B，sha256 `a01af95cef55dfa67b3947c96135f8d0555fced8d8190abdabcb9d600aaf7862`，MANIFEST `Implementation-Build: 2a6bfac7a32a26ace61716d4447d94ba05c18e91`、Branch main）。
+- 加列 DDL `2027-01-01-approval-node-condition.sql` 经台账于部署前执行：`SQL_SUMMARY ran=1 skipped=0 baselined=0 fails=0`，`condition_json` 列已存在、台账已登记。部署前快照 `/opt/fullyu-mall-backups/db/tou_mall_current-20270101T144758Z.sql.gz`（183 表，13,863,640 B，sha256 `55be2349b4fd0d7874026d27f065dcc7e7384a01cba6cf4f64fff5d9a00fa59a`）。
+- `deploy-prod.sh` 生产 identity/preflight GO（0 FAIL、库结构 0 缺失、9929 LISTEN、磁盘/表数/日志指纹正常），部署前快照 `tou_mall_current-20270101T144958Z.sql.gz`；备份目录 `/server/java/fully/backup/20270101-225513`（旧 jar sha256 `7cb4e54588098b66ae8a2c34a4c7817dd0a298c5b9d71b7c5d5946dcf14aab91`），新进程 PID `3122066`，`HEALTH_OK`，smoke `/health`、`https://cityretreat.fullyu.cn/`、`/api/product/list` 均 200，当日 ERROR 0。
+- 请假 seed `2027-01-01-approval-leave-node-seed.sql` 在新 jar 生效后经台账执行：`ran=1 fails=0`，复核 2 个 askForLeave 类别共 4 条节点均带 `condition_json`，无节点请假类别数量为 0。
+- 管理端 dist 由 clean `origin/main@2a6bfac7` 构建（`release-dist.mjs --env prod`，sha256 `c0115ef481cb74504b5363d760fc124d71a57ba5ae3e87a6fa989fe93d4785d7`，markers 27/27，入口 `app.e5c14f12d687a9edf4ff.js`）；线上旧 `dist` 备份为 `/server/www/fully/dist.bak-20270101-225713` 后切换，`static/build-info.json` 为 commit `2a6bfac7a32a26ace61716d4447d94ba05c18e91` / env prod / baseApi `https://cityretreat.fullyu.cn/api` / markers 27；公网探针 root 200、`/static/build-info.json` 200 且内容一致、含「节点生效条件」的新 chunk `static/js/53.4fcb5fb6ee7b0fe0dd8a.js` 200，API `/api/product/list` 未登录 401（后端可达）。
+- 发布 tag：`prod-qingliao-mall-api-20270101-2259`、`prod-qingliao-mall-web-20270101-2259`（均指向 `2a6bfac7`，已推 origin）。同批核对其他项目：在场 `prod-presence-20261231-1512`、时叙 `prod-shixu-20261231-1758`、CRM `prod-crm-20261231-2019` 已覆盖各自 main 最新代码，无额外待发生产改动；未动任何旧分支/未提交工作区。
+
+未验收/风险：未在生产浏览器登录实际走「审批设置」编辑保存并提交一单请假/退款，仅验证了管理端产物与接口可达；测试环境本次未同步（本次只授权/执行生产）；真实员工请假与退款数据未触碰。回滚：仅回退管理端可 `cd /server/www/fully && mv dist dist.new-bad && mv dist.bak-20270101-225713 dist`；回退后端 jar 用 `./scripts/rollback-prod-code.sh --jar-dir 20270101-225513`，若需回到旧 jar 必须先删除本次 seed 的 4 条请假节点（否则旧版会无条件把店长与总部CEO串行）或从上述部署前快照恢复；`condition_json` 为只增列可保留；完整回库用快照恢复需另行授权。
