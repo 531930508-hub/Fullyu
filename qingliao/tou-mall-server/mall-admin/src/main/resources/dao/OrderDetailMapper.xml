@@ -22,7 +22,11 @@
         <if test="customerPhone != null and customerPhone != ''">
             AND c.phone LIKE CONCAT('%',#{customerPhone},'%')
         </if>
-        ORDER BY d.start_time ASC
+        ORDER BY
+        <if test="customerPhone != null and customerPhone != ''">
+            CASE WHEN c.phone LIKE CONCAT('%',#{customerPhone}) THEN 0 ELSE 1 END ASC,
+        </if>
+        d.start_time ASC
 
     </select>
 </mapper>

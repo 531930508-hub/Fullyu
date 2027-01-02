@@ -174,7 +174,7 @@ public class OrderService extends BaseService<OrderMapper, Order> {
 
     @Override
     protected QueryWrapper<Order> buildWrapper(Map<String, Object> params, QueryWrapper<Order> queryWrapper) {
-        return WrapperBuilder.init(queryWrapper, params)
+        WrapperBuilder.init(queryWrapper, params)
                 .like("code")
                 .equal("pay_type")
                 .equal("type")
@@ -187,8 +187,16 @@ public class OrderService extends BaseService<OrderMapper, Order> {
                 .like("product_title")
                 .like("comment")
                 .in("id")
-                .equal("shop_id")
-                .getQueryWrapper();
+                .equal("shop_id");
+        Object phone = params.get("phone");
+        if (phone != null && Strings.isNotBlank(phone.toString())) {
+            String tailOrder = PhoneSearchOrder.tailCustomerFirst("customer_id",
+                    customerService.findTailIdListByPhone(phone.toString()));
+            if (tailOrder != null) {
+                queryWrapper.orderByAsc(tailOrder);
+            }
+        }
+        return queryWrapper;
     }
 
     /**
