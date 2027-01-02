@@ -49,10 +49,7 @@
               <el-avatar :src="orderDetail.massagist.avatarUrl"
                          style="width: 24px;height: 24px;margin-right: 8px"></el-avatar>
               {{ orderDetail.massagist.name }}
-              <img v-if="orderDetail.specifyType" :title="orderDetail.specifyType==1?'小程序指定疗愈师（点钟）':'后台指定疗愈师（点钟）'"
-                   src="@/assets/images/specify-type-icon.png" height="10"
-                   style="margin-left: 2px" width="10"/>
-              <img v-else-if="!orderDetail.isUpdateSort" title="本单未计入轮次（不占用该疗愈师的轮牌顺序）"
+              <img v-if="!orderDetail.isUpdateSort" title="本单未计入轮次（不占用该疗愈师的轮牌顺序）"
                    src="@/assets/images/not-update-sort.png" height="10"
                    style="margin-left: 2px" width="10"/>
             </div>

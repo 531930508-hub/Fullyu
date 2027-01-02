@@ -152,10 +152,7 @@
                     <div class="flex" style="width: 100%;margin-top: 20px">
                       <div v-if="searchForm.type==1&&detail.massagist!=null" class="flex align-center">
                         <img class="avatar" :src="detail.massagist.avatarUrl"/>
-                        <img v-if="detail.specifyType"
-                             :title="detail.specifyType==1?'小程序指定疗愈师（点钟）':'后台指定疗愈师（点钟）'" src="@/assets/images/specify-type-icon.png" height="10"
-                             width="10" style="margin-left: -12px;margin-top: -25px"/>
-                        <img v-else-if="!detail.isUpdateSort" title="本单未计入轮次（不占用该疗愈师的轮牌顺序）" src="@/assets/images/not-update-sort.png" height="10"
+                        <img v-if="!detail.isUpdateSort" title="本单未计入轮次（不占用该疗愈师的轮牌顺序）" src="@/assets/images/not-update-sort.png" height="10"
                              width="10" style="margin-left: -12px;margin-top: -25px"/>
                         <div>
                           <div class="username">{{
@@ -173,9 +170,7 @@
                           <div class="bedname-tag" v-if="searchForm.type==2">{{ detail.bedName }}</div>
                         </div>
                         <div class="time">
-                          <img v-if="detail.specifyType" :title="detail.specifyType==1?'小程序指定疗愈师（点钟）':'后台指定疗愈师（点钟）'" src="@/assets/images/specify-type-icon.png" height="10"
-                               width="10"/>
-                          <img v-else-if="!detail.isUpdateSort&&detail.massagist!=null" title="本单未计入轮次（不占用该疗愈师的轮牌顺序）" src="@/assets/images/not-update-sort.png" height="10"
+                          <img v-if="!detail.isUpdateSort&&detail.massagist!=null" title="本单未计入轮次（不占用该疗愈师的轮牌顺序）" src="@/assets/images/not-update-sort.png" height="10"
                                width="10"/>
                           {{ detail.startTime | formatDateTime }}~{{ detail.endTime  | formatDateTime }}
                         </div>
