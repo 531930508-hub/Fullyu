@@ -116,14 +116,19 @@ public class CustomerService extends BaseService<CustomerMapper, Customer> imple
                 queryWrapper.eq("id", -1);
             }
         }
-        return WrapperBuilder.init(queryWrapper, params)
+        WrapperBuilder.init(queryWrapper, params)
                 .like("phone")
                 .like("comment")
                 .equal("gender")
                 .like("nickname")
                 .between("create_time", params.get("start_create_time"), params.get("end_create_time"))
-                .between("update_time", params.get("start_update_time"), params.get("end_update_time"))
-                .getQueryWrapper();
+                .between("update_time", params.get("start_update_time"), params.get("end_update_time"));
+        Object phone = params.get("phone");
+        String tailOrder = PhoneSearchOrder.tailFirst("phone", phone == null ? null : phone.toString());
+        if (tailOrder != null) {
+            queryWrapper.orderByAsc(tailOrder);
+        }
+        return queryWrapper;
     }
 
     /**
@@ -754,6 +759,20 @@ public class CustomerService extends BaseService<CustomerMapper, Customer> imple
         List<Customer> list = list(queryWrapper);
         if (CollectionUtils.isEmpty(list)) {
             return Arrays.asList(0L);
+        }
+        return list.stream().map(Customer::getId).collect(Collectors.toList());
+    }
+
+    public List<Long> findTailIdListByPhone(String keyword) {
+        if (keyword == null || keyword.trim().isEmpty()) {
+            return Collections.emptyList();
+        }
+        LambdaQueryWrapper<Customer> queryWrapper = new LambdaQueryWrapper<>();
+        queryWrapper.likeLeft(Customer::getPhone, keyword.trim());
+        queryWrapper.select(Customer::getId);
+        List<Customer> list = list(queryWrapper);
+        if (CollectionUtils.isEmpty(list)) {
+            return Collections.emptyList();
         }
         return list.stream().map(Customer::getId).collect(Collectors.toList());
     }

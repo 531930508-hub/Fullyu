@@ -19,6 +19,7 @@ import com.macro.mall.enums.OrderState;
 import com.macro.mall.mapper.MemberCardOrderMapper;
 import com.macro.mall.mapper.OrderMapper;
 import com.macro.mall.pay.PayChannel;
+import com.macro.mall.utils.PhoneSearchOrder;
 import com.macro.mall.pay.PayService;
 import com.macro.mall.pay.RefundPayResult;
 import lombok.extern.slf4j.Slf4j;
@@ -1111,7 +1112,7 @@ public class BrandCardPaymentService {
         int page = parseInt(params.get("page"), 1);
         int size = parseInt(params.get("size"), 20);
         Map<String, Object> result = new HashMap<>();
-        LambdaQueryWrapper<MemberCardOrder> lqw = new LambdaQueryWrapper<>();
+        QueryWrapper<MemberCardOrder> lqw = new QueryWrapper<>();
         String keyword = stringValue(params.get("keyword"));
         if (keyword == null) {
             keyword = stringValue(params.get("phone"));
@@ -1125,24 +1126,31 @@ public class BrandCardPaymentService {
                 result.put("pageSize", size);
                 return result;
             }
-            lqw.in(MemberCardOrder::getCustomerId, customerIds);
+            lqw.in("customer_id", customerIds);
         }
         if (params.get("state") != null && !"".equals(params.get("state"))) {
-            lqw.eq(MemberCardOrder::getState, parseInt(params.get("state"), 0));
+            lqw.eq("state", parseInt(params.get("state"), 0));
         }
         if (params.get("refundState") != null && !"".equals(params.get("refundState"))) {
-            lqw.eq(MemberCardOrder::getRefundState, params.get("refundState").toString());
+            lqw.eq("refund_state", params.get("refundState").toString());
         }
         if (params.get("productCode") != null && !"".equals(params.get("productCode"))) {
-            lqw.eq(MemberCardOrder::getProductCode, params.get("productCode").toString());
+            lqw.eq("product_code", params.get("productCode").toString());
         }
         if (params.get("payFrom") != null && !"".equals(params.get("payFrom"))) {
-            lqw.ge(MemberCardOrder::getCreateTime, parseDateTime(params.get("payFrom").toString(), false));
+            lqw.ge("create_time", parseDateTime(params.get("payFrom").toString(), false));
         }
         if (params.get("payTo") != null && !"".equals(params.get("payTo"))) {
-            lqw.le(MemberCardOrder::getCreateTime, parseDateTime(params.get("payTo").toString(), true));
+            lqw.le("create_time", parseDateTime(params.get("payTo").toString(), true));
         }
-        lqw.orderByDesc(MemberCardOrder::getId);
+        if (keyword != null) {
+            String tailOrder = PhoneSearchOrder.tailCustomerFirst("customer_id",
+                    customerService.findTailIdListByPhone(keyword));
+            if (tailOrder != null) {
+                lqw.orderByAsc(tailOrder);
+            }
+        }
+        lqw.orderByDesc("id");
         com.github.pagehelper.PageHelper.startPage(page, size);
         List<MemberCardOrder> list = orderMapper.selectList(lqw);
         com.github.pagehelper.PageInfo<MemberCardOrder> pageInfo = new com.github.pagehelper.PageInfo<>(list);

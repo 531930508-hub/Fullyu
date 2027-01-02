@@ -165,5 +165,6 @@ class IntegrationOperationTest {
         assertTrue(sql.contains("phone LIKE"), sql); assertTrue(sql.contains("op_type ="), sql);
         assertTrue(sql.contains("operator_name LIKE"), sql);
         assertTrue(sql.contains("create_time >="), sql); assertTrue(sql.contains("create_time <"), sql);
+        assertTrue(sql.contains("ORDER BY CASE WHEN phone LIKE CONCAT('%', '1380') THEN 0 ELSE 1 END"), sql);
     }
 }

@@ -9,6 +9,7 @@ import com.macro.mall.mapper.IntegrationOperationMapper;
 import com.macro.mall.model.UmsAdmin;
 import com.macro.mall.service.base.BaseService;
 import com.macro.mall.utils.ExcelUtil;
+import com.macro.mall.utils.PhoneSearchOrder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -123,7 +124,13 @@ public class IntegrationOperationService extends BaseService<IntegrationOperatio
     @Override
     protected QueryWrapper<IntegrationOperation> buildWrapper(Map<String, Object> params, QueryWrapper<IntegrationOperation> qw) {
         String phone = str(params.get("phone"));
-        if (!phone.isEmpty()) qw.like("phone", phone);
+        if (!phone.isEmpty()) {
+            qw.like("phone", phone);
+            String tailOrder = PhoneSearchOrder.tailFirst("phone", phone);
+            if (tailOrder != null) {
+                qw.orderByAsc(tailOrder);
+            }
+        }
         String type = str(params.get("op_type"));
         if (!type.isEmpty()) qw.eq("op_type", type);
         String success = str(params.get("success"));

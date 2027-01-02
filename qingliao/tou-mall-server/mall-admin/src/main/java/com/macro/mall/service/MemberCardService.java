@@ -16,6 +16,7 @@ import com.macro.mall.entity.MemberCardOrder;
 import com.macro.mall.mapper.CustomerMemberCardMapper;
 import com.macro.mall.mapper.MemberCardConfigMapper;
 import com.macro.mall.mapper.MemberCardOrderMapper;
+import com.macro.mall.utils.PhoneSearchOrder;
 import com.macro.mall.service.base.BaseService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -835,13 +836,14 @@ public class MemberCardService extends BaseService<CustomerMemberCardMapper, Cus
         Map<String, Object> result = new HashMap<>();
         int page = parseInt(params.get("page"), 1);
         int size = parseInt(params.get("size"), 20);
-        LambdaQueryWrapper<CustomerMemberCard> lqw = new LambdaQueryWrapper<>();
+        QueryWrapper<CustomerMemberCard> lqw = new QueryWrapper<>();
         Object keyword = params.get("keyword");
         if (keyword == null || keyword.toString().trim().isEmpty()) {
             keyword = params.get("phone");
         }
-        if (keyword != null && !keyword.toString().trim().isEmpty()) {
-            List<Long> customerIds = customerService.findIdListByPhoneOrName(keyword.toString().trim());
+        String keywordText = keyword == null ? null : keyword.toString().trim();
+        if (keywordText != null && !keywordText.isEmpty()) {
+            List<Long> customerIds = customerService.findIdListByPhoneOrName(keywordText);
             if (CollectionUtils.isEmpty(customerIds)) {
                 result.put("list", new ArrayList<>());
                 result.put("total", 0L);
@@ -849,32 +851,39 @@ public class MemberCardService extends BaseService<CustomerMemberCardMapper, Cus
                 result.put("pageSize", size);
                 return result;
             }
-            lqw.in(CustomerMemberCard::getCustomerId, customerIds);
+            lqw.in("customer_id", customerIds);
         }
         if (params.get("customerId") != null && !"".equals(params.get("customerId"))) {
-            lqw.eq(CustomerMemberCard::getCustomerId, Long.valueOf(params.get("customerId").toString()));
+            lqw.eq("customer_id", Long.valueOf(params.get("customerId").toString()));
         }
         if (params.get("cardType") != null && !"".equals(params.get("cardType"))) {
-            lqw.eq(CustomerMemberCard::getCardType, normalizeType(params.get("cardType").toString()));
+            lqw.eq("card_type", normalizeType(params.get("cardType").toString()));
         }
         if (params.get("status") != null && !"".equals(params.get("status"))) {
-            lqw.eq(CustomerMemberCard::getStatus, Integer.valueOf(params.get("status").toString()));
+            lqw.eq("status", Integer.valueOf(params.get("status").toString()));
         }
         if (params.get("channel") != null && !"".equals(params.get("channel"))) {
-            lqw.eq(CustomerMemberCard::getChannel, Integer.valueOf(params.get("channel").toString()));
+            lqw.eq("channel", Integer.valueOf(params.get("channel").toString()));
         }
         if (params.get("expiring") != null && Boolean.parseBoolean(params.get("expiring").toString())) {
             int remindDays = getActiveConfig().getRenewalRemindDays() == null ? 30 : getActiveConfig().getRenewalRemindDays();
-            lqw.eq(CustomerMemberCard::getStatus, CustomerMemberCard.STATUS_ACTIVE);
-            lqw.le(CustomerMemberCard::getEndTime, LocalDateTime.now().plusDays(remindDays));
+            lqw.eq("status", CustomerMemberCard.STATUS_ACTIVE);
+            lqw.le("end_time", LocalDateTime.now().plusDays(remindDays));
         }
         if (params.get("endFrom") != null && !"".equals(params.get("endFrom"))) {
-            lqw.ge(CustomerMemberCard::getEndTime, toDateTime(params.get("endFrom").toString(), false));
+            lqw.ge("end_time", toDateTime(params.get("endFrom").toString(), false));
         }
         if (params.get("endTo") != null && !"".equals(params.get("endTo"))) {
-            lqw.le(CustomerMemberCard::getEndTime, toDateTime(params.get("endTo").toString(), true));
+            lqw.le("end_time", toDateTime(params.get("endTo").toString(), true));
         }
-        lqw.orderByDesc(CustomerMemberCard::getCreateTime);
+        if (keywordText != null && !keywordText.isEmpty()) {
+            String tailOrder = PhoneSearchOrder.tailCustomerFirst("customer_id",
+                    customerService.findTailIdListByPhone(keywordText));
+            if (tailOrder != null) {
+                lqw.orderByAsc(tailOrder);
+            }
+        }
+        lqw.orderByDesc("create_time");
         com.github.pagehelper.PageHelper.startPage(page, size);
         List<CustomerMemberCard> list = list(lqw);
         com.github.pagehelper.PageInfo<CustomerMemberCard> pageInfo = new com.github.pagehelper.PageInfo<>(list);

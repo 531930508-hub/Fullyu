@@ -36,6 +36,7 @@
         <if test="queryParam.receiverKeyword!=null and queryParam.receiverKeyword!=''">
             AND (return_name LIKE concat("%",#{queryParam.receiverKeyword},"%")
             OR return_phone LIKE concat("%",#{queryParam.receiverKeyword},"%"))
+            ORDER BY CASE WHEN return_phone LIKE concat('%',#{queryParam.receiverKeyword}) THEN 0 ELSE 1 END
         </if>
     </select>
     <select id="getDetail" resultMap="returnApplyDetailResultMap">

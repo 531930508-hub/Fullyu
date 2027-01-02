@@ -21,6 +21,7 @@ import com.macro.mall.service.base.BaseService;
 import com.macro.mall.service.base.WrapperBuilder;
 import com.macro.mall.utils.CustomUtil;
 import com.macro.mall.utils.ExcelUtil;
+import com.macro.mall.utils.PhoneSearchOrder;
 import com.macro.mall.utils.RedisUtil;
 import org.apache.logging.log4j.util.Strings;
 import org.springframework.beans.BeanUtils;
@@ -91,7 +92,7 @@ public class GiftCardService extends BaseService<GiftCardMapper, GiftCard> {
 
     @Override
     protected QueryWrapper<GiftCard> buildWrapper(Map<String, Object> params, QueryWrapper<GiftCard> queryWrapper) {
-        return WrapperBuilder.init(queryWrapper, params)
+        WrapperBuilder.init(queryWrapper, params)
                 .like("code")
                 .like("password")
                 .equal("activity_id")
@@ -101,8 +102,16 @@ public class GiftCardService extends BaseService<GiftCardMapper, GiftCard> {
                 .between("receive_time", params.get("start_receive_time"), params.get("end_receive_time"))
                 .between("failure_time")
                 .in("customer_id")
-                .like("limitations")
-                .getQueryWrapper();
+                .like("limitations");
+        Object phone = params.get("phone");
+        if (phone != null && Strings.isNotBlank(phone.toString())) {
+            String tailOrder = PhoneSearchOrder.tailCustomerFirst("customer_id",
+                    customerService.findTailIdListByPhone(phone.toString()));
+            if (tailOrder != null) {
+                queryWrapper.orderByAsc(tailOrder);
+            }
+        }
+        return queryWrapper;
     }
 
     public PageInfo<GiftCard> pageInfo(Map<String, Object> params) {
