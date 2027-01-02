@@ -54,9 +54,7 @@
           <el-checkbox-group class="group" :max="form.personCount" v-model="form.massagistIdList">
             <el-checkbox-button v-for="massagist in resourceOptions('massagistId', massagistList)"
                                 :label="massagist.id" :key="massagist.id" :disabled="massagist.disabled">
-              <img v-if="massagist.fixed ==1" src="@/assets/images/specify-type-icon.png" height="10"
-                   style="margin-right: 2px" width="10"/>
-              <img v-else-if="massagist.fixed ==2" src="@/assets/images/not-update-sort.png" height="10"
+              <img v-if="massagist.fixed ==2" src="@/assets/images/not-update-sort.png" height="10"
                    style="margin-right: 2px" width="10"/>
               {{ massagist.name }}
             </el-checkbox-button>
@@ -109,7 +107,6 @@ export default {
       dateToBeSelected: [],
       timeList: [],
       massagistList: [],
-      specifyTypevalue:0,
       isUpdateSortvalue:true,
       bedList: [],
       clockInTime: '',
@@ -184,16 +181,13 @@ export default {
             payType,
             state
           }
-          const {projectId, specifyType, massagistId, isUpdateSort} = res.data.orderDetailList[0]
+          const {projectId, massagistId, isUpdateSort} = res.data.orderDetailList[0]
           console.log(res.data.orderDetailList[0])
           this.projectId = projectId
-          this.specifyTypevalue=specifyType
           this.isUpdateSortvalue=isUpdateSort
           await this.initDateToBeSelected()
           await this.fetchTimeList()
-          if (specifyType == 1) {
-            await this.fetchMassagistAndBed(massagistId, 1)
-          } else if (!isUpdateSort) {
+          if (!isUpdateSort) {
             await this.fetchMassagistAndBed(massagistId, 2)
           } else {
             await this.fetchMassagistAndBed()
@@ -344,7 +338,7 @@ export default {
     },
     async fetchMassagistAndBedNew() {
       const detail = this.originalDetails[0] || {}
-      const type = this.specifyTypevalue == 1 ? 1 : (!this.isUpdateSortvalue ? 2 : 0)
+      const type = !this.isUpdateSortvalue ? 2 : 0
       await this.fetchMassagistAndBed(detail.massagistId, type)
     },
     availabilityKey() {
