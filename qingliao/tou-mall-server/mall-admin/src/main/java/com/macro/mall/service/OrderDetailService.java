@@ -1729,22 +1729,30 @@ public class OrderDetailService extends BaseService<OrderDetailMapper, OrderDeta
     public List<?> schedulingMap(SchedulingParam schedulingParam) {
         if (SchedulingType.BED.getValue().equals(schedulingParam.getType())) {
             List<Bed> resources = bedService.listByShopId(schedulingParam.getShopId());
-
-            //接待
-            Bed bed = new Bed();
-            bed.setId(0L);
-            bed.setType(0);
-            bed.setName("接待");
-            bed.setShopId(schedulingParam.getShopId());
-            resources.add(bed);
-
-            resources.sort(Comparator.comparing(Bed::getType).thenComparing(Bed::getName));
             List<OrderDetail> orderDetails = baseMapper.listBySchedulingParam(schedulingParam);
 
-            //接待
+            //接待列：门店配置的接待位数与当天接待明细里出现过的最大接待位取大，至少 1 列
+            int slotCount = receptionColumnCount(receptionSlotCountOfShop(schedulingParam.getShopId()), orderDetails);
+            for (int slot = 1; slot <= slotCount; slot++) {
+                Bed bed = new Bed();
+                bed.setId(receptionColumnId(slot));
+                bed.setType(0);
+                bed.setName(receptionColumnName(slot, slotCount));
+                bed.setShopId(schedulingParam.getShopId());
+                bed.setReceptionSlot(slot);
+                resources.add(bed);
+            }
+
+            resources.sort(Comparator.comparing(Bed::getType)
+                    .thenComparing(Bed::getReceptionSlot, Comparator.nullsLast(Integer::compareTo))
+                    .thenComparing(Bed::getName, Comparator.nullsLast(String::compareTo)));
+
+            //接待明细按接待位分列（NULL 归第 1 列）；非接待且没绑床位的仍归第 1 列
             orderDetails.forEach(s -> {
                 if (s.getBedId() == null) {
-                    s.setBedId(0L);
+                    int slot = OrderType.RECEPTION.getValue().equals(s.getType())
+                            ? normalizeReceptionSlot(s.getReceptionSlot()) : 1;
+                    s.setBedId(receptionColumnId(slot));
                 }
             });
 
@@ -1792,6 +1800,56 @@ public class OrderDetailService extends BaseService<OrderDetailMapper, OrderDeta
             );
         }
         return Collections.emptyList();
+    }
+
+    /** 接待位序号口径：NULL/非法一律按第 1 位（历史接待明细没有该列） */
+    public static int normalizeReceptionSlot(Integer slot) {
+        return slot == null || slot < 1 ? 1 : slot;
+    }
+
+    /** 改接待单重建时沿用旧明细的接待位；旧数据没有该列时返回 null，由 createReceptionDetail 按第 1 位处理 */
+    public static Integer preservedReceptionSlot(List<OrderDetail> oldDetails) {
+        if (CollectionUtils.isEmpty(oldDetails)) {
+            return null;
+        }
+        return oldDetails.stream()
+                .map(OrderDetail::getReceptionSlot)
+                .filter(Objects::nonNull)
+                .findFirst()
+                .orElse(null);
+    }
+
+    /** 看板合成接待列的 id：第 1 位沿用 0，第 2 位 -1，第 3 位 -2（不与 s_bed 的真实床位 id 冲突） */
+    public static Long receptionColumnId(int slot) {
+        return -(normalizeReceptionSlot(slot) - 1L);
+    }
+
+    /** 接待列名：单接待位沿用「接待」，多接待位叫「接待位1」「接待位2」… */
+    public static String receptionColumnName(int slot, int slotCount) {
+        return slotCount <= 1 ? "接待" : "接待位" + slot;
+    }
+
+    /** 看板接待列数 = max(门店配置, 当天接待明细的最大接待位, 1)：配置调小也不能把已存在的接待位藏起来 */
+    public static int receptionColumnCount(Integer configuredSlotCount, List<OrderDetail> orderDetails) {
+        int count = configuredSlotCount == null || configuredSlotCount < 1 ? 1 : configuredSlotCount;
+        if (!CollectionUtils.isEmpty(orderDetails)) {
+            for (OrderDetail d : orderDetails) {
+                if (OrderType.RECEPTION.getValue().equals(d.getType())) {
+                    count = Math.max(count, normalizeReceptionSlot(d.getReceptionSlot()));
+                }
+            }
+        }
+        return count;
+    }
+
+    /** 门店配置的接待位数（未配置/非法按 1） */
+    public int receptionSlotCountOfShop(Long shopId) {
+        if (shopId == null) {
+            return 1;
+        }
+        Shop shop = shopService.getById(shopId);
+        Integer configured = shop == null ? null : shop.getReceptionSlotCount();
+        return configured == null || configured < 1 ? 1 : configured;
     }
 
     private <T> List<T> getScheduledResources(
@@ -2535,10 +2593,15 @@ public class OrderDetailService extends BaseService<OrderDetailMapper, OrderDeta
             String day = DateUtil.toYYYYMMDD(startTime);
             List<Long> massgistIdList = orderDetailDto.getMassagistIdList();
             Integer durationMinutes = orderDetailDto.getDurationMinutes();
+            int receptionSlot = normalizeReceptionSlot(orderDetailDto.getReceptionSlot());
+            int slotCount = receptionSlotCountOfShop(shopId);
+            if (receptionSlot > slotCount) {
+                throw new BusinessException("抱歉，该门店只有" + slotCount + "个接待位");
+            }
             if (!Boolean.FALSE.equals(orderDetailDto.getIsUpdateSort()) && durationMinutes != null) {
                 // 顾客到店：把这一时段的占位接待收掉，人让给真实接待。前台没指定疗愈师时，谁在岗谁接客
                 Long dutyMassagistId = releaseReceptionPlaceholders(shopId, startTime,
-                        DateUtil.addTimeByMinutes(startTime, durationMinutes));
+                        DateUtil.addTimeByMinutes(startTime, durationMinutes), receptionSlot);
                 if (dutyMassagistId != null && CollectionUtils.isEmpty(massgistIdList)) {
                     massgistIdList = new ArrayList<>();
                     massgistIdList.add(dutyMassagistId);
@@ -2546,7 +2609,7 @@ public class OrderDetailService extends BaseService<OrderDetailMapper, OrderDeta
             }
             List<OrderDetail> detailList = buildReceptionDetailList(shopId, projectId, startTime,
                     durationMinutes,
-                    massgistIdList, orderDetailDto.getOrderId(), orderDetailDto.getIsUpdateSort());
+                    massgistIdList, orderDetailDto.getOrderId(), orderDetailDto.getIsUpdateSort(), receptionSlot);
             saveBatch(detailList);
             // 接待单也要占轮牌：挂排班行 + 把人排到队尾（口径与 updateMassagistSort 一致：只算计入轮次的明细）
             List<OrderDetail> assignedList = detailList.stream()
@@ -2574,11 +2637,11 @@ public class OrderDetailService extends BaseService<OrderDetailMapper, OrderDeta
      *
      * @return 到店那一刻在接待岗的那位疗愈师；这段没有占位单时返回 null
      */
-    private Long releaseReceptionPlaceholders(Long shopId, LocalDateTime startTime, LocalDateTime endTime) {
+    private Long releaseReceptionPlaceholders(Long shopId, LocalDateTime startTime, LocalDateTime endTime, int receptionSlot) {
         if (shopId == null || startTime == null || endTime == null) {
             return null;
         }
-        List<OrderDetail> placeholders = getBaseMapper().findOverlapPlaceholderReceptions(shopId, startTime, endTime);
+        List<OrderDetail> placeholders = getBaseMapper().findOverlapPlaceholderReceptions(shopId, startTime, endTime, receptionSlot);
         if (CollectionUtils.isEmpty(placeholders)) {
             return null;
         }
@@ -2629,7 +2692,7 @@ public class OrderDetailService extends BaseService<OrderDetailMapper, OrderDeta
                         d.getShopId(), d.getId(), reason));
     }
 
-    public List<OrderDetail> buildReceptionDetailList(Long shopId, Long projectId, LocalDateTime startTime, Integer durationMinutes, List<Long> massgistIdList, Long orderId, Boolean isUpdateSort) {
+    public List<OrderDetail> buildReceptionDetailList(Long shopId, Long projectId, LocalDateTime startTime, Integer durationMinutes, List<Long> massgistIdList, Long orderId, Boolean isUpdateSort, Integer receptionSlot) {
         if (shopId == null) {
             shopId = 1L;
         }
@@ -2821,6 +2884,7 @@ public class OrderDetailService extends BaseService<OrderDetailMapper, OrderDeta
             // 老客户端/小程序不传就按「真接待单」处理；只有系统占位接待显式传 false（不算一张真接待，
             // 但照样推接待队的一轮，见 createReceptionDetail）
             detail.setIsUpdateSort(!Boolean.FALSE.equals(isUpdateSort));
+            detail.setReceptionSlot(normalizeReceptionSlot(receptionSlot));
             orderDetailList.add(detail);
         }
         return orderDetailList;

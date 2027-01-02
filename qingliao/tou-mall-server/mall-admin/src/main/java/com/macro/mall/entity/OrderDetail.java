@@ -118,6 +118,9 @@ public class OrderDetail extends BaseEntity {
     //是否更新排班
     private Boolean isUpdateSort = true;
 
+    @ApiModelProperty("接待位序号（仅接待单，NULL视为1）")
+    private Integer receptionSlot;
+
     private Integer isShare;
     private long fromOrderId;
     private String shareCode;

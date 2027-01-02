@@ -809,6 +809,7 @@ export default {
         console.log(params);
         console.log(item.type);
         if (item.type == 0) {
+          params.receptionSlot = item.receptionSlot || 1
           this.$refs.refReceptionDrawer.open(form, params)
         } else {
           this.$refs.refAppointmentDrawer.open(form, params)

@@ -1261,6 +1261,8 @@ public class OrderService extends BaseService<OrderMapper, Order> {
             dto.setCustomerId(order.getCustomerId());
             List<OrderDetail> rebuildable = orderDetails.stream()
                     .filter(d -> !OrderDetailService.isServedDetail(d)).collect(Collectors.toList());
+            // 改接待单不换接待位：重建沿用旧明细的接待位（旧数据为 NULL 按第 1 位）
+            dto.setReceptionSlot(OrderDetailService.preservedReceptionSlot(rebuildable));
             if (!CollectionUtils.isEmpty(rebuildable)) {
                 // 重建前先把旧明细在接待队里推出去的那一轮还回去：不然同一张接待单改两次到店时间，
                 // 人就被多退两位，后面的人反而插到他前面

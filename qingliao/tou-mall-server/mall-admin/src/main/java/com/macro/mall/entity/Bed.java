@@ -56,5 +56,8 @@ public class Bed extends BaseEntity {
     @TableField(exist = false)
     private List<OrderDetail> orderDetailList = new ArrayList<>();
 
+    @TableField(exist = false)
+    @ApiModelProperty("接待位序号（仅合成接待列：1..N）")
+    private Integer receptionSlot;
 
 }

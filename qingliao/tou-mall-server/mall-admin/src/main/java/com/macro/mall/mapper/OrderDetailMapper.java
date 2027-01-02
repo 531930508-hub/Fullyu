@@ -60,10 +60,12 @@ public interface OrderDetailMapper extends BaseMapper<OrderDetail> {
     @Select("SELECT d.* from s_order o JOIN oms_order_detail d on d.order_id = o.id " +
             "where o.type = 2 and o.state in (0,1,2) and d.state in(0,1,2) and o.shop_id = #{shopId} " +
             "and COALESCE(d.is_update_sort, 0) = 0 and COALESCE(o.comment, '') = '系统占位接待' " +
+            "and COALESCE(d.reception_slot, 1) = #{receptionSlot} " +
             "and d.start_time < #{endTime} and d.end_time > #{startTime}")
     List<OrderDetail> findOverlapPlaceholderReceptions(@Param("shopId") Long shopId,
                                                        @Param("startTime") LocalDateTime startTime,
-                                                       @Param("endTime") LocalDateTime endTime);
+                                                       @Param("endTime") LocalDateTime endTime,
+                                                       @Param("receptionSlot") Integer receptionSlot);
 
     List<OrderDetail> listBySchedulingParam(SchedulingParam schedulingParam);
 

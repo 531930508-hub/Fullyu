@@ -109,6 +109,14 @@
               <div class="form-tip">默认 20%，超出部分不计工时与计薪</div>
             </el-form-item>
           </el-col>
+          <el-col :span="12">
+            <el-form-item label="接待位数" prop="receptionSlotCount">
+              <el-input-number v-model="form.receptionSlotCount" :min="1" :max="3" :precision="0"
+                               style="width: 90px;margin-right: 6px"></el-input-number>
+              <span>个接待位</span>
+              <div class="form-tip">排班看板「接待」列数量，默认 1；大店型门店可设为 2~3</div>
+            </el-form-item>
+          </el-col>
         </el-row>
 
         <el-row :gutter="20" :span="2" >
@@ -248,6 +256,9 @@ export default {
       }
       if (this.form.receptionCapPercent == null) {
         this.$set(this.form, 'receptionCapPercent', 20)
+      }
+      if (this.form.receptionSlotCount == null) {
+        this.$set(this.form, 'receptionSlotCount', 1)
       }
       this.dialogVisible = true
     },

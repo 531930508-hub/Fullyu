@@ -102,4 +102,7 @@ public class OrderDetailDto {
      */
     @ApiModelProperty("加钟来源订单id")
     private Long fromOrderId;
+
+    @ApiModelProperty("接待位序号（仅接待单，不传按1）")
+    private Integer receptionSlot;
 }

@@ -102,21 +102,13 @@ public class ReceptionScheduled {
                 LocalDateTime ldt=DateUtil.string2DateTime(day+" "+shop.getClockOutTime()+":00");
                 RECEPTION_DURATION= (int) ChronoUnit.MINUTES.between(dateTime.toLocalTime(), ldt.toLocalTime());
             }
-            int count=0;
-            List<OrderDetail> detailList =orderDetailService.getBaseMapper().findSimpleListByStartDateAndShop(day, shopId);
-            if(detailList.size()>0){
-                detailList=detailList.stream().filter(t->t.getProjectId()==3).collect(Collectors.toList());
-                for (OrderDetail t : detailList){
-                    LocalDateTime detailEndTime = t.getEndTime();
-                    LocalDateTime detailStartTime = t.getStartTime();
-                    boolean ckResult = !(DateUtil.toHHmm(dateTime).compareTo(DateUtil.toHHmm(detailEndTime)) >= 0
-                            || DateUtil.toHHmm(aEndTime).compareTo(DateUtil.toHHmm(detailStartTime)) <= 0);
-                    if(ckResult){
-                        count++;
-                    }
-                }
-            }
-            if(count==0) {
+            List<OrderDetail> detailList = orderDetailService.getBaseMapper().findSimpleListByStartDateAndShop(day, shopId);
+            List<OrderDetail> receptionDetails = detailList.stream()
+                    .filter(t -> t.getProjectId() != null && t.getProjectId() == 3)
+                    .collect(Collectors.toList());
+            int slotCount = shop.getReceptionSlotCount() == null || shop.getReceptionSlotCount() < 1 ? 1 : shop.getReceptionSlotCount();
+            // 接待位逐个判断：某一位这段窗口里没有接待明细（真接待或占位）就补一张占位
+            for (Integer slot : missingReceptionSlots(slotCount, receptionDetails, dateTime, aEndTime)) {
                 OrderDetailDto orderDetailDto = new OrderDetailDto();
                 orderDetailDto.setShopId(shopId);
                 orderDetailDto.setType(2);
@@ -129,6 +121,7 @@ public class ReceptionScheduled {
                 orderDetailDto.setIsGift(false);
                 orderDetailDto.setQuantity(1);
                 orderDetailDto.setPayType(3);
+                orderDetailDto.setReceptionSlot(slot);
                 // 占位接待传 false 只表示「这不是一张真接待单」（看板接待数、工时口径不改），
                 // 接待队照样要推一轮：接待岗就是这一班，不推的话队首永远不动，接待单只在那两个人之间来回
                 orderDetailDto.setIsUpdateSort(false);
@@ -141,6 +134,41 @@ public class ReceptionScheduled {
         }
 
     }
+    /**
+     * 这个时间窗口里还缺占位的接待位：按位判断，窗口内该位已被接待明细（真接待或占位）盖住就不补。
+     * 单接待位门店（配置 1）等价于「这段窗口有任意接待明细就不补」。
+     */
+    public static List<Integer> missingReceptionSlots(int slotCount, List<OrderDetail> receptionDetails,
+                                                      LocalDateTime startTime, LocalDateTime endTime) {
+        List<Integer> missing = new ArrayList<>();
+        int count = slotCount < 1 ? 1 : slotCount;
+        for (int slot = 1; slot <= count; slot++) {
+            boolean covered = false;
+            if (!CollectionUtils.isEmpty(receptionDetails)) {
+                for (OrderDetail t : receptionDetails) {
+                    if (OrderDetailService.normalizeReceptionSlot(t.getReceptionSlot()) != slot) {
+                        continue;
+                    }
+                    LocalDateTime detailEndTime = t.getEndTime();
+                    LocalDateTime detailStartTime = t.getStartTime();
+                    if (detailEndTime == null || detailStartTime == null) {
+                        continue;
+                    }
+                    boolean ckResult = !(DateUtil.toHHmm(startTime).compareTo(DateUtil.toHHmm(detailEndTime)) >= 0
+                            || DateUtil.toHHmm(endTime).compareTo(DateUtil.toHHmm(detailStartTime)) <= 0);
+                    if (ckResult) {
+                        covered = true;
+                        break;
+                    }
+                }
+            }
+            if (!covered) {
+                missing.add(slot);
+            }
+        }
+        return missing;
+    }
+
     @Transactional(rollbackFor = Exception.class)
     public  void appointmentReceptionOrder(OrderDetailDto orderDetailDto) {
         orderDetailDto.setPayType(OrderPayType.WECHAT.getValue());

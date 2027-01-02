@@ -116,17 +116,17 @@ export default {
     this.getReceptionProjectId()
   },
   methods: {
-    async open(form = {}) {
+    async open(form = {}, params = {}) {
       this.dialogVisible = true
       this.loading = true
       try {
         // await this.initDateToBeSelected()
-        await this.initForm(form);
+        await this.initForm(form, params);
       } finally {
         this.loading = false
       }
     },
-    async initForm(form = {}) {
+    async initForm(form = {}, params = {}) {
       await this.initDateToBeSelected()
       if (!form.date) {
         if (this.dateToBeSelected[0]) {
@@ -141,6 +141,8 @@ export default {
         massagistId: '',
         type: 2,
         ...form,
+        // 从哪个接待列点的就落在哪个接待位
+        receptionSlot: params.receptionSlot || form.receptionSlot || 1,
         // 接待单固定计入接待队轮次（服务单队不受影响），这里不接受外部改这个口径
         isUpdateSort: true,
       }

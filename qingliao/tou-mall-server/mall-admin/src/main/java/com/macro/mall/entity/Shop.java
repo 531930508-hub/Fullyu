@@ -95,4 +95,7 @@ public class Shop extends BaseEntity {
     @ApiModelProperty("接待工时占排班在岗时长的上限百分比，20 表示 20%")
     private Integer receptionCapPercent;
 
+    @ApiModelProperty("接待位数（排班看板接待列数量），默认1")
+    private Integer receptionSlotCount;
+
 }
